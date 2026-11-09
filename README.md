@@ -1,2 +1,56 @@
-# ess-eve-timer
-Scripit py para ESS Timer no EVE Online
+# EVE Timer — Ess Software
+
+Aplicativo desktop em Python/Tkinter para acompanhar ciclos de ratting e a atividade de bounty no **EVE Online**, com cronômetro, integração com Gamelogs e dashboard visual de personagens/Fleet.
+
+## Recursos
+
+- **Cronômetro de 20 minutos**, com operação manual e monitoramento automático por registros de bounty.
+- **Três modos visuais:** completo, compacto e ultra compacto.
+- **Sincronização manual** com os horários do EVE e controles de timer.
+- **Alertas** de proximidade do encerramento do ciclo.
+- Leitura dos **Gamelogs locais** do EVE Online e seleção de personagens.
+- Dashboard com indicadores de ISK, ISK/hora, eventos de bounty e dano.
+- Gráficos, **heatmap de atividade**, ranking da Fleet e detalhamento por abas.
+- Filtros de períodos, seleção de personagens, acompanhamento de payouts e atualização do dashboard.
+
+## Requisitos
+
+- **Windows 10 ou 11** recomendado (a localização dos Gamelogs segue a estrutura do cliente EVE no Windows).
+- **Python 3** com **Tkinter** disponível.
+- Instalação do EVE Online com Gamelogs habilitados para os recursos automáticos e o dashboard.
+
+O programa usa somente módulos da **biblioteca padrão do Python**; não há dependências adicionais via `pip`.
+
+## Como executar
+
+1. Instale o Python 3 para Windows.
+2. Baixe ou clone este repositório.
+3. Execute:
+
+   ```powershell
+   py EVETimer_Dashboard_Melhorado.py
+   ```
+
+   Se quiser iniciar o aplicativo **sem abrir o terminal** no Windows, copie/renomeie o arquivo para `EVETimer_Dashboard_Melhorado.pyw` e abra-o com o Python instalado.
+
+## Uso básico
+
+1. Abra o aplicativo e selecione o personagem identificado nos Gamelogs.
+2. Para usar o **modo manual**, informe o horário desejado e controle o cronômetro pela interface.
+3. Para a detecção **automática**, utilize o personagem associado a um Gamelog com registros de bounty e acompanhe o timer.
+4. Abra o **Dashboard** para analisar ISK, dano, eventos e a atividade da Fleet.
+5. Alterne entre os modos **Completo**, **Compacto** e **Ultra compacto** conforme sua preferência.
+
+> **Métricas:** as informações dependem do conteúdo disponível nos Gamelogs. Eventos de bounty não devem ser interpretados automaticamente como número de NPCs destruídos; o indicador ISK/hora usa o intervalo de log definido na implementação, não uma medição isolada de tempo efetivo de combate.
+
+## Arquivos e privacidade
+
+As configurações e históricos locais são gravados em `~/.evetimer/`, incluindo `config.json`, `payouts.json` e `app.log` quando disponíveis. Esses arquivos **não devem ser enviados ao GitHub**, pois podem conter dados de uso ou personagens. O `.gitignore` os exclui do controle de versão.
+
+Os Gamelogs continuam no diretório local de logs do EVE Online; o repositório **não inclui** logs de jogo.
+
+## Estado da versão
+
+Código validado sintaticamente em Python. A interface Tkinter e a integração com o cliente EVE devem ser verificadas em uma sessão real do Windows.
+
+Projeto independente de fã; não é afiliado nem endossado pela CCP Games.
