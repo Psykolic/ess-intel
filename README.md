@@ -27,6 +27,26 @@ Aplicativo desktop em Python/Tkinter para acompanhar ciclos de ratting e a ativi
 
 O programa usa somente módulos da **biblioteca padrão do Python**; não há dependências adicionais via `pip`.
 
+## Integração ESI opcional (somente leitura)
+
+Acesse **Dashboard → Contas ESI** para autorizar personagens com
+OAuth2 PKCE (`esi-wallet.read_character_wallet.v1`), consultar o
+Wallet Journal e comparar lançamentos de bounty e imposto da Wallet.
+
+Instale os pacotes opcionais somente se usar a integração:
+
+```powershell
+py -m pip install -r requirements-esi.txt
+```
+
+Cadastre no [EVE Developers Portal](https://developers.eveonline.com/)
+uma aplicação OAuth pública com retorno `http://127.0.0.1:8765/callback`
+e informe o *Client ID* na tela. **Não cole Client Secret nem tokens no repositório.**
+Credenciais são armazenadas no Windows Credential Manager; o aplicativo recusa
+um backend de armazenamento inseguro. Esta etapa não altera o timer.
+
+[Guia de configuração, cache e segurança da ESI](docs/ESI.md).
+
 ## Como executar
 
 1. Instale o Python 3.10 ou superior para Windows.
