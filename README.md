@@ -114,3 +114,14 @@ e 28.000.000 de saque estimado.
 real atual do ESS**: o Gamelog não informa saques anteriores, roubos, saldo
 inicial, pagamentos efetivos nem retenções adicionais. A distribuição 60/40
 e os descontos são premissas configuradas no código, não uma leitura da Wallet.
+
+### Simulação de saque configurável
+
+O cartão **Simulação de saque** substitui o antigo rótulo "Saque ESS (70%)".
+No Dashboard, altere **Simulação saque ESS (%)** entre 0 e 100 e clique em
+**Aplicar**. O padrão é 70%; a preferência é salva em
+`~/.evetimer/config.json` como `ess_withdrawal_simulation_rate`.
+
+Essa configuração afeta apenas os valores simulados no resumo da Fleet e no
+detalhamento individual. Bounty, payout, imposto e ESS estimado permanecem
+inalterados. **A simulação não representa saldo real nem payout confirmado.**
