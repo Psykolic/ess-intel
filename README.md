@@ -13,7 +13,8 @@ Aplicativo desktop em Python/Tkinter para acompanhar ciclos de ratting e a ativi
 - Leitura dos **Gamelogs locais** do EVE Online e seleção de personagens.
 - **Sincronização estável:** no modo automático, somente o primeiro bounty **novo** inicia o ciclo; bounties posteriores e bursts não reposicionam o cronômetro. F6/F7/F11/F12 permitem ajustar explicitamente o ciclo.
 - **Ciclos contínuos sem deriva acumulada:** os períodos seguintes são calculados pelo prazo monotônico absoluto. O fim previsto de um ciclo não registra payout automaticamente (apenas comandos explícitos o fazem).
-- **Indicador de confiança** nos três modos visuais (detalhes ao passar o mouse): `F6/PAY` = payout declarado pelo usuário; `F11` = horário manual; `ESTIMADO` = primeiro bounty detectado; `AGUARDA` = sem referência; `INCERTO` = 20 minutos sem bounty novo observado; `SEM LOG` = Gamelog indisponível.\n- **Inatividade observada:** monitora bounties novos, sem afirmar que ausência de logs prova ausência de combate; após 20 minutos sem registros, alerta visualmente. **Nunca ajusta, pausa ou reinicia automaticamente o timer por esse aviso.**
+- **Indicador de confiança** nos três modos visuais (detalhes ao passar o mouse): `F6/PAY` = payout declarado pelo usuário; `F11` = horário manual; `ESTIMADO` = primeiro bounty detectado; `AGUARDA` = sem referência; `INCERTO` = 20 minutos sem bounty novo observado; `SEM LOG` = Gamelog indisponível.
+- **Inatividade observada:** monitora bounties novos, sem afirmar que ausência de logs prova ausência de combate; após 20 minutos sem registros, alerta visualmente. **Nunca ajusta, pausa ou reinicia automaticamente o timer por esse aviso.**
 - Dashboard com indicadores de ISK, ISK/hora, eventos de bounty e dano.
 - Gráficos, **heatmap de atividade**, ranking da Fleet e detalhamento por abas.
 - Filtros de períodos, seleção de personagens, acompanhamento de payouts e atualização do dashboard.
@@ -21,14 +22,14 @@ Aplicativo desktop em Python/Tkinter para acompanhar ciclos de ratting e a ativi
 ## Requisitos
 
 - **Windows 10 ou 11** recomendado (a localização dos Gamelogs segue a estrutura do cliente EVE no Windows).
-- **Python 3** com **Tkinter** disponível.
+- **Python 3.10 ou superior** com **Tkinter** disponível.
 - Instalação do EVE Online com Gamelogs habilitados para os recursos automáticos e o dashboard.
 
 O programa usa somente módulos da **biblioteca padrão do Python**; não há dependências adicionais via `pip`.
 
 ## Como executar
 
-1. Instale o Python 3 para Windows.
+1. Instale o Python 3.10 ou superior para Windows.
 2. Baixe ou clone este repositório.
 3. Execute:
 
@@ -36,7 +37,7 @@ O programa usa somente módulos da **biblioteca padrão do Python**; não há de
    py EVETimer_Dashboard_Melhorado.py
    ```
 
-   Se quiser iniciar o aplicativo **sem abrir o terminal** no Windows, copie/renomeie o arquivo para `EVETimer_Dashboard_Melhorado.pyw` e abra-o com o Python instalado.
+   Se quiser iniciar o aplicativo **sem abrir o terminal** no Windows, copie/renomeie somente o launcher para `EVETimer_Dashboard_Melhorado.pyw`, mantendo a pasta `evetimer/` ao lado dele, e abra-o com o Python instalado.
 
 ## Uso básico
 
@@ -60,3 +61,21 @@ Os Gamelogs continuam no diretório local de logs do EVE Online; o repositório 
 Código validado sintaticamente em Python. A interface Tkinter e a integração com o cliente EVE devem ser verificadas em uma sessão real do Windows.
 
 Projeto independente de fã; não é afiliado nem endossado pela CCP Games.
+
+
+## Versão modular
+
+Baixe o repositório completo: o arquivo principal agora é um launcher e depende da pasta `evetimer/`. Não o copie isoladamente. O comando anterior continua funcionando; também é possível executar:
+
+```powershell
+py -m evetimer
+```
+
+As responsabilidades estão separadas em `core`, `services`, `ui` e `config`; os testes ficam em `tests`. Veja [a arquitetura e os contratos preservados](docs/ARCHITECTURE.md).
+
+```powershell
+py -m compileall -q evetimer tests EVETimer_Dashboard_Melhorado.py
+py -m unittest discover -s tests -v
+```
+
+A migração mantém os dados em `~/.evetimer/` e não exige converter os arquivos existentes. Nenhuma dependência de `pip` foi adicionada.

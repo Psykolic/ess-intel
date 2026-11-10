@@ -1,0 +1,58 @@
+"""Verify preservation against main@34a3b99, ignoring whitespace and locations."""
+import ast
+import builtins
+import hashlib
+import importlib
+import json
+from pathlib import Path
+import symtable
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class MigrationIntegrity(unittest.TestCase):
+    def test_original_function_and_method_bodies_preserved(self):
+        expected = json.loads(Path(__file__).with_name('migration_fingerprints.json').read_text())
+        actual = {}
+        for path in (ROOT / 'evetimer').rglob('*.py'):
+            for node in ast.parse(path.read_text(encoding='utf-8')).body:
+                if isinstance(node, ast.FunctionDef):
+                    actual[node.name] = node
+                elif isinstance(node, ast.ClassDef):
+                    owner = 'TimerFrame' if node.name in ('TimerCycleMixin', 'TimerSyncMixin') else node.name
+                    for method in node.body:
+                        if isinstance(method, ast.FunctionDef): actual[owner + '.' + method.name] = method
+        for name, digest in expected.items():
+            with self.subTest(symbol=name):
+                self.assertIn(name, actual)
+                self.assertEqual(hashlib.sha256(ast.dump(actual[name], include_attributes=False).encode()).hexdigest(), digest)
+
+    def test_all_referenced_globals_are_available(self):
+        # Finds missing dependencies even in callbacks not executed by headless tests.
+        def check(table, namespace, path):
+            for symbol in table.get_symbols():
+                if symbol.is_global() and symbol.is_referenced():
+                    if path.name == "platform.py" and table.get_type() == "module" and symbol.get_name() == "ctypes":
+                        continue  # Windows-only guarded DPI initialization.
+                    self.assertTrue(symbol.get_name() in namespace or hasattr(builtins, symbol.get_name()),
+                                    f'{path}: missing {symbol.get_name()}')
+            for child in table.get_children(): check(child, namespace, path)
+        for path in (ROOT / 'evetimer').rglob('*.py'):
+            if path.name in ('__main__.py', '__init__.py'): continue
+            module = importlib.import_module('.'.join(path.relative_to(ROOT).with_suffix('').parts))
+            check(symtable.symtable(path.read_text(encoding='utf-8'), str(path), 'exec'), vars(module), path)
+
+    def test_core_has_no_ui_or_service_imports(self):
+        for path in (ROOT / 'evetimer/core').glob('*.py'):
+            for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
+                if isinstance(node, ast.ImportFrom):
+                    self.assertFalse((node.module or '').startswith(('tkinter', 'evetimer.ui', 'evetimer.services')))
+
+    def test_visuals_and_keyboard_bindings_preserved(self):
+        from evetimer.ui.timer import TimerFrame
+        for name in ('_build_full', '_build_compact', '_build_ultra'):
+            self.assertTrue(callable(getattr(TimerFrame, name)))
+        source = (ROOT / 'evetimer/ui/timer.py').read_text(encoding='utf-8')
+        for key in ('<F6>', '<F11>'): self.assertIn(key, source)
+        self.assertNotIn('<F10>', source)
