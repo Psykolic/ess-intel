@@ -27,8 +27,17 @@ class MigrationIntegrity(unittest.TestCase):
         # Dashboard 2.0 adds a minute-bucket accumulator to the original parser
         # and extends the dashboard renderer. All unrelated extraction fingerprints
         # stay locked; the two evolved functions have dedicated behavior tests.
-        deliberately_evolved = {"build_dashboard", "show_dashboard_dialog"}
+        deliberately_evolved = {"build_dashboard", "show_dashboard_dialog",
+                               "_assess_sync_confidence", "TimerFrame.__init__",
+                               "TimerFrame._initial_status_text", "TimerFrame._create_control_buttons",
+                               "TimerFrame._show_menu", "TimerFrame.destroy",
+                               "TimerFrame._detect_from_log", "TimerFrame._apply_anchor",
+                               "TimerFrame._update_confidence_indicator"}
+        discontinued = {"TimerFrame._open_time_dialog", "TimerFrame._on_time_input"}
         for name, digest in expected.items():
+            if name in discontinued:
+                self.assertNotIn(name, actual)
+                continue
             if name in deliberately_evolved:
                 self.assertIn(name, actual)
                 continue
@@ -66,5 +75,6 @@ class MigrationIntegrity(unittest.TestCase):
         for name in ('_build_full', '_build_compact', '_build_ultra'):
             self.assertTrue(callable(getattr(TimerFrame, name)))
         source = (ROOT / 'evetimer/ui/timer.py').read_text(encoding='utf-8')
-        for key in ('<F6>', '<F11>'): self.assertIn(key, source)
+        for key in ('<F6>', '<F7>', '<F12>'): self.assertIn(key, source)
+        self.assertNotIn('<F11>', source)
         self.assertNotIn('<F10>', source)

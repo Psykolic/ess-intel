@@ -7,13 +7,12 @@ Aplicativo desktop em Python/Tkinter para acompanhar ciclos de ratting e a ativi
 - **Cronômetro de 20 minutos**, com operação manual e monitoramento automático por registros de bounty.
 - **Três modos visuais:** completo, compacto e ultra compacto.
 - **F6 — Novo ciclo / Payout recebido:** registra o payout no histórico, reinicia 20:00 e inicia o cronômetro.
-- **F11 — Informar último payout:** sincroniza o cronômetro a partir do último payout UTC informado (HH:MM[:SS] ou data/hora), mesmo se o timer estiver parado ou rodando, sem criar lançamento financeiro. Ao informar só o horário, considera a ocorrência passada mais recente, inclusive na virada do dia.
 - **F10 — Reiniciar ciclo** foi removido; agora o reinício associado ao payout é feito pelo F6.
 - **Alertas** de proximidade do encerramento do ciclo.
 - Leitura dos **Gamelogs locais** do EVE Online e seleção de personagens.
-- **Sincronização estável:** no modo automático, somente o primeiro bounty **novo** inicia o ciclo; bounties posteriores e bursts não reposicionam o cronômetro. F6/F7/F11/F12 permitem ajustar explicitamente o ciclo.
+- **Sincronização estável:** no modo automático, somente o primeiro bounty **novo** inicia o ciclo; bounties posteriores e bursts não reposicionam o cronômetro. F6/F7/F12 permitem ajustar explicitamente o ciclo.
 - **Ciclos contínuos sem deriva acumulada:** os períodos seguintes são calculados pelo prazo monotônico absoluto. O fim previsto de um ciclo não registra payout automaticamente (apenas comandos explícitos o fazem).
-- **Indicador de confiança** nos três modos visuais (detalhes ao passar o mouse): `F6/PAY` = payout declarado pelo usuário; `F11` = horário manual; `ESTIMADO` = primeiro bounty detectado; `AGUARDA` = sem referência; `INCERTO` = 20 minutos sem bounty novo observado; `SEM LOG` = Gamelog indisponível.
+- **Indicador de confiança** nos três modos visuais (detalhes ao passar o mouse): `F6/PAY` = payout declarado pelo usuário; `ESTIMADO` = primeiro bounty detectado; `AGUARDA` = sem referência; `INCERTO` = 20 minutos sem bounty novo observado; `SEM LOG` = Gamelog indisponível.
 - **Inatividade observada:** monitora bounties novos, sem afirmar que ausência de logs prova ausência de combate; após 20 minutos sem registros, alerta visualmente. **Nunca ajusta, pausa ou reinicia automaticamente o timer por esse aviso.**
 - Dashboard com indicadores de ISK, ISK/hora, eventos de bounty e dano.
 - Gráficos, **heatmap de atividade**, ranking da Fleet e detalhamento por abas.
@@ -63,7 +62,7 @@ um backend de armazenamento inseguro. Esta etapa não altera o timer.
 
 1. Abra o aplicativo e selecione o personagem identificado nos Gamelogs.
 2. Para usar o **modo manual**, informe o horário desejado e controle o cronômetro pela interface.
-3. Ao receber um payout, pressione **F6** para registrar e iniciar o próximo ciclo. Para apenas ajustar o horário, pressione **F11**.
+3. Ao receber um payout, pressione **F6** para registrar e iniciar o próximo ciclo. O F11 foi descontinuado porque a Wallet não informa os segundos.
 4. Para a detecção **automática**, utilize o personagem associado a um Gamelog com registros de bounty e acompanhe o timer.
 5. Abra o **Dashboard** para analisar ISK, dano, eventos e a atividade da Fleet.
 6. Alterne entre os modos **Completo**, **Compacto** e **Ultra compacto** conforme sua preferência.
@@ -145,3 +144,4 @@ No Dashboard, altere **Simulação saque ESS (%)** entre 0 e 100 e clique em
 Essa configuração afeta apenas os valores simulados no resumo da Fleet e no
 detalhamento individual. Bounty, payout, imposto e ESS estimado permanecem
 inalterados. **A simulação não representa saldo real nem payout confirmado.**
+\n## F11 descontinuado\n\nA Wallet in-game exibe o payout com precisão de minuto. F11 foi removido dos atalhos, botões e menus; o software não supõe que o payout ocorreu no segundo zero. O primeiro bounty novo inicia uma estimativa. F6 marca o payout no instante em que o jogador confirma. F7 continua como registro manual explícito, não como confirmação precisa extraída da Wallet. A ESI permanece somente leitura e não reajusta o cronômetro.\n

@@ -54,13 +54,12 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
         root.bind("<F7>",  lambda _e: self._open_payout_dialog())
         root.bind("<F8>",  lambda _e: self.start())
         root.bind("<F9>",  lambda _e: self.toggle())
-        root.bind("<F11>", lambda _e: self._open_time_dialog())
         root.bind("<F12>", lambda _e: self._register_irregular_payout())
         root.bind("<Escape>", lambda _e: root.destroy())
         if self.sync_info:
             # Automatic start is deliberately armed only for NEW bounty lines.
             # Historic log/payout/burst timestamps must not move the clock.
-            self._update_status("aguardando primeiro bounty · F11 manual", TEMA["fg_hint"])
+            self._update_status("aguardando primeiro bounty novo · F6 confirma payout", TEMA["fg_hint"])
             self._start_log_watch()
         self.after(80, lambda: apply_round_corners(root, 12))
         self.after(100, root.lift)
@@ -86,16 +85,6 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
         except tk.TclError: return
         except Exception: pass
         self._diag_job = self.after(3000, self._update_time_diag)
-
-    def _open_time_dialog(self):
-        if not self.sync_info: return
-        self._refresh_log_path()
-        now_eve, _, _ = _sane_now_eve(self.log_path)
-        dialog = EveTimeDialog(
-            self.master, self._on_time_input,
-            header="F11 — Último payout (referência UTC)",
-            action_label="Sincronizar ciclo", reference_now=now_eve)
-        dialog.reference_log_path = self.log_path
 
     def _open_payout_dialog(self):
         EveTimeDialog(self.master, self._on_register_payout,
@@ -236,9 +225,8 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
 
     def _initial_status_text(self):
         if self.sync_info:
-            if self._first_anchor is None: return "informe payout (🕒)"
+            if self._first_anchor is None: return "aguardando bounty"
             if self._latest_anchor_source == "payout-burst": return "⚠ burst"
-            if self._latest_anchor_source == "manual-reference": return "F11 · sincronizado"
             return "sincronizado"
         return "correndo" if self.running else "pronto"
 
@@ -254,10 +242,6 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
                                       TEMA["btn_start"], TEMA["btn_start_h"], fs, 2, btn_padx)
         self.start_btn.pack(side="left", padx=padx_b)
         if self.sync_info:
-            self.time_btn = self._mk_btn(parent, "🕒", self._open_time_dialog,
-                                         TEMA["btn_sync"], TEMA["btn_sync_h"],
-                                         max(7, fs - 1), 2, btn_padx)
-            self.time_btn.pack(side="left", padx=padx_b)
             self.now_btn = self._mk_btn(parent, "ISK", self._new_cycle_payout,
                                         TEMA["btn_reset"], TEMA["btn_reset_h"],
                                         max(7, fs - 2), 3, btn_padx)
@@ -295,7 +279,6 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
         if self.sync_info:
             m.add_separator()
             m.add_command(label="  🔍 Detectar pelo log", command=self._detect_from_log)
-            m.add_command(label="  🕒 F11 · Sincronizar pelo payout", command=self._open_time_dialog)
         m.add_separator()
         m.add_command(label="  ◀ Voltar ao menu", command=self._back)
         try: m.tk_popup(event.x_root, event.y_root)
@@ -314,7 +297,7 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
                 try: self.after_cancel(j)
                 except tk.TclError: pass
         for seq in ("<F4>", "<F6>", "<F7>", "<F8>", "<F9>",
-                    "<F11>", "<F12>", "<Escape>"):
+                    "<F12>", "<Escape>"):
             try: self.master.unbind(seq)
             except tk.TclError: pass
         super().destroy()

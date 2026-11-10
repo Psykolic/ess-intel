@@ -25,7 +25,7 @@ A publicação contém dois commits: extração dos módulos de base e integraç
 
 ## Contratos preservados
 
-- F6 registra payout e inicia 20 minutos; F11 ajusta a fase sem lançamento financeiro.
+- F6 registra payout e inicia 20 minutos; F11 foi descontinuado por falta dos segundos no horário exibido na Wallet.
 - Primeiro bounty novo inicia uma única vez; eventos posteriores não alteram a âncora.
 - O prazo usa `time.monotonic()` e avança de 1.200 em 1.200 segundos; vencimento não cria payout.
 - Inatividade/confiança informam o usuário sem alterar a contagem.
@@ -39,7 +39,7 @@ python -m compileall -q evetimer tests EVETimer_Dashboard_Melhorado.py
 python -m unittest discover -s tests -v
 ```
 
-18 testes locais passam, abrangendo F6/F11, UTC/meia-noite, primeiro bounty e tolerância, linhas parciais de Gamelog, continuidade sem deriva, pausa/retomada, confiança/inatividade, métricas/Fleet, dependências importadas e preservação estrutural das funções e dos três visuais.
+18 testes locais passam, abrangendo F6 e detecção automática, UTC/meia-noite, primeiro bounty e tolerância, linhas parciais de Gamelog, continuidade sem deriva, pausa/retomada, confiança/inatividade, métricas/Fleet, dependências importadas e preservação estrutural das funções e dos três visuais.
 
 Os fingerprints em `tests/migration_fingerprints.json` derivam do código original, não de uma cópia executada do monolito. São uma proteção da extração; alterações funcionais futuras devem atualizar conscientemente esses contratos.
 

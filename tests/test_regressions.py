@@ -72,16 +72,16 @@ class TimerRegressions(unittest.TestCase):
         self.assertEqual(self.timer._deadline, 2200)
         self.assertTrue(self.timer.running)
 
-    def test_f11_starts_or_replaces_reference_without_payout(self):
-        for running in (False, True):
-            self.timer.running = running
-            reference = NOW - timedelta(minutes=22)
-            self.timer._on_time_input(reference)
-            self.assertEqual(self.timer.remaining, 1080)
-            self.assertEqual(self.timer._deadline, 2080)
-            self.assertEqual(self.timer._latest_anchor_source, 'manual-reference')
-            self.assertTrue(self.timer.running)
-        self.assertEqual(self.timer.payouts, [])
+    def test_f11_discontinued_and_f6_f7_remain(self):
+        from evetimer.ui.timer import TimerFrame
+        import inspect
+        self.assertFalse(hasattr(TimerFrame, "_open_time_dialog"))
+        self.assertFalse(hasattr(TimerFrame, "_on_time_input"))
+        source = inspect.getsource(TimerFrame)
+        self.assertNotIn('"<F11>"', source)
+        self.assertNotIn('self._open_time_dialog', source)
+        self.assertTrue(callable(TimerFrame._new_cycle_payout))
+        self.assertTrue(callable(TimerFrame._open_payout_dialog))
 
     def test_first_bounty_start_and_subsequent_ignored(self):
         self.timer._start_from_first_bounty(NOW - timedelta(seconds=2))
@@ -103,8 +103,8 @@ class TimerRegressions(unittest.TestCase):
         self.timer._start_from_first_bounty(NOW + timedelta(seconds=4))
         self.assertEqual(self.timer.remaining, 1200)
 
-    def test_manual_reference_cannot_be_overridden_by_bounty(self):
-        self.timer._on_time_input(NOW - timedelta(minutes=5))
+    def test_f6_cannot_be_overridden_by_bounty(self):
+        self.timer._new_cycle_payout()
         deadline = self.timer._deadline
         self.timer._start_from_first_bounty(NOW)
         self.assertEqual(self.timer._deadline, deadline)
@@ -161,11 +161,10 @@ class TimerRegressions(unittest.TestCase):
 
     def test_confidence_boundaries(self):
         cases = [(None, False, 0, True, 'AGUARDA'),
-                 ('manual-reference', True, 1199, True, 'F11'),
                  ('payout-received', True, 0, True, 'F6/PAY'),
                  ('log-watch', True, 0, True, 'ESTIMADO'),
                  ('log-watch', True, 1200, True, 'INCERTO'),
-                 ('manual-reference', True, 0, False, 'SEM LOG')]
+                 ('payout-received', True, 0, False, 'SEM LOG')]
         for source, anchor, idle, available, expected in cases:
             with self.subTest(expected=expected):
                 self.assertEqual(_assess_sync_confidence(source, anchor, idle, available)[0], expected)

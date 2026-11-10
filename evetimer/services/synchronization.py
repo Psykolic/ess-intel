@@ -31,11 +31,11 @@ class TimerSyncMixin:
     def _detect_from_log(self):
         """Compatibilidade: não recuperar nem recalcular a âncora automaticamente.
 
-        Apenas F6/F7/F11/F12 podem corrigir um ciclo já iniciado.
+        Apenas F6/F7/F12 podem corrigir um ciclo já iniciado.
         O primeiro bounty NOVO é detectado exclusivamente pelo watcher.
         """
         if not self.running and self._first_anchor is None:
-            self._update_status("aguardando primeiro bounty · F11 manual", TEMA["fg_hint"])
+            self._update_status("aguardando primeiro bounty novo · F6 confirma payout", TEMA["fg_hint"])
 
     def _start_log_watch(self):
         self._stop_log_watch()
@@ -133,11 +133,6 @@ class TimerSyncMixin:
         # Não mostrar erro de referência futura para essa pequena tolerância.
         self._apply_anchor(min(ts, now_eve), source="log-watch")
 
-    def _on_time_input(self, ts):
-        """F11: prevalece sobre Gamelog/automático, sem registrar payout."""
-        self._refresh_log_path()
-        self._apply_anchor(ts, source="manual-reference")
-
     def _on_register_payout(self, ts):
         self._record_payout(ts, "manual"); self._refresh_log_path()
         self._apply_anchor(ts, source="manual-payout")
@@ -157,13 +152,11 @@ class TimerSyncMixin:
         _log(f"[sync] source={source} remaining={self.remaining}s utc_delta={delta:+.1f}s")
         if source == "payout-burst":
             self._update_status(f"⚠ burst · EVE {anchor_ts:%H:%M:%S}", TEMA["accent_alert"])
-        elif source == "manual-reference":
-            self._update_status(f"F11 sincronizado · EVE {anchor_ts:%H:%M:%S}", TEMA["fg_sync"])
         elif source in ("payout-store", "manual", "manual-payout", "sync-now", "payout-received"):
             self._update_status(f"{source} · EVE {anchor_ts:%H:%M:%S}", TEMA["fg_sync"])
         else:
             if self.remaining < (TOTAL_SECONDS - 100):
-                self._update_status(f"⚠ âncora imprecisa · EVE {anchor_ts:%H:%M:%S} · F11",
+                self._update_status(f"⚠ âncora estimada · EVE {anchor_ts:%H:%M:%S}",
                                     TEMA["accent_alert"])
             else:
                 self._update_status(f"EVE {anchor_ts:%H:%M:%S}", TEMA["fg_live"])
@@ -232,5 +225,5 @@ class TimerSyncMixin:
         if changed:
             _log(f"[confidence] {state[0]}: {state[1]}")
             if state[0] in ("INCERTO", "SEM LOG"):
-                self._update_status("⚠ " + state[0].lower() + " · F11 corrige", TEMA[state[2]])
+                self._update_status("⚠ " + state[0].lower() + " · aguarde bounty ou confirme F6", TEMA[state[2]])
 

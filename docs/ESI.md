@@ -4,7 +4,7 @@
 A tela **Dashboard → Contas ESI** oferece login oficial com PKCE e permissão
 mínima `esi-wallet.read_character_wallet.v1`, seleção de personagens pelo
 **Character ID** verificado na assinatura JWT do SSO, consulta ao Wallet Journal
-e exibição dos lançamentos financeiros de bounty. **Não ajusta F6/F11 nem timer.**
+e exibição dos lançamentos financeiros de bounty. **Não ajusta F6 nem timer; F11 foi descontinuado.**
 
 1. Registre seu aplicativo em https://developers.eveonline.com/ como
    **public/native OAuth PKCE application**, sem segredo embutido no cliente.
