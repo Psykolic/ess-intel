@@ -2041,7 +2041,9 @@ class TimerFrame(tk.Frame):
         root.bind("<F12>", lambda _e: self._register_irregular_payout())
         root.bind("<Escape>", lambda _e: root.destroy())
         if self.sync_info:
-            self._detect_from_log()
+            # Automatic start is deliberately armed only for NEW bounty lines.
+            # Historic log/payout/burst timestamps must not move the clock.
+            self._update_status("aguardando primeiro bounty · F11 manual", TEMA["fg_hint"])
             self._start_log_watch()
         self.after(80, lambda: apply_round_corners(root, 12))
         self.after(100, root.lift)
@@ -2079,41 +2081,13 @@ class TimerFrame(tk.Frame):
             self.log_path = newest
 
     def _detect_from_log(self):
-        if not self.log_path: return
-        self._refresh_log_path()
-        run = read_recent_bounty_run(self.log_path)
-        burst_info = _count_burst_waves(run)
-        if burst_info:
-            try:
-                bts = datetime.strptime(burst_info["last_ts"], "%Y-%m-%dT%H:%M:%S")
-                _register_burst(bts, burst_info, self.char_name)
-            except ValueError: pass
-        log_anchor = find_session_anchor(self.log_path)
-        now_eve, delta, _ = _sane_now_eve(self.log_path)
-        stored_anchor = _latest_payout_for_char(
-            self.char_name, max_age_seconds=STALE_SESSION_SECONDS, now=now_eve)
-        burst_anchor = _latest_burst_for_char(
-            self.char_name, max_age_seconds=STALE_SESSION_SECONDS, now=now_eve)
-        candidates = [(burst_anchor, "payout-burst"), (stored_anchor, "payout-store"),
-                      (log_anchor, "log")]
-        chosen, source = None, None
-        for c, s in candidates:
-            if c is not None and (chosen is None or c > chosen):
-                chosen, source = c, s
-        if chosen is not None:
-            _log(f"[detect] source={source} anchor={chosen}")
-            self._apply_anchor(chosen, source=source)
-        elif self.running:
-            self._update_status("sem sessão no log · mantido", TEMA["fg_hint"])
-        else:
-            self._first_anchor = None; self._latest_anchor_source = None
-            self.remaining = TOTAL_SECONDS; self.alert_done = False
-            self.running = False; self._deadline = None; self._paused_left = None
-            self._cancel_job()
-            if self.start_btn is not None:
-                self._restyle(self.start_btn, "▶", TEMA["btn_start"], TEMA["btn_start_h"])
-            self._update_status("aguardando bounty · 🕒 manual", TEMA["fg_hint"])
-            self._render()
+        """Compatibilidade: não recuperar nem recalcular a âncora automaticamente.
+
+        Apenas F6/F7/F11/F12 podem corrigir um ciclo já iniciado.
+        O primeiro bounty NOVO é detectado exclusivamente pelo watcher.
+        """
+        if not self.running and self._first_anchor is None:
+            self._update_status("aguardando primeiro bounty · F11 manual", TEMA["fg_hint"])
 
     def _start_log_watch(self):
         self._stop_log_watch()
@@ -2134,8 +2108,9 @@ class TimerFrame(tk.Frame):
             self._watch_job = self.after(self._watch_interval_ms, self._poll_log_watch); return
         previous = self.log_path; self._refresh_log_path()
         if self.log_path != previous:
-            try: self._watch_offset = os.path.getsize(self.log_path)
-            except OSError: self._watch_offset = 0
+            # A fresh Gamelog may already contain its first bounty before the
+            # next 3-second poll. Read it, but reject stale events below.
+            self._watch_offset = 0
             self._watch_buffer = b""; self._watch_recent_bounties = []; self._last_burst_ts = None
         try:
             size = os.path.getsize(self.log_path)
@@ -2162,14 +2137,34 @@ class TimerFrame(tk.Frame):
                         try:
                             bts = datetime.strptime(burst["last_ts"], "%Y-%m-%dT%H:%M:%S")
                             _register_burst(bts, burst, self.char_name)
-                            self._update_status(
-                                f"⚠ burst · {burst['waves']} waves · {burst['duration_s']}s",
-                                TEMA["accent_alert"])
+                            # Burst telemetry is independent of clock sync.
+                            # Do not overwrite an active cycle's status.
+                            if not self.running:
+                                self._update_status(
+                                    f"⚠ burst · {burst['waves']} waves · {burst['duration_s']}s",
+                                    TEMA["accent_alert"])
                         except (ValueError, KeyError): pass
                     if not self.running and self._first_anchor is None:
-                        self._apply_anchor(ts, source="log-watch")
+                        self._start_from_first_bounty(ts)
         except OSError: pass
         self._watch_job = self.after(self._watch_interval_ms, self._poll_log_watch)
+
+    def _start_from_first_bounty(self, ts):
+        """Start once from a NEW bounty; never adjust an existing cycle.
+
+        EVE Gamelogs use UTC timestamps. Bound their age so a rotated or
+        truncated file cannot start a cycle using historic entries.
+        """
+        if self.running or self._first_anchor is not None:
+            return
+        now_eve, delta, _ = _sane_now_eve(self.log_path)
+        age = (now_eve - ts).total_seconds()
+        # Allow modest buffering/clock rounding, never historical session data.
+        if not (-5 <= age <= 120):
+            _log(f"[auto-start] bounty ignorado: idade={age:+.1f}s")
+            return
+        _log(f"[auto-start] primeiro bounty UTC={ts} atraso={age:.1f}s delta={delta:+.1f}s")
+        self._apply_anchor(ts, source="log-watch")
 
     def _open_time_dialog(self):
         if not self.sync_info: return
@@ -2540,10 +2535,15 @@ class TimerFrame(tk.Frame):
         if not self.running or self._deadline is None: return
         now = time.monotonic(); sl = self._deadline - now
         if sl <= 0:
-            self._record_payout(_utc_now(), "cycle")
-            while self._deadline <= now: self._deadline += TOTAL_SECONDS
-            self.remaining = 0; self.alert_done = False
-            self._render(); beep(4); self._job = self.after(1000, self._tick); return
+            # The end of a predicted 20-minute cycle is NOT confirmation
+            # of an ESS payout. Only explicit payout actions record one.
+            # Advance from the previous absolute monotonic deadline to avoid
+            # an extra second (or any callback latency) on every cycle.
+            while self._deadline <= now:
+                self._deadline += TOTAL_SECONDS
+            self.remaining = max(1, math.ceil(self._deadline - now))
+            self.alert_done = False
+            self._render(); beep(4); self._schedule(); return
         self.remaining = max(1, math.ceil(sl)); self._render()
         if self.remaining <= ALERT_AT and not self.alert_done:
             self.alert_done = True; beep(3)
