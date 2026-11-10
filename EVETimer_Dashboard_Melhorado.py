@@ -272,6 +272,34 @@ def parse_eve_time(text):
     return None
 
 
+def _resolve_eve_payout_time(value, now_eve):
+    """Resolve um payout UTC informado como HH:MM[:SS] ou data/hora completa.
+
+    Ao informar somente o horário, escolhe a ocorrência mais recente até
+    ``now_eve``, inclusive na virada do dia UTC. A data explícita não é
+    reinterpretada: referências futuras são rejeitadas.
+    """
+    raw = value.strip()
+    parsed = parse_eve_time(raw)
+    if parsed is None:
+        raise ValueError("Horário inválido. Use HH:MM, HH:MM:SS ou data e hora UTC.")
+    if re.fullmatch(r"\d{1,2}:\d{2}(?::\d{2})?", raw):
+        parsed = datetime.combine(now_eve.date(), parsed.time())
+        if parsed > now_eve:
+            parsed -= timedelta(days=1)
+    elif parsed > now_eve:
+        raise ValueError("O payout informado não pode estar no futuro (UTC).")
+    return parsed
+
+
+def _remaining_from_payout(anchor_ts, now_eve):
+    """Segundos restantes no ciclo de 20 minutos, sem deriva por callback."""
+    elapsed = (now_eve - anchor_ts).total_seconds()
+    if elapsed < 0:
+        raise ValueError("A referência do payout não pode ser futura.")
+    return TOTAL_SECONDS - (elapsed % TOTAL_SECONDS)
+
+
 # ===========================================================================
 # Tema
 # ===========================================================================
@@ -1718,9 +1746,11 @@ def _make_gear_btn(parent, bg, on_click, small=False):
 
 
 class EveTimeDialog(tk.Toplevel):
-    def __init__(self, parent, on_ok, header=None, action_label="Sincronizar"):
+    def __init__(self, parent, on_ok, header=None, action_label="Sincronizar",
+                 reference_now=None):
         super().__init__(parent)
         self.on_ok = on_ok
+        self.reference_now = reference_now
         self.title("EVE Timer · horário EVE")
         self.configure(bg=TEMA["bg"])
         self.resizable(False, False)
@@ -1743,7 +1773,7 @@ class EveTimeDialog(tk.Toplevel):
                               insertbackground=TEMA["fg_text"],
                               relief="flat", justify="center")
         self.entry.pack(fill="x", ipady=6)
-        self.entry.insert(0, _utc_now().strftime("%H:%M"))
+        self.entry.insert(0, (self.reference_now or _utc_now()).strftime("%H:%M:%S"))
         self.entry.focus_set(); self.entry.select_range(0, "end")
         self.entry.bind("<Return>", lambda _e: self._confirm())
         self.error = tk.Label(body, text="", font=("Segoe UI", 7),
@@ -1764,9 +1794,20 @@ class EveTimeDialog(tk.Toplevel):
         self.grab_set(); self.lift(); self.focus_force()
 
     def _confirm(self):
-        ts = parse_eve_time(self.entry.get().strip())
-        if ts is None:
-            self.error.config(text="Formato inválido."); return
+        raw = self.entry.get().strip()
+        if self.reference_now is not None:
+            # F11: horário UTC usado apenas como âncora de sincronização.
+            # Reobtém o relógio ao confirmar (o diálogo pode ficar aberto).
+            now_eve = _sane_now_eve(self.reference_log_path)[0] if getattr(
+                self, "reference_log_path", None) else _utc_now()
+            try:
+                ts = _resolve_eve_payout_time(raw, now_eve)
+            except ValueError as exc:
+                self.error.config(text=str(exc)); return
+        else:
+            ts = parse_eve_time(raw)
+            if ts is None:
+                self.error.config(text="Formato inválido."); return
         self.destroy(); self.on_ok(ts)
 
 
@@ -2164,13 +2205,24 @@ class TimerFrame(tk.Frame):
             _log(f"[auto-start] bounty ignorado: idade={age:+.1f}s")
             return
         _log(f"[auto-start] primeiro bounty UTC={ts} atraso={age:.1f}s delta={delta:+.1f}s")
-        self._apply_anchor(ts, source="log-watch")
+        # Alguns Gamelogs chegam alguns segundos à frente do relógio local.
+        # Não mostrar erro de referência futura para essa pequena tolerância.
+        self._apply_anchor(min(ts, now_eve), source="log-watch")
 
     def _open_time_dialog(self):
         if not self.sync_info: return
-        EveTimeDialog(self.master, self._on_time_input)
+        self._refresh_log_path()
+        now_eve, _, _ = _sane_now_eve(self.log_path)
+        dialog = EveTimeDialog(
+            self.master, self._on_time_input,
+            header="F11 — Último payout (referência UTC)",
+            action_label="Sincronizar ciclo", reference_now=now_eve)
+        dialog.reference_log_path = self.log_path
+
     def _on_time_input(self, ts):
-        self._refresh_log_path(); self._apply_anchor(ts, source="manual")
+        """F11: prevalece sobre Gamelog/automático, sem registrar payout."""
+        self._refresh_log_path()
+        self._apply_anchor(ts, source="manual-reference")
     def _open_payout_dialog(self):
         EveTimeDialog(self.master, self._on_register_payout,
                       header="Registrar payout — horário EVE (UTC)",
@@ -2183,16 +2235,23 @@ class TimerFrame(tk.Frame):
         show_dashboard_dialog(self.master, self.log_path, self.char_name)
 
     def _apply_anchor(self, anchor_ts, source="log"):
-        self._first_anchor = anchor_ts; self._latest_anchor_source = source
         now_eve, delta, _ = _sane_now_eve(self.log_path)
-        elapsed = (now_eve - anchor_ts).total_seconds()
-        if elapsed < 0: elapsed += 86400
-        left = TOTAL_SECONDS - (elapsed % TOTAL_SECONDS)
+        try:
+            left = _remaining_from_payout(anchor_ts, now_eve)
+        except ValueError as exc:
+            _log(f"[sync] referência inválida: {exc}")
+            from tkinter import messagebox
+            messagebox.showerror("EVE Timer — horário inválido", str(exc),
+                                 parent=self.master)
+            return
+        self._first_anchor = anchor_ts; self._latest_anchor_source = source
         self.remaining = max(1, math.ceil(left))
         _log(f"[sync] source={source} remaining={self.remaining}s utc_delta={delta:+.1f}s")
         if source == "payout-burst":
             self._update_status(f"⚠ burst · EVE {anchor_ts:%H:%M:%S}", TEMA["accent_alert"])
-        elif source in ("payout-store", "manual", "manual-payout", "sync-now", "payout-received"): 
+        elif source == "manual-reference":
+            self._update_status(f"F11 sincronizado · EVE {anchor_ts:%H:%M:%S}", TEMA["fg_sync"])
+        elif source in ("payout-store", "manual", "manual-payout", "sync-now", "payout-received"):
             self._update_status(f"{source} · EVE {anchor_ts:%H:%M:%S}", TEMA["fg_sync"])
         else:
             if self.remaining < (TOTAL_SECONDS - 100):
@@ -2365,6 +2424,7 @@ class TimerFrame(tk.Frame):
         if self.sync_info:
             if self._first_anchor is None: return "informe payout (🕒)"
             if self._latest_anchor_source == "payout-burst": return "⚠ burst"
+            if self._latest_anchor_source == "manual-reference": return "F11 · sincronizado"
             return "sincronizado"
         return "correndo" if self.running else "pronto"
     def _initial_status_color(self):
@@ -2420,7 +2480,7 @@ class TimerFrame(tk.Frame):
         if self.sync_info:
             m.add_separator()
             m.add_command(label="  🔍 Detectar pelo log", command=self._detect_from_log)
-            m.add_command(label="  🕒 Informar último payout (F11)", command=self._open_time_dialog)
+            m.add_command(label="  🕒 F11 · Sincronizar pelo payout", command=self._open_time_dialog)
         m.add_separator()
         m.add_command(label="  ◀ Voltar ao menu", command=self._back)
         try: m.tk_popup(event.x_root, event.y_root)
