@@ -15,6 +15,7 @@ from evetimer.services.economy import calculate_ess_economy
 from evetimer.services.fleet import _get_saved_fleet, _resolve_member, _save_fleet_names
 from evetimer.services.gamelogs import scan_listeners
 from evetimer.ui.widgets import _BarChart, _DashboardTooltip, _HeatmapChart, _TimelineChart, _ScrollFrame, _StatCard, _compact_number
+from evetimer.ui.esi_accounts import show_esi_accounts
 
 
 def show_dashboard_dialog(parent, log_file, char_name=None):
@@ -99,6 +100,12 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
         b.bind("<Button-1>", lambda _e, hh=h_: set_window(hh))
         window_btns[h_] = b
 
+    esi_btn = tk.Button(controls, text="🔐 Contas ESI", 
+                        command=lambda: show_esi_accounts(dlg, char_name),
+                        bg=TEMA["btn_reset"], fg=TEMA["fg_text"],
+                        relief="flat", bd=0, font=("Segoe UI", 8, "bold"),
+                        padx=10, pady=4, cursor="hand2")
+    esi_btn.pack(side="right", padx=(8, 0))
     fleet_box = tk.Frame(controls, bg=TEMA["bg"])
     fleet_box.pack(side="right")
     add_btn = tk.Button(fleet_box, text="+ Adicionar", command=lambda: None,
