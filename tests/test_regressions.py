@@ -250,6 +250,18 @@ class EconomyDashboardTests(unittest.TestCase):
             self.assertEqual(st["economy"]["ess_withdrawal"], 2800)
             self.assertEqual(calculate_ess_economy(st["total_isk"] * 2)["ess_accrued"], 8000)
 
+    def test_custom_ess_withdrawal_simulation(self):
+        from evetimer.services.economy import calculate_ess_economy
+        original = calculate_ess_economy(100_000_000)
+        changed = calculate_ess_economy(100_000_000, 0.80)
+        self.assertEqual(original["ess_withdrawal"], 28_000_000)
+        self.assertEqual(changed["ess_withdrawal"], 32_000_000)
+        self.assertEqual(changed["ess_not_withdrawn"], 8_000_000)
+        self.assertEqual(changed["payout_net"], original["payout_net"])
+        for invalid in (-0.01, 1.01, "NaN", "Infinity"):
+            with self.assertRaises(ValueError):
+                calculate_ess_economy(100, invalid)
+
     def test_invalid_financial_base(self):
         from evetimer.services.economy import calculate_ess_economy
         for value in (-1, "NaN", "Infinity"):
