@@ -94,7 +94,7 @@ class TestESI(unittest.TestCase):
             self.assertNotIn("_apply_anchor(", source)
             self.assertNotIn("_new_cycle_payout(", source)
         self.assertTrue(callable(TimerFrame._new_cycle_payout))
-        self.assertTrue(callable(TimerFrame._on_time_input))
+        self.assertFalse(hasattr(TimerFrame, "_on_time_input"))
 
 
 if __name__ == "__main__":
