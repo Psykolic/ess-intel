@@ -13,6 +13,7 @@ def build_dashboard(log_file, payouts=None, char=None, self_name=None, since=Non
         'session_start': None, 'session_end': None, 'duration_s': 0,
         'total_isk': 0, 'bounty_entries': 0,
         'bounty_timestamps': [], 'bounty_events': [], 'bounty_seconds': 0,
+        'bounty_isk_per_minute': {},
         'biggest_bounty': None, 'isk_per_min': 0.0, 'isk_per_hour': 0.0,
         'damage_dealt': 0, 'damage_taken': 0,
         'hits_dealt': 0, 'hits_taken': 0,
@@ -39,6 +40,8 @@ def build_dashboard(log_file, payouts=None, char=None, self_name=None, since=Non
                     stats['total_isk'] += isk
                     stats['bounty_entries'] += 1
                     stats['bounty_timestamps'].append(ts)
+                    minute = ts.replace(second=0, microsecond=0)
+                    stats['bounty_isk_per_minute'][minute] = (stats['bounty_isk_per_minute'].get(minute, 0) + isk)
                     if (stats['biggest_bounty'] is None
                             or isk > stats['biggest_bounty'][0]):
                         stats['biggest_bounty'] = (isk, ts)

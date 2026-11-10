@@ -72,5 +72,5 @@ _NAMED_OFFICERS = ('Dread Guristas', 'Shadow Serpentis', 'Dark Blood',
                    'True Sansha', 'Domination', 'Dread Pith', 'Guristas Dreadnought')
 
 
-WINDOW_OPTIONS = [(1, "1h"), (6, "6h"), (24, "24h"), (0, "Sessão")]
+WINDOW_OPTIONS = [(1, "1h"), (6, "6h"), (24, "24h"), (72, "3d"), (0, "Sessão")]
 

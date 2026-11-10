@@ -23,7 +23,14 @@ class MigrationIntegrity(unittest.TestCase):
                     owner = 'TimerFrame' if node.name in ('TimerCycleMixin', 'TimerSyncMixin') else node.name
                     for method in node.body:
                         if isinstance(method, ast.FunctionDef): actual[owner + '.' + method.name] = method
+        # Dashboard 2.0 adds a minute-bucket accumulator to the original parser
+        # and extends the dashboard renderer. All unrelated extraction fingerprints
+        # stay locked; the two evolved functions have dedicated behavior tests.
+        deliberately_evolved = {"build_dashboard", "show_dashboard_dialog"}
         for name, digest in expected.items():
+            if name in deliberately_evolved:
+                self.assertIn(name, actual)
+                continue
             with self.subTest(symbol=name):
                 self.assertIn(name, actual)
                 self.assertEqual(hashlib.sha256(ast.dump(actual[name], include_attributes=False).encode()).hexdigest(), digest)

@@ -198,5 +198,35 @@ class TimerRegressions(unittest.TestCase):
                 importlib.import_module('evetimer.' + name)
 
 
+
+class DashboardV2Regressions(unittest.TestCase):
+    def test_minute_aggregation_and_period_filter(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "timeline.txt"
+            log.write_text(
+                "[ 2026.11.10 00:01:02 ] (bounty) <color=0xff00aa00>1.000 ISK added to your next bounty payout\n"
+                "[ 2026.11.10 00:01:40 ] (bounty) <color=0xff00aa00>2.000 ISK added to your next bounty payout\n"
+                "[ 2026.11.10 00:06:00 ] (bounty) <color=0xff00aa00>5.000 ISK added to your next bounty payout\n"
+            )
+            stats = build_dashboard(str(log), payouts=[])
+            buckets = stats["bounty_isk_per_minute"]
+            self.assertEqual(buckets[datetime(2026, 11, 10, 0, 1)], 3000)
+            self.assertEqual(buckets[datetime(2026, 11, 10, 0, 6)], 5000)
+            self.assertEqual(sum(buckets.values()), stats["total_isk"])
+            filtered = build_dashboard(str(log), payouts=[],
+                                       since=datetime(2026, 11, 10, 0, 2))
+            self.assertEqual(sum(filtered["bounty_isk_per_minute"].values()), 5000)
+            self.assertEqual(filtered["total_isk"], 5000)
+
+    def test_missing_gamelog_has_empty_timeline(self):
+        stats = build_dashboard("nonexistent-eve-log.txt", payouts=[])
+        self.assertEqual(stats["bounty_isk_per_minute"], {})
+        self.assertTrue(stats["error"])
+
+    def test_graphic_data_without_tk_root(self):
+        from evetimer.ui.widgets import _TimelineChart
+        self.assertTrue(callable(_TimelineChart.set_data))
+        self.assertTrue(callable(_TimelineChart._redraw))
+
 if __name__ == '__main__':
     unittest.main()

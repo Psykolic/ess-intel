@@ -381,3 +381,97 @@ class _ScrollFrame(tk.Frame):
         delta = -1 if e.delta > 0 else 1
         self.canvas.yview_scroll(delta, "units")
 
+
+
+class _TimelineChart(tk.Frame):
+    """Série temporal de valores registrados no Gamelog, sem inferir payouts."""
+    def __init__(self, parent, title=""):
+        super().__init__(parent, bg=TEMA["bg"])
+        tk.Label(self, text=title, bg=TEMA["bg"], fg=TEMA["fg_text"],
+                 font=("Segoe UI", 9, "bold"), anchor="w").pack(fill="x", pady=(0, 4))
+        self.subtitle = tk.Label(self, text="Sem dados no período", bg=TEMA["bg"],
+                                 fg=TEMA["fg_hint"], font=("Segoe UI", 8), anchor="w")
+        self.subtitle.pack(fill="x", pady=(0, 5))
+        self.canvas = tk.Canvas(self, bg=TEMA["card_bg"], height=206,
+                                highlightthickness=0, bd=0)
+        self.canvas.pack(fill="x")
+        self.canvas.bind("<Configure>", lambda _e: self._redraw())
+        self.canvas.bind("<Motion>", self._hover)
+        self._bins = []
+        self._start = self._end = None
+        self._bin_seconds = 0
+        self._hover_text = ""
+        self._tip = _DashboardTooltip(self.canvas, lambda: self._hover_text)
+
+    def set_data(self, stats_list, start, end):
+        self._start, self._end = start, end
+        self._bins, self._bin_seconds = [], 0
+        if start is not None and end is not None:
+            duration = (end - start).total_seconds()
+            if duration > 0:
+                # Até 48 buckets, evitando criar milhares de objetos Canvas.
+                import math
+                options = (60, 300, 600, 900, 1800, 3600, 7200, 14400, 28800, 86400)
+                self._bin_seconds = next((x for x in options if duration / x <= 48),
+                                         max(86400, math.ceil(duration / 48 / 86400) * 86400))
+                count = min(49, int(duration / self._bin_seconds) + 1)
+                values = [0] * count
+                for member in stats_list:
+                    for moment, amount in member.get("bounty_isk_per_minute", {}).items():
+                        idx = int((moment - start).total_seconds() // self._bin_seconds)
+                        if 0 <= idx < count:
+                            values[idx] += amount
+                self._bins = values
+        self.subtitle.config(text=(
+            f"ISK registrado por intervalo • {self._bin_seconds // 60} min por coluna • UTC"
+            if self._bins else "Nenhum bounty no período selecionado"))
+        self._redraw()
+
+    def _hover(self, event):
+        if not self._bins:
+            return
+        c = self.canvas
+        width = max(1, c.winfo_width() - 64)
+        index = int((event.x - 48) / width * len(self._bins))
+        index = max(0, min(len(self._bins) - 1, index))
+        from_dt = self._start + timedelta(seconds=index * self._bin_seconds)
+        to_dt = min(self._end, from_dt + timedelta(seconds=self._bin_seconds))
+        value = (f"{from_dt:%d/%m %H:%M} – {to_dt:%H:%M} UTC\n"
+                 f"ISK registrado: {_fmt_isk(self._bins[index])}")
+        if value != self._hover_text:
+            self._hover_text = value
+            self._tip.schedule()
+
+    def _redraw(self):
+        c = self.canvas
+        c.delete("all")
+        w, h = c.winfo_width(), 206
+        c.configure(height=h)
+        if w < 110:
+            return
+        if not self._bins:
+            c.create_text(w / 2, h / 2, text="Sem eventos de bounty",
+                          fill=TEMA["fg_hint"], font=("Segoe UI", 9))
+            return
+        left, right, top, bottom = 48, w - 16, 18, h - 33
+        plot_w, plot_h = max(1, right - left), max(1, bottom - top)
+        peak = max(1, max(self._bins))
+        for fraction in (0, 0.5, 1):
+            y = bottom - fraction * plot_h
+            c.create_line(left, y, right, y, fill=TEMA["progress_glow"])
+            c.create_text(left - 5, y, text=_compact_number(peak * fraction),
+                          anchor="e", fill=TEMA["fg_hint"], font=("Consolas", 7))
+        n = len(self._bins)
+        cell = plot_w / n
+        for idx, value in enumerate(self._bins):
+            x0 = left + idx * cell + 1
+            x1 = max(x0 + 1, left + (idx + 1) * cell - 1)
+            y = bottom - (value / peak) * plot_h
+            c.create_rectangle(x0, y, x1, bottom, fill=TEMA["fg_live"],
+                               outline="", width=0)
+        for fraction in (0, 0.5, 1):
+            t = self._start + timedelta(seconds=(self._end - self._start).total_seconds() * fraction)
+            x = left + plot_w * fraction
+            c.create_text(x, h - 16, text=t.strftime("%d/%m %H:%M"),
+                          anchor="w" if fraction == 0 else "e" if fraction == 1 else "center",
+                          fill=TEMA["fg_hint"], font=("Segoe UI", 7))

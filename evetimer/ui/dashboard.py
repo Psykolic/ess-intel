@@ -13,7 +13,7 @@ from evetimer.core.timekeeping import _utc_now
 from evetimer.services.analytics import build_dashboard
 from evetimer.services.fleet import _get_saved_fleet, _resolve_member, _save_fleet_names
 from evetimer.services.gamelogs import scan_listeners
-from evetimer.ui.widgets import _BarChart, _DashboardTooltip, _HeatmapChart, _ScrollFrame, _StatCard, _compact_number
+from evetimer.ui.widgets import _BarChart, _DashboardTooltip, _HeatmapChart, _TimelineChart, _ScrollFrame, _StatCard, _compact_number
 
 
 def show_dashboard_dialog(parent, log_file, char_name=None):
@@ -116,18 +116,22 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
     card_kills.pack(side="left", expand=True, fill="x", padx=4)
     card_dmg = _StatCard(cards_row, "DANO", TEMA["fg_orange"])
     card_dmg.pack(side="left", expand=True, fill="x", padx=(4, 0))
+    card_minute = _StatCard(cards_row, "ISK / MIN", TEMA["fg_reset"])
+    card_peak = _StatCard(cards_row, "PICO POR MIN", TEMA["fg_warn"])
 
-    dashboard_cards = (card_isk, card_rate, card_kills, card_dmg)
+    dashboard_cards = (card_isk, card_rate, card_kills, card_dmg, card_minute, card_peak)
     for card in dashboard_cards: card.pack_forget()
     def layout_cards(event=None):
-        columns = 4 if cards_row.winfo_width() >= 1000 else 2
-        for column in range(4): cards_row.columnconfigure(column, weight=1 if column < columns else 0, uniform="kpi")
+        columns = 3 if cards_row.winfo_width() >= 950 else 2
+        for column in range(3): cards_row.columnconfigure(column, weight=1 if column < columns else 0, uniform="kpi")
         for index, card in enumerate(dashboard_cards):
             card.grid(row=index // columns, column=index % columns, sticky="nsew", padx=4, pady=4)
     cards_row.bind("<Configure>", layout_cards)
     _DashboardTooltip(card_rate, "ISK/h = ISK recebido / duração entre o primeiro e o último registro do log no período. Inclui pausas; não estima tempo ativo. Fleet usa a maior duração individual.")
     _DashboardTooltip(card_kills, "Eventos agrupam entradas de bounty em janelas de até 2 segundos. Não representam uma contagem confirmada de NPCs destruídos.")
     _DashboardTooltip(card_isk, lambda: "Total exato: " + _fmt_isk(_aggregate_fleet(state.get('stats', []))['total_isk']) + " ISK")
+    _DashboardTooltip(card_minute, "ISK/min estimado pela duração observada no Gamelog. Não mede apenas o tempo ativo de combate.")
+    _DashboardTooltip(card_peak, "Maior soma de bounties registrada em um único minuto UTC da Fleet no período selecionado.")
 
     # Área dividida: gráficos (esquerda) | detalhes (direita)
     paned = tk.PanedWindow(dlg, orient="horizontal", sashwidth=6,
@@ -141,6 +145,8 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
 
     bar_isk = _BarChart(charts_scroll.inner, "💰 ISK por personagem")
     bar_isk.pack(fill="x", pady=(4, 8))
+    timeline = _TimelineChart(charts_scroll.inner, "📈 EVOLUÇÃO DE ISK · FLEET")
+    timeline.pack(fill="x", pady=(0, 8))
     heatmap = _HeatmapChart(charts_scroll.inner, "🔥 Atividade de bounty")
     heatmap.pack(fill="x", pady=(0, 8))
     bar_dmg = _BarChart(charts_scroll.inner, "⚔ Dano por personagem")
@@ -431,8 +437,15 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
             card_rate.set(_compact_number(agg['isk_per_hour']), "ISK/h · duração do log")
             card_kills.set(str(agg['kills']), "eventos")
             card_dmg.set(_compact_number(agg['damage_dealt']), "dano causado")
+            card_minute.set(_compact_number(agg['isk_per_min']), "ISK/min · período observado")
+            per_minute = {}
+            for member in valid:
+                for stamp, isk in member.get("bounty_isk_per_minute", {}).items():
+                    per_minute[stamp] = per_minute.get(stamp, 0) + isk
+            card_peak.set(_compact_number(max(per_minute.values(), default=0)),
+                          f"{len(per_minute)} minuto(s) com bounty")
         else:
-            for c in (card_isk, card_rate, card_kills, card_dmg):
+            for c in dashboard_cards:
                 c.set("—", "sem dados")
 
         palette = [TEMA["fg_live"], TEMA["fg_sync"], TEMA["fg_orange"],
@@ -462,8 +475,10 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
                 start = min(starts) if starts else None
                 end = max(ends) if ends else None
             heatmap.set_data(valid, start, end)
+            timeline.set_data(valid, start, end)
         else:
             heatmap.set_data([], None, None)
+            timeline.set_data([], None, None)
 
         # O painel lateral agora é navegável: visão consolidada + seleção individual.
         previous = detail_state.get('selected', '__fleet__')
@@ -489,10 +504,11 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
         state['gen'] += 1
         gen = state['gen']
 
-        for c in (card_isk, card_rate, card_kills, card_dmg):
+        for c in dashboard_cards:
             c.set("⏳", "")
         bar_isk.set_data([]); bar_dmg.set_data([])
         heatmap.set_data([], None, None)
+        timeline.set_data([], None, None)
         clear_detail()
         selected_label.config(text="Atualizando…")
         tk.Label(detail_body, text="⏳ Analisando logs…", font=("Segoe UI", 9),

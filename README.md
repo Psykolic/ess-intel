@@ -79,3 +79,20 @@ py -m unittest discover -s tests -v
 ```
 
 A migração mantém os dados em `~/.evetimer/` e não exige converter os arquivos existentes. Nenhuma dependência de `pip` foi adicionada.
+
+## Dashboard Profissional 2.0
+
+O dashboard agora apresenta **6 KPIs** (ISK total, ISK/h, eventos de bounty,
+dano, ISK/min e pico de ISK por minuto), gráfico temporal de ISK por intervalos,
+heatmap de atividade e análise da Fleet. Os filtros de período incluem
+**1h, 6h, 24h, 3 dias e sessão completa**.
+
+Os valores do gráfico representam **bounties registrados no Gamelog**, não
+pagamentos de carteira confirmados nem o timer da Main Bank do ESS. O ISK/min
+segue o denominador temporal utilizado nas demais métricas, incluindo pausas.
+Os dados por minuto são agregados durante a leitura já realizada para o
+dashboard; não há uma segunda leitura exclusiva do gráfico.
+
+Testes específicos validam agregação dos valores no mesmo minuto, filtragem
+por período, ausência de Gamelog e importação dos componentes sem iniciar Tk.
+A interface ainda precisa de validação visual no Windows.
