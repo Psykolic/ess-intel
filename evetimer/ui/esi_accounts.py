@@ -169,8 +169,8 @@ def show_esi_accounts(parent, current_character=None):
                 "%d/%m/%Y %H:%M:%S", time.localtime(result["expires"])))
             output("\n".join(lines))
             status.set(f"Wallet de {name}: {summary['payout_count']} payout(s), "
-                       f"{summary['tax_count']} imposto(s). "
-                       "O cronômetro NÃO foi alterado.")
+                       f"{summary['tax_count']} lançamento(s) de imposto separado(s). "
+                       "Créditos ESI já líquidos; timer intacto.")
 
         run_task(fetch, completed)
 

@@ -1,28 +1,32 @@
-"""Wallet ESI reconciliation: actual bounty and corporation tax, never timer sync."""
-from collections import defaultdict
+"""Wallet ESI observations. Never infer gross bounty or resynchronize the timer.
+
+In a verified in-game comparison (2026-11-10 04:29:17 UTC) ESI
+bounty_prizes.amount = 14,693,969.16 ISK, matching the in-game net credit
+after corporation tax. A separate tax deduction must NOT be applied here.
+"""
 from datetime import datetime, timezone
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from decimal import Decimal, InvalidOperation
 
 BOUNTY = "bounty_prizes"
 TAX = "bounty_prize_corporation_tax"
 ESS = "ess_escrow_transfer"
+ZERO = Decimal("0")
 
 
 def _isk(amount):
+    """Preserve the fractional ISK returned by ESI, without float rounding."""
     try:
-        number = Decimal(str(amount))
-        if not number.is_finite():
-            return None
-        return int(number.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+        result = Decimal(str(amount))
+        return result if result.is_finite() else None
     except (InvalidOperation, TypeError, ValueError):
         return None
 
 
 def summarize_wallet(rows):
-    """Group observed journal entries by UTC date and minute.
+    """Categorize actual ESI Wallet Journal lines by stable journal ID.
 
-    IMPORTANT: timestamps from ESI may only offer minute-level semantics in-game;
-    no alignment to a precise timer deadline is attempted.
+    bounty_prizes.amount is treated as the observed character wallet credit.
+    Tax/ESS entries are reported separately, not subtracted again.
     """
     unique, payouts, taxes, ess_transfers = set(), [], [], []
     for row in rows:
@@ -39,13 +43,12 @@ def summarize_wallet(rows):
         amount = _isk(row.get("amount"))
         if amount is None:
             continue
-        date = row.get("date", "")
         try:
-            instant = datetime.fromisoformat(date.replace("Z", "+00:00"))
+            instant = datetime.fromisoformat(row["date"].replace("Z", "+00:00"))
             if instant.tzinfo is None:
                 instant = instant.replace(tzinfo=timezone.utc)
             instant = instant.astimezone(timezone.utc)
-        except (ValueError, AttributeError, TypeError):
+        except (ValueError, AttributeError, TypeError, KeyError):
             continue
         item = {"id": identity, "date": instant, "amount": amount, "ref_type": reference}
         if reference == BOUNTY:
@@ -54,19 +57,14 @@ def summarize_wallet(rows):
             taxes.append(item)
         else:
             ess_transfers.append(item)
-
-    payouts.sort(key=lambda x: x["date"], reverse=True)
-    taxes.sort(key=lambda x: x["date"], reverse=True)
-    ess_transfers.sort(key=lambda x: x["date"], reverse=True)
-
-    gross = sum(x["amount"] for x in payouts)
-    # Tax journal entries are normally negative; preserve the signed value.
-    signed_tax = sum(x["amount"] for x in taxes)
+    for group in (payouts, taxes, ess_transfers):
+        group.sort(key=lambda x: x["date"], reverse=True)
+    credit = sum((x["amount"] for x in payouts), ZERO)
+    tax_entries = sum((x["amount"] for x in taxes), ZERO)
     return {
         "payouts": payouts, "taxes": taxes, "ess_transfers": ess_transfers,
-        "payout_gross": gross,
-        "corporation_tax": signed_tax,
-        "payout_net": gross + signed_tax,
+        "wallet_credit": credit,
+        "tax_entries": tax_entries,
         "payout_count": len(payouts),
         "tax_count": len(taxes),
         "ess_count": len(ess_transfers),
@@ -75,48 +73,46 @@ def summarize_wallet(rows):
     }
 
 
-def group_payouts_by_minute(summary):
-    """Display aid, not a precise association between individual tax and payout."""
-    buckets = defaultdict(lambda: {"gross": 0, "tax": 0, "payouts": 0})
-    for item in summary["payouts"]:
-        key = item["date"].replace(second=0, microsecond=0)
-        buckets[key]["gross"] += item["amount"]
-        buckets[key]["payouts"] += 1
-    for item in summary["taxes"]:
-        key = item["date"].replace(second=0, microsecond=0)
-        buckets[key]["tax"] += item["amount"]
-    return sorted(
-        [{"minute": minute, **totals, "net": totals["gross"] + totals["tax"]}
-         for minute, totals in buckets.items()],
-        key=lambda x: x["minute"], reverse=True
-    )
+def _money(number):
+    return f"{number:,.2f}"
 
 
 def format_wallet_report(summary, character, page_count=1, expires=None):
-    """Human-readable observed Wallet journal report."""
+    """Readable authenticated Wallet Journal statement preserving UTC seconds."""
     lines = [
         f"CARTEIRA ESI — {character}",
         f"Fonte: Wallet Journal autenticada · {page_count} página(s)",
-        "Dados observados; NÃO alteram o timer ou a fase do payout.",
+        "Valores OBSERVADOS, sem ajuste do timer.",
         "",
-        f"BOUNTY PAGO (bruto): {summary['payout_gross']:,} ISK",
-        f"IMPOSTO CORPORATIVO: {summary['corporation_tax']:,} ISK",
-        f"CRÉDITO LÍQUIDO: {summary['payout_net']:,} ISK",
-        f"Pagamentos: {summary['payout_count']} · Impostos: {summary['tax_count']}",
-        "",
-        "LANÇAMENTOS DE BOUNTY (agrupados pelo minuto UTC)",
-        "Horário UTC        | Bounty bruto | Imposto | Líquido",
+        f"BOUNTY CREDITADO (líquido observado): {_money(summary['wallet_credit'])} ISK",
+        f"Pagamentos encontrados: {summary['payout_count']}",
+        "Bounty bruto antes do imposto: NÃO confirmado pela ESI.",
+    ]
+    if summary["tax_count"]:
+        lines.extend([
+            f"Impostos em linhas próprias: {_money(summary['tax_entries'])} ISK",
+            "Linhas de imposto separadas NÃO são descontadas novamente do crédito.",
+        ])
+    else:
+        lines.append("Imposto corporativo: não há lançamento separado nos dados consultados.")
+    lines += [
+        "", "PAGAMENTOS OBSERVADOS — DATA E HORA UTC (COM SEGUNDOS)",
+        "UTC                 | Crédito líquido registrado",
     ]
     if not summary["payouts"]:
-        lines.append("Nenhum pagamento de bounty encontrado nas páginas consultadas.")
-    for row in group_payouts_by_minute(summary)[:40]:
-        dt = row["minute"].strftime("%d/%m %H:%M")
-        lines.append(f"{dt:<17} | {row['gross']:>12,} | {row['tax']:>12,} | {row['net']:>12,}")
+        lines.append("Nenhum bounty_prizes encontrado nas páginas consultadas.")
+    for item in summary["payouts"][:50]:
+        lines.append(f"{item['date']:%d/%m/%Y %H:%M:%S} | {_money(item['amount']):>18} ISK")
     if summary["ess_transfers"]:
-        lines += ["", f"ESS ESCROW TRANSFER: {summary['ess_count']} registro(s)"]
-        lines.append("Movimentos ESS exibidos separadamente; não são saldo do banco.")
-        for item in summary["ess_transfers"][:10]:
-            lines.append(f"{item['date']:%d/%m %H:%M} UTC | {item['amount']:,} ISK")
-    lines += ["", "ATENÇÃO: 40% ESS e saque configurável continuam estimativas",
-              "do Gamelog, não valores confirmados pela Wallet ESI."]
+        lines.extend([
+            "", f"ESS ESCROW TRANSFER: {summary['ess_count']} registro(s)",
+            "Movimentos ESS são exibidos separadamente e NÃO são saldo do ESS.",
+        ])
+        for item in summary["ess_transfers"][:15]:
+            lines.append(f"{item['date']:%d/%m/%Y %H:%M:%S} | {_money(item['amount'])} ISK")
+    lines.extend([
+        "", "A ESI pode devolver dados em cache; segundos históricos não",
+        "significam confirmação em tempo real do payout.",
+        "As simulações ESS/Gamelog continuam estimativas independentes.",
+    ])
     return "\n".join(lines)

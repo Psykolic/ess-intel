@@ -157,3 +157,14 @@ A consulta respeita o cache HTTP da ESI (`Expires` e `ETag`), utiliza no máximo
 Não há consulta contínua nem sincronização automática do timer.
 F6/F8/F9/F12, os Gamelogs e as estimativas de ESS continuam independentes.
 O login real precisa ser concluído no Windows; CI usa dados simulados.
+
+### Importante: valores líquidos da ESI
+
+Em comparação com a Wallet de 10/11/2026 (04:29:17 UTC), o registro
+`bounty_prizes.amount = 14.693.969,16 ISK` corresponde ao crédito **líquido**
+mostrado no jogo após imposto corporativo, e não ao bounty bruto. O relatório
+ESI mostra esse valor como **crédito observado** e nunca aplica novamente a
+alíquota de 10%; eventuais linhas de imposto são exibidas separadamente. A ESI
+fornece segundos em `date` para histórico, mas o cache impede tratar os dados
+como disparo instantâneo do cronômetro. As estimativas via Gamelog permanecem
+independentes, sem inferir payout bruto diretamente da Wallet.
