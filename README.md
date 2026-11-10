@@ -13,6 +13,7 @@ Aplicativo desktop em Python/Tkinter para acompanhar ciclos de ratting e a ativi
 - Leitura dos **Gamelogs locais** do EVE Online e seleção de personagens.
 - **Sincronização estável:** no modo automático, somente o primeiro bounty **novo** inicia o ciclo; bounties posteriores e bursts não reposicionam o cronômetro. F6/F7/F11/F12 permitem ajustar explicitamente o ciclo.
 - **Ciclos contínuos sem deriva acumulada:** os períodos seguintes são calculados pelo prazo monotônico absoluto. O fim previsto de um ciclo não registra payout automaticamente (apenas comandos explícitos o fazem).
+- **Indicador de confiança** nos três modos visuais (detalhes ao passar o mouse): `F6/PAY` = payout declarado pelo usuário; `F11` = horário manual; `ESTIMADO` = primeiro bounty detectado; `AGUARDA` = sem referência; `INCERTO` = 20 minutos sem bounty novo observado; `SEM LOG` = Gamelog indisponível.\n- **Inatividade observada:** monitora bounties novos, sem afirmar que ausência de logs prova ausência de combate; após 20 minutos sem registros, alerta visualmente. **Nunca ajusta, pausa ou reinicia automaticamente o timer por esse aviso.**
 - Dashboard com indicadores de ISK, ISK/hora, eventos de bounty e dano.
 - Gráficos, **heatmap de atividade**, ranking da Fleet e detalhamento por abas.
 - Filtros de períodos, seleção de personagens, acompanhamento de payouts e atualização do dashboard.
