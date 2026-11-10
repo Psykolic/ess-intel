@@ -242,8 +242,8 @@ class EconomyDashboardTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "rating.txt"
             path.write_text(
-                "[ 2026.11.10 00:00:00 ] (bounty) <color=0xff00aa00>1.000 ISK added to your next bounty payout\\n"
-                "[ 2026.11.10 00:03:00 ] (bounty) <color=0xff00aa00>9.000 ISK added to your next bounty payout\\n"
+                "[ 2026.11.10 00:00:00 ] (bounty) <color=0xff00aa00>1.000 ISK added to your next bounty payout\n"
+                "[ 2026.11.10 00:03:00 ] (bounty) <color=0xff00aa00>9.000 ISK added to your next bounty payout\n"
             )
             st = build_dashboard(str(path), payouts=[])
             self.assertEqual(st["economy"]["ess_accrued"], 4000)
