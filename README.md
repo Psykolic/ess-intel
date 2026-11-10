@@ -145,3 +145,15 @@ Essa configuração afeta apenas os valores simulados no resumo da Fleet e no
 detalhamento individual. Bounty, payout, imposto e ESS estimado permanecem
 inalterados. **A simulação não representa saldo real nem payout confirmado.**
 \n## F11 descontinuado\n\nA Wallet in-game exibe o payout com precisão de minuto. F11 foi removido dos atalhos, botões e menus; o software não supõe que o payout ocorreu no segundo zero. O primeiro bounty novo inicia uma estimativa. F6 marca o payout no instante em que o jogador confirma. F7 também foi removido, pois depende de horário digitado sem precisão de segundos. A ESI permanece somente leitura e não reajusta o cronômetro.\n\n## Atalhos e ciclo excepcional\n\n- **F6:** confirma payout e reinicia ciclo padrão em 20 minutos.\n- **F7 e F11:** descontinuados; não há entrada manual de horário na interface.\n- **F8:** inicia ou retoma a contagem parada.\n- **F9:** pausa/retoma.\n- **F12:** declara um payout irregular e inicia **um único ciclo excepcional de 15 minutos** (15:00 real). Ao encerrar, a previsão seguinte passa a ciclos contínuos de **20 minutos**, usando o prazo monotônico sem deriva. O fim previsto não cria registro de payout. F6 volta imediatamente ao ciclo padrão.\n
+## Wallet ESI: conciliação de pagamentos observados
+
+Abra **Dashboard → Contas ESI**, conecte um personagem pelo EVE SSO e clique em
+**Consultar Wallet**. O relatório apresenta `bounty_prizes`,
+`bounty_prize_corporation_tax` e `ess_escrow_transfer` separadamente, incluindo
+**payout bruto, imposto corporativo e crédito líquido efetivamente registrados**.
+
+A consulta respeita o cache HTTP da ESI (`Expires` e `ETag`), utiliza no máximo
+**três páginas por comando** e indica quando os totais são parciais.
+Não há consulta contínua nem sincronização automática do timer.
+F6/F8/F9/F12, os Gamelogs e as estimativas de ESS continuam independentes.
+O login real precisa ser concluído no Windows; CI usa dados simulados.

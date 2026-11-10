@@ -11,16 +11,17 @@ from evetimer.services.esi_auth import (
     browser_login, disconnect_character, list_characters,
 )
 from evetimer.services.esi_wallet import (
-    forget_cached_character, get_wallet_journal, wallet_bounty_entries,
+    forget_cached_character, get_wallet_journal,
 )
+from evetimer.services.esi_finance import summarize_wallet, format_wallet_report
 
 
 def show_esi_accounts(parent, current_character=None):
     dialog = tk.Toplevel(parent)
     dialog.title("EVE Timer · Contas ESI / Wallet")
     dialog.configure(bg=TEMA["bg"])
-    dialog.geometry("680x510")
-    dialog.minsize(620, 450)
+    dialog.geometry("820x620")
+    dialog.minsize(680, 500)
     dialog.transient(parent)
     dialog.attributes("-topmost", True)
 
@@ -122,7 +123,7 @@ def show_esi_accounts(parent, current_character=None):
             accounts[0] = refresh_list()
             status.set(f"Conectado: {identity['name']} · Character ID {identity['character_id']}")
             output("Autorização armazenada no Gerenciador de Credenciais do Windows.\n"
-                   "O programa NÃO corrige automaticamente F6, F11 ou o timer.")
+                   "O programa NÃO altera F6/F8/F9/F12 nem o timer.")
         run_task(lambda: browser_login(client_id), completed)
 
     def journal():
@@ -135,19 +136,43 @@ def show_esi_accounts(parent, current_character=None):
         if not client_id:
             status.set("Configure o Client ID da aplicação.")
             return
-        status.set("Consultando Wallet ESI (respeitando cache e ETag)...")
-        def completed(page):
-            rows = wallet_bounty_entries(page["rows"])
-            lines = [f"Fonte: {page['source']} | Lançamentos: {len(page['rows'])}",
-                     f"Cache válido até: {time.strftime('%d/%m %H:%M:%S', time.localtime(page['expires']))}",
-                     "Tipos: bounty_prizes, bounty_prize_corporation_tax, ess_escrow_transfer", ""]
-            for item in rows[:35]:
-                lines.append(f"{item['date']} | {item['ref_type']}: {item['amount']} ISK")
-            if not rows:
-                lines.append("Nenhum lançamento de bounty nos dados devolvidos.")
-            output("\n".join(lines))
-            status.set("Consulta concluída. Nenhuma sincronização aplicada.")
-        run_task(lambda: get_wallet_journal(client_id, cid), completed)
+        name = next((x["name"] for x in accounts[0] if x["character_id"] == cid),
+                    str(cid))
+        status.set("Consultando Wallet ESI (somente leitura; respeitando cache)...")
+
+        def fetch():
+            first = get_wallet_journal(client_id, cid, page=1)
+            rows = list(first["rows"])
+            # O histórico pode ter muitas páginas; limite explícito de três
+            # preserva a ESI e mantém a operação previsível no desktop.
+            count = min(3, max(1, int(first["pages"])))
+            sources = [first["source"]]
+            for page in range(2, count + 1):
+                result = get_wallet_journal(client_id, cid, page=page)
+                rows.extend(result["rows"])
+                sources.append(result["source"])
+            return {"rows": rows, "pages_fetched": count,
+                    "pages_total": first["pages"], "sources": sources,
+                    "expires": first["expires"], "character": name}
+
+        def completed(result):
+            summary = summarize_wallet(result["rows"])
+            lines = [format_wallet_report(summary, result["character"],
+                                          result["pages_fetched"])]
+            if result["pages_fetched"] < result["pages_total"]:
+                lines.append(f"\\nATENÇÃO: apenas {result['pages_fetched']} de "
+                             f"{result['pages_total']} páginas consultadas. "
+                             "Os totais são parciais.")
+            if result["sources"]:
+                lines.append("\\nFonte da leitura: " + ", ".join(result["sources"]))
+            lines.append("Cache ESI até: " + time.strftime(
+                "%d/%m/%Y %H:%M:%S", time.localtime(result["expires"])))
+            output("\\n".join(lines))
+            status.set(f"Wallet de {name}: {summary['payout_count']} payout(s), "
+                       f"{summary['tax_count']} imposto(s). "
+                       "O cronômetro NÃO foi alterado.")
+
+        run_task(fetch, completed)
 
     def disconnect():
         chosen()
