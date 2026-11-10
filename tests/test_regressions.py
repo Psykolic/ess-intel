@@ -228,5 +228,34 @@ class DashboardV2Regressions(unittest.TestCase):
         self.assertTrue(callable(_TimelineChart.set_data))
         self.assertTrue(callable(_TimelineChart._redraw))
 
+class EconomyDashboardTests(unittest.TestCase):
+    def test_ess_financial_breakdown(self):
+        from evetimer.services.economy import calculate_ess_economy
+        e = calculate_ess_economy(100_000_000)
+        self.assertEqual((e["payout_gross"], e["payout_tax"], e["payout_net"]),
+                         (60_000_000, 6_000_000, 54_000_000))
+        self.assertEqual((e["ess_accrued"], e["ess_withdrawal"], e["ess_not_withdrawn"]),
+                         (40_000_000, 28_000_000, 12_000_000))
+
+    def test_ess_aggregation_individual_and_fleet(self):
+        from evetimer.services.economy import calculate_ess_economy
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "rating.txt"
+            path.write_text(
+                "[ 2026.11.10 00:00:00 ] (bounty) <color=0xff00aa00>1.000 ISK added to your next bounty payout\\n"
+                "[ 2026.11.10 00:03:00 ] (bounty) <color=0xff00aa00>9.000 ISK added to your next bounty payout\\n"
+            )
+            st = build_dashboard(str(path), payouts=[])
+            self.assertEqual(st["economy"]["ess_accrued"], 4000)
+            self.assertEqual(st["economy"]["ess_withdrawal"], 2800)
+            self.assertEqual(calculate_ess_economy(st["total_isk"] * 2)["ess_accrued"], 8000)
+
+    def test_invalid_financial_base(self):
+        from evetimer.services.economy import calculate_ess_economy
+        for value in (-1, "NaN", "Infinity"):
+            with self.assertRaises(ValueError):
+                calculate_ess_economy(value)
+
+
 if __name__ == '__main__':
     unittest.main()

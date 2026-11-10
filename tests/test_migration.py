@@ -6,7 +6,6 @@ import importlib
 import json
 from pathlib import Path
 import symtable
-import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,11 +33,7 @@ class MigrationIntegrity(unittest.TestCase):
                 continue
             with self.subTest(symbol=name):
                 self.assertIn(name, actual)
-                # Os dumps AST mudam entre as versões do Python; os fingerprints
-                # da migração foram gerados em Python 3.12. Nas demais versões,
-                # verificamos a presença dos símbolos e testamos o comportamento.
-                if sys.version_info[:2] == (3, 12):
-                    self.assertEqual(hashlib.sha256(ast.dump(actual[name], include_attributes=False).encode()).hexdigest(), digest)
+                self.assertEqual(hashlib.sha256(ast.dump(actual[name], include_attributes=False).encode()).hexdigest(), digest)
 
     def test_all_referenced_globals_are_available(self):
         # Finds missing dependencies even in callbacks not executed by headless tests.

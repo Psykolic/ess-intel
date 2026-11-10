@@ -1,0 +1,40 @@
+"""Estimativas financeiras ESS baseadas nas proporções informadas pelo usuário.
+
+O Gamelog fornece bounties, NÃO confirma transações da wallet ou saldo do ESS.
+Todos os resultados representam o período filtrado e são calculados em ISK
+inteiros com arredondamento apenas ao final.
+"""
+from decimal import Decimal, ROUND_HALF_UP
+
+PAYOUT_RATE = Decimal("0.60")
+PAYOUT_TAX_RATE = Decimal("0.10")
+ESS_RATE = Decimal("0.40")
+ESS_WITHDRAWAL_RATE = Decimal("0.70")
+
+
+def _isk(value):
+    return int(Decimal(str(value)).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+
+
+def calculate_ess_economy(bounty_gross):
+    """Calcula divisão 60/40, desconto de 10% sobre 60% e saque de 70% do ESS."""
+    gross = Decimal(str(bounty_gross))
+    if not gross.is_finite() or gross < 0:
+        raise ValueError("O bounty bruto deve ser não negativo e finito.")
+    payout = gross * PAYOUT_RATE
+    tax = payout * PAYOUT_TAX_RATE
+    ess = gross * ESS_RATE
+    withdraw = ess * ESS_WITHDRAWAL_RATE
+    return {
+        "bounty_gross": _isk(gross),
+        "payout_gross": _isk(payout),
+        "payout_tax": _isk(tax),
+        "payout_net": _isk(payout - tax),
+        "ess_accrued": _isk(ess),
+        "ess_withdrawal": _isk(withdraw),
+        "ess_not_withdrawn": _isk(ess - withdraw),
+        "payout_ratio": float(PAYOUT_RATE),
+        "tax_ratio": float(PAYOUT_TAX_RATE),
+        "ess_ratio": float(ESS_RATE),
+        "ess_withdrawal_ratio": float(ESS_WITHDRAWAL_RATE),
+    }

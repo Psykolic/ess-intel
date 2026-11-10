@@ -96,3 +96,21 @@ dashboard; não há uma segunda leitura exclusiva do gráfico.
 Testes específicos validam agregação dos valores no mesmo minuto, filtragem
 por período, ausência de Gamelog e importação dos componentes sem iniciar Tk.
 A interface ainda precisa de validação visual no Windows.
+
+## Projeção financeira de bounty, payout e ESS
+
+O dashboard apresenta **estimativas** com as proporções definidas pelo usuário:
+
+- Bounty bruto no Gamelog: 100% (base da projeção).
+- Payout bruto: 60%; desconto sobre essa parcela: 10%; payout líquido: 54% da base.
+- ESS acumulado: 40%; saque estimado: 70% da parte ESS (28% da base).
+- A parcela ESS não sacável na hipótese: 30% do ESS (12% da base).
+
+Exemplo: 100.000.000 ISK de bounty bruto gera 60.000.000 de payout bruto,
+6.000.000 de desconto, 54.000.000 líquidos, 40.000.000 destinados ao ESS
+e 28.000.000 de saque estimado.
+
+**Importante:** o somatório corresponde ao período selecionado e **não é o saldo
+real atual do ESS**: o Gamelog não informa saques anteriores, roubos, saldo
+inicial, pagamentos efetivos nem retenções adicionais. A distribuição 60/40
+e os descontos são premissas configuradas no código, não uma leitura da Wallet.

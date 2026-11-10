@@ -11,6 +11,7 @@ from evetimer.config.theme import TEMA
 from evetimer.core.metrics import _aggregate_fleet, _fmt_duration, _fmt_isk
 from evetimer.core.timekeeping import _utc_now
 from evetimer.services.analytics import build_dashboard
+from evetimer.services.economy import calculate_ess_economy
 from evetimer.services.fleet import _get_saved_fleet, _resolve_member, _save_fleet_names
 from evetimer.services.gamelogs import scan_listeners
 from evetimer.ui.widgets import _BarChart, _DashboardTooltip, _HeatmapChart, _TimelineChart, _ScrollFrame, _StatCard, _compact_number
@@ -119,19 +120,30 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
     card_minute = _StatCard(cards_row, "ISK / MIN", TEMA["fg_reset"])
     card_peak = _StatCard(cards_row, "PICO POR MIN", TEMA["fg_warn"])
 
-    dashboard_cards = (card_isk, card_rate, card_kills, card_dmg, card_minute, card_peak)
+    card_payout = _StatCard(cards_row, "PAYOUT LÍQUIDO", TEMA["fg_live"])
+    card_tax = _StatCard(cards_row, "DESCONTO 10%", TEMA["fg_warn"])
+    card_ess = _StatCard(cards_row, "ESS ACUMULADO", TEMA["fg_sync"])
+    card_withdraw = _StatCard(cards_row, "SAQUE ESS (70%)", TEMA["fg_normal"])
+    dashboard_cards = (card_isk, card_rate, card_kills, card_dmg, card_minute, card_peak,
+                       card_payout, card_tax, card_ess, card_withdraw)
     for card in dashboard_cards: card.pack_forget()
     def layout_cards(event=None):
-        columns = 3 if cards_row.winfo_width() >= 950 else 2
-        for column in range(3): cards_row.columnconfigure(column, weight=1 if column < columns else 0, uniform="kpi")
+        width = cards_row.winfo_width()
+        columns = 5 if width >= 1050 else 3 if width >= 750 else 2
+        for column in range(5):
+            cards_row.columnconfigure(column, weight=1 if column < columns else 0, uniform="kpi")
         for index, card in enumerate(dashboard_cards):
             card.grid(row=index // columns, column=index % columns, sticky="nsew", padx=4, pady=4)
     cards_row.bind("<Configure>", layout_cards)
     _DashboardTooltip(card_rate, "ISK/h = ISK recebido / duração entre o primeiro e o último registro do log no período. Inclui pausas; não estima tempo ativo. Fleet usa a maior duração individual.")
     _DashboardTooltip(card_kills, "Eventos agrupam entradas de bounty em janelas de até 2 segundos. Não representam uma contagem confirmada de NPCs destruídos.")
-    _DashboardTooltip(card_isk, lambda: "Total exato: " + _fmt_isk(_aggregate_fleet(state.get('stats', []))['total_isk']) + " ISK")
+    _DashboardTooltip(card_isk, lambda: "Bounty bruto registrado no Gamelog: " + _fmt_isk(_aggregate_fleet(state.get('stats', []))['total_isk']) + " ISK. Base das estimativas, sem confirmação da Wallet.")
     _DashboardTooltip(card_minute, "ISK/min estimado pela duração observada no Gamelog. Não mede apenas o tempo ativo de combate.")
     _DashboardTooltip(card_peak, "Maior soma de bounties registrada em um único minuto UTC da Fleet no período selecionado.")
+    _DashboardTooltip(card_payout, "Estimativa: 60% do bounty bruto, menos 10% de desconto sobre esse payout = 54% do bounty bruto.")
+    _DashboardTooltip(card_tax, "Desconto estimado: 10% dos 60% destinados ao payout = 6% do bounty bruto.")
+    _DashboardTooltip(card_ess, "Acumulado teórico no período filtrado: 40% do bounty bruto. NÃO representa saldo atual da Main Bank ou Reserve Bank.")
+    _DashboardTooltip(card_withdraw, "Saque teórico: 70% do valor destinado ao ESS = 28% do bounty bruto, sem descontar roubos ou saques anteriores.")
 
     # Área dividida: gráficos (esquerda) | detalhes (direita)
     paned = tk.PanedWindow(dlg, orient="horizontal", sashwidth=6,
@@ -228,6 +240,18 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
             section_title(detail_body, "⚠ SEM DADOS")
             detail_line(detail_body, "Status", st['error'], TEMA["fg_warn"])
             return
+        eco = st.get("economy") or calculate_ess_economy(st.get("total_isk", 0))
+        section_title(detail_body, "💰 DIVISÃO BOUNTY / PAYOUT / ESS",
+                      "Projeção sobre o bounty bruto do Gamelog, não confirma wallet ou saldo bancário.")
+        metric_grid(detail_body, [
+            ("Bounty bruto · 100%", _fmt_isk(eco["bounty_gross"]) + " ISK", TEMA["fg_text"]),
+            ("Payout bruto · 60%", _fmt_isk(eco["payout_gross"]) + " ISK", TEMA["fg_live"]),
+            ("Desconto · 10% do payout", _fmt_isk(eco["payout_tax"]) + " ISK", TEMA["fg_warn"]),
+            ("Payout líquido · 54%", _fmt_isk(eco["payout_net"]) + " ISK", TEMA["fg_normal"]),
+            ("ESS acumulado · 40%", _fmt_isk(eco["ess_accrued"]) + " ISK", TEMA["fg_sync"]),
+            ("Saque ESS · 70% do ESS", _fmt_isk(eco["ess_withdrawal"]) + " ISK", TEMA["fg_live"]),
+        ])
+        detail_line(detail_body, "ESS não sacável · 30%", _fmt_isk(eco["ess_not_withdrawn"]) + " ISK")
         section_title(detail_body, "💰 DESEMPENHO ECONÔMICO")
         metric_grid(detail_body, [
             ("Total recebido", _fmt_isk(st.get('total_isk', 0)) + " ISK", TEMA["fg_normal"]),
@@ -281,6 +305,18 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
             section_title(detail_body, "⚠ SEM DADOS")
             detail_line(detail_body, "Status", "Nenhum personagem com log válido", TEMA["fg_warn"])
             return
+        eco = calculate_ess_economy(agg["total_isk"])
+        section_title(detail_body, "💰 ESTIMATIVA FINANCEIRA DA FLEET",
+                      "Período selecionado, sem confirmação de saldo do ESS ou wallet.")
+        metric_grid(detail_body, [
+            ("Bounty bruto · 100%", _fmt_isk(eco["bounty_gross"]) + " ISK", TEMA["fg_text"]),
+            ("Payout bruto · 60%", _fmt_isk(eco["payout_gross"]) + " ISK", TEMA["fg_live"]),
+            ("Desconto · 10% payout", _fmt_isk(eco["payout_tax"]) + " ISK", TEMA["fg_warn"]),
+            ("Payout líquido · 54%", _fmt_isk(eco["payout_net"]) + " ISK", TEMA["fg_normal"]),
+            ("ESS acumulado · 40%", _fmt_isk(eco["ess_accrued"]) + " ISK", TEMA["fg_sync"]),
+            ("Saque ESS · 70%", _fmt_isk(eco["ess_withdrawal"]) + " ISK", TEMA["fg_live"]),
+        ])
+        detail_line(detail_body, "ESS não sacável (30%)", _fmt_isk(eco["ess_not_withdrawn"]) + " ISK")
         section_title(detail_body, "💰 RESUMO DA FLEET")
         metric_grid(detail_body, [
             ("ISK total", _fmt_isk(agg['total_isk']) + " ISK", TEMA["fg_normal"]),
@@ -444,6 +480,11 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
                     per_minute[stamp] = per_minute.get(stamp, 0) + isk
             card_peak.set(_compact_number(max(per_minute.values(), default=0)),
                           f"{len(per_minute)} minuto(s) com bounty")
+            eco = calculate_ess_economy(agg["total_isk"])
+            card_payout.set(_compact_number(eco["payout_net"]), "60% bruto - 10% desconto")
+            card_tax.set(_compact_number(eco["payout_tax"]), "10% sobre os 60%")
+            card_ess.set(_compact_number(eco["ess_accrued"]), "40% · total estimado no período")
+            card_withdraw.set(_compact_number(eco["ess_withdrawal"]), "70% do ESS estimado")
         else:
             for c in dashboard_cards:
                 c.set("—", "sem dados")

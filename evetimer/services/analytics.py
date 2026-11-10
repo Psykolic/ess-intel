@@ -5,6 +5,7 @@ from evetimer.config.constants import TOTAL_SECONDS, _BOUNTY_ISK_RE, _DEALT_RE, 
 from evetimer.core.metrics import _count_all_bursts, _is_npc
 from evetimer.core.timekeeping import _extract_ts
 from evetimer.services.payouts import _load_payouts
+from evetimer.services.economy import calculate_ess_economy
 
 
 def build_dashboard(log_file, payouts=None, char=None, self_name=None, since=None):
@@ -20,6 +21,7 @@ def build_dashboard(log_file, payouts=None, char=None, self_name=None, since=Non
         'enemies': {}, 'named_engaged': [], 'bursts': [],
         'cycle_count': 0, 'payouts_recent': [], 'payouts_total': 0,
         'since': since,
+        'economy': calculate_ess_economy(0),
     }
     if not log_file or not os.path.isfile(log_file):
         stats['error'] = 'Gamelog não encontrado'
@@ -64,6 +66,8 @@ def build_dashboard(log_file, payouts=None, char=None, self_name=None, since=Non
     except OSError as exc:
         stats['error'] = f'Erro ao ler log: {exc}'
         return stats
+
+    stats['economy'] = calculate_ess_economy(stats['total_isk'])
 
     if stats['session_start'] is None:
         stats['error'] = 'Sem atividade no período'
