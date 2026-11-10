@@ -40,7 +40,7 @@ py -m pip install -r requirements-esi.txt
 ```
 
 Cadastre no [EVE Developers Portal](https://developers.eveonline.com/)
-uma aplicação OAuth pública com retorno `http://127.0.0.1:8765/callback`
+uma aplicação OAuth pública com retorno `http://localhost:8182/callback`
 e informe o *Client ID* na tela. **Não cole Client Secret nem tokens no repositório.**
 Credenciais são armazenadas no Windows Credential Manager; o aplicativo recusa
 um backend de armazenamento inseguro. Esta etapa não altera o timer.

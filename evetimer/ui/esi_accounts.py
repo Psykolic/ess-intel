@@ -25,7 +25,7 @@ def show_esi_accounts(parent, current_character=None):
     dialog.attributes("-topmost", True)
 
     cfg = _load_config()
-    client_var = tk.StringVar(value=str(cfg.get("esi_client_id", "")))
+    client_var = tk.StringVar(value=str(cfg.get("esi_client_id", "34764108f2474609805f8b335740671f")))
     status = tk.StringVar(value="ESI é somente leitura: o timer não é alterado.")
     tasks = queue.Queue()
     busy = [False]

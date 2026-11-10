@@ -11,6 +11,13 @@ from evetimer.services import esi_auth as a, esi_wallet as w
 
 
 class TestESI(unittest.TestCase):
+    def test_registered_oauth_callback_matches(self):
+        self.assertEqual(a.CALLBACK, "http://localhost:8182/callback")
+        from urllib.parse import parse_qs, urlsplit
+        url = a.authorization_url("client", "challenge", "state")
+        self.assertEqual(parse_qs(urlsplit(url).query)["redirect_uri"], [a.CALLBACK])
+
+
     def test_pkce_uses_s256_and_minimum_scope(self):
         from urllib.parse import urlsplit, parse_qs
         v, challenge = a.pkce_pair()

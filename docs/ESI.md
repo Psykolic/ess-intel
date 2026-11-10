@@ -9,7 +9,7 @@ e exibição dos lançamentos financeiros de bounty. **Não ajusta F6/F11 nem ti
 1. Registre seu aplicativo em https://developers.eveonline.com/ como
    **public/native OAuth PKCE application**, sem segredo embutido no cliente.
 2. Configure a URI de retorno **exatamente**
-   `http://127.0.0.1:8765/callback` no portal da CCP.
+   `http://localhost:8182/callback` no portal da CCP.
 3. Instale os módulos opcionais com `py -m pip install -r requirements-esi.txt`.
 4. No Dashboard clique **Contas ESI**, informe o *Client ID* (público),
    e clique **Conectar personagem**. Complete a autorização no navegador.
@@ -29,3 +29,5 @@ payout; a leitura permanece observacional e o cronômetro não é sincronizado
 pela API nesta etapa. A tela indica quando não há dados ou uma autorização
 está expirada. Valide o login real no seu Windows com a aplicação cadastrada;
 testes automatizados usam apenas dados simulados.
+
+A aplicação **ESS TIMER** foi configurada com Client ID público como padrão na interface e callback `http://localhost:8182/callback`. O Client Secret não é utilizado pelo fluxo PKCE nem deve ser distribuído. Se ele tiver sido divulgado, regenere-o no portal CCP.

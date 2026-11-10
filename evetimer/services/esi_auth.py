@@ -20,7 +20,7 @@ SCOPE = "esi-wallet.read_character_wallet.v1"
 AUTH_URL = "https://login.eveonline.com/v2/oauth/authorize"
 TOKEN_URL = "https://login.eveonline.com/v2/oauth/token"
 JWKS_URL = "https://login.eveonline.com/oauth/jwks"
-CALLBACK = "http://127.0.0.1:8765/callback"
+CALLBACK = "http://localhost:8182/callback"
 KEYRING_SERVICE = "Ess Software EVE Timer ESI"
 
 
