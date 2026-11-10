@@ -168,3 +168,26 @@ alíquota de 10%; eventuais linhas de imposto são exibidas separadamente. A ESI
 fornece segundos em `date` para histórico, mas o cache impede tratar os dados
 como disparo instantâneo do cronômetro. As estimativas via Gamelog permanecem
 independentes, sem inferir payout bruto diretamente da Wallet.
+
+
+## Fleet automática gerenciada pela ESI
+
+A Fleet do Dashboard agora utiliza **exclusivamente** os personagens com
+autorização ativa no cadastro **Dashboard → Contas ESI**; cada Character ID
+é a identidade estável e cada autorização corresponde a exatamente um membro.
+Ao conectar ou desconectar uma conta, o Dashboard se atualiza automaticamente.
+A lista legada de nomes adicionados pelos Gamelogs não é incluída na Fleet.
+
+Para cada membro, o Dashboard tenta localizar um Gamelog local com o campo
+`Listener` correspondente ao nome do personagem ESI. Se o log não existir,
+o personagem permanece na Fleet com o estado **sem Gamelog** e sua Wallet
+pode continuar sendo consultada normalmente.
+
+A consolidação financeira ESI respeita a janela de tempo do Dashboard e usa
+apenas créditos `bounty_prizes` observados, já líquidos, sem somar
+novamente imposto ou estimativas de ESS do Gamelog. Cada Wallet apresenta
+estado **disponível**, **parcial** (paginação limitada/erro após a primeira
+página) ou **indisponível** (acesso negado, token expirado, rede, etc.).
+A leitura é sob demanda (F5 e conexão/desconexão), em threads, respeita
+cache/ETag da CCP, consulta no máximo 3 páginas por personagem e marca
+claramente totais incompletos. Não altera F6, F8, F9, F12 nem o cronômetro.

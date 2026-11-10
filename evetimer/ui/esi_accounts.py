@@ -16,7 +16,7 @@ from evetimer.services.esi_wallet import (
 from evetimer.services.esi_finance import summarize_wallet, format_wallet_report
 
 
-def show_esi_accounts(parent, current_character=None):
+def show_esi_accounts(parent, current_character=None, on_changed=None):
     dialog = tk.Toplevel(parent)
     dialog.title("EVE Timer · Contas ESI / Wallet")
     dialog.configure(bg=TEMA["bg"])
@@ -121,6 +121,8 @@ def show_esi_accounts(parent, current_character=None):
         status.set("Navegador EVE SSO aberto; conclua a autorização.")
         def completed(identity):
             accounts[0] = refresh_list()
+            if on_changed is not None:
+                on_changed()
             status.set(f"Conectado: {identity['name']} · Character ID {identity['character_id']}")
             output("Autorização armazenada no Gerenciador de Credenciais do Windows.\n"
                    "O programa NÃO altera F6/F8/F9/F12 nem o timer.")
@@ -187,6 +189,8 @@ def show_esi_accounts(parent, current_character=None):
         def completed(_):
             forget_cached_character(cid)
             accounts[0] = refresh_list()
+            if on_changed is not None:
+                on_changed()
             selected_id[0] = None
             output("")
             status.set("Credenciais locais removidas. Para revogar no servidor CCP, use o portal EVE.")

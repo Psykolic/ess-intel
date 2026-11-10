@@ -12,15 +12,16 @@ from evetimer.core.metrics import _aggregate_fleet, _fmt_duration, _fmt_isk
 from evetimer.core.timekeeping import _utc_now
 from evetimer.services.analytics import build_dashboard
 from evetimer.services.economy import calculate_ess_economy
-from evetimer.services.fleet import _get_saved_fleet, _resolve_member, _save_fleet_names
+from evetimer.services.fleet import esi_fleet_members
+from evetimer.services.esi_fleet_wallet import collect_fleet_wallet, summarize_fleet_wallet
 from evetimer.services.gamelogs import scan_listeners
 from evetimer.ui.widgets import _BarChart, _DashboardTooltip, _HeatmapChart, _TimelineChart, _ScrollFrame, _StatCard, _compact_number
 from evetimer.ui.esi_accounts import show_esi_accounts
 
 
 def show_dashboard_dialog(parent, log_file, char_name=None):
-    state = {'fleet': _get_saved_fleet(), 'window_hours': 24,
-             'members': [], 'stats': [], 'loading': False, 'pending': False, 'gen': 0}
+    state = {'fleet': [], 'window_hours': 24,
+             'members': [], 'stats': [], 'wallet': {}, 'loading': False, 'pending': False, 'gen': 0}
     cfg = _load_config()
     saved_hours = cfg.get('dashboard_hours', 24)
     try:
@@ -101,14 +102,14 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
         window_btns[h_] = b
 
     esi_btn = tk.Button(controls, text="🔐 Contas ESI", 
-                        command=lambda: show_esi_accounts(dlg, char_name),
+                        command=lambda: show_esi_accounts(dlg, char_name, on_changed=refresh),
                         bg=TEMA["btn_reset"], fg=TEMA["fg_text"],
                         relief="flat", bd=0, font=("Segoe UI", 8, "bold"),
                         padx=10, pady=4, cursor="hand2")
     esi_btn.pack(side="right", padx=(8, 0))
     fleet_box = tk.Frame(controls, bg=TEMA["bg"])
     fleet_box.pack(side="right")
-    add_btn = tk.Button(fleet_box, text="+ Adicionar", command=lambda: None,
+    add_btn = tk.Button(fleet_box, text="Gerenciar ESI", command=lambda: None,
                         bg=TEMA["btn_sync"], fg="#ffffff", relief="flat", bd=0,
                         font=("Segoe UI", 8, "bold"), padx=10, pady=4, cursor="hand2")
     add_btn.pack(side="right")
@@ -117,7 +118,7 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
     add_btn.bind("<Leave>", lambda _e: add_btn.config(bg=add_btn._n))
     chips_frame = tk.Frame(fleet_box, bg=TEMA["bg"])
     chips_frame.pack(side="right", padx=(0, 8))
-    tk.Label(fleet_box, text="Fleet:", font=("Segoe UI", 8, "bold"),
+    tk.Label(fleet_box, text="Fleet ESI:", font=("Segoe UI", 8, "bold"),
              fg=TEMA["fg_hint"], bg=TEMA["bg"]).pack(side="right", padx=(0, 4))
 
     # Simulação explícita — não altera Wallet, saldos ou cronômetro.
@@ -193,6 +194,17 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
     _DashboardTooltip(card_tax, "Desconto estimado: 10% dos 60% destinados ao payout = 6% do bounty bruto.")
     _DashboardTooltip(card_ess, "Acumulado teórico no período filtrado: 40% do bounty bruto. NÃO representa saldo atual da Main Bank ou Reserve Bank.")
     _DashboardTooltip(card_withdraw, "Simulação de saque: percentual configurável do ESS estimado (70% padrão). Não confirma pagamento, saldo ou roubo.")
+
+    # Wallet ESI observada fica em cartões separados das estimativas Gamelog.
+    esi_row = tk.Frame(dlg, bg=TEMA["bg"])
+    esi_row.pack(fill="x", padx=12, pady=(0, 5))
+    esi_credit_card = _StatCard(esi_row, "WALLET ESI · LÍQUIDO", TEMA["fg_live"])
+    esi_members_card = _StatCard(esi_row, "PERSONAGENS ESI", TEMA["fg_sync"])
+    esi_health_card = _StatCard(esi_row, "COBERTURA ESI", TEMA["fg_warn"])
+    for card in (esi_credit_card, esi_members_card, esi_health_card):
+        card.pack(side="left", expand=True, fill="x", padx=3)
+    _DashboardTooltip(esi_credit_card, "Soma de créditos líquidos observados nas Wallets ESI dos Character IDs registrados; não se soma às estimativas de Gamelog. Respeita a janela do dashboard e cache/paginação da CCP.")
+    _DashboardTooltip(esi_health_card, "Parcial: mais páginas do que as consultadas ou falha após páginas recebidas. Indisponível: nenhuma página lida. Não interpretar como total completo.")
 
     # Área dividida: gráficos (esquerda) | detalhes (direita)
     paned = tk.PanedWindow(dlg, orient="horizontal", sashwidth=6,
@@ -285,6 +297,10 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
         clear_detail()
         name = st.get('name', 'Personagem')
         selected_label.config(text=name)
+        section_title(detail_body, "💳 WALLET ESI · CRÉDITO OBSERVADO", "Por Character ID; crédito líquido não se soma às estimativas do Gamelog.")
+        detail_line(detail_body, "Character ID", st.get("character_id", "—"))
+        show_wallet_member(st.get("character_id"))
+        detail_line(detail_body, "Gamelog", "não encontrado" if st.get("error") else "encontrado")
         if st.get('error'):
             section_title(detail_body, "⚠ SEM DADOS")
             detail_line(detail_body, "Status", st['error'], TEMA["fg_warn"])
@@ -349,7 +365,24 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
         clear_detail()
         valid_stats = [x for x in stats_list if not x.get('error')]
         agg = _aggregate_fleet(valid_stats)
-        selected_label.config(text=f"{agg['members']} ativo(s)")
+        selected_label.config(text=f"{len(state['members'])} autorizado(s)")
+        observed = summarize_fleet_wallet(state["members"], state.get("wallet", {}))
+        section_title(detail_body, "💳 CONSOLIDAÇÃO WALLET ESI · OBSERVADA", "Créditos líquidos de personagens autorizados; não se somam às estimativas Gamelog.")
+        metric_grid(detail_body, [
+            ("Crédito líquido ESI", f"{observed['wallet_credit']:,.2f} ISK", TEMA["fg_live"]),
+            ("Personagens ESI", observed["members"], TEMA["fg_sync"]),
+            ("Wallet disponível", observed["available"], TEMA["fg_normal"]),
+            ("Wallet parcial / indisponível", f"{observed['partial']} / {observed['unavailable']}", TEMA["fg_warn"]),
+        ])
+        if not observed["complete"]:
+            detail_line(detail_body, "Abrangência", "Parcial · não é total completo", TEMA["fg_warn"])
+        section_title(detail_body, "👥 STATUS DOS PERSONAGENS ESI")
+        for member in state["members"]:
+            cid = member["character_id"]
+            ws = state.get("wallet", {}).get(cid, {}).get("status", "indisponível")
+            detail_line(detail_body, member["name"],
+                        f"ID {cid} · {member['log_status']} · ESI {ws}",
+                        TEMA["fg_warn"] if ws != "disponível" or member["missing"] else TEMA["fg_text"])
         if not valid_stats:
             section_title(detail_body, "⚠ SEM DADOS")
             detail_line(detail_body, "Status", "Nenhum personagem com log válido", TEMA["fg_warn"])
@@ -407,7 +440,7 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
             selector_frame.grid_columnconfigure(col, weight=1, uniform="selector")
 
         options = [("Fleet", "__fleet__", None)]
-        options.extend((st.get('name', '?')[:14], st.get('name', '?'),
+        options.extend((st.get('name', '?')[:14], st.get('character_id'),
                         TEMA["fg_alerta"] if st.get('error') else TEMA["fg_text"])
                        for st in stats_list)
         for idx, (label, key, color) in enumerate(options):
@@ -429,7 +462,7 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
         if key == '__fleet__':
             render_fleet_detail(stats_list)
         else:
-            selected = next((x for x in stats_list if x.get('name') == key), None)
+            selected = next((x for x in stats_list if x.get('character_id') == key), None)
             if selected: render_member_detail(selected)
 
     # Footer
@@ -455,66 +488,72 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
 
     # ---- helpers ----
     def all_members():
-        members = []
-        if char_name and log_file:
-            members.append({'name': char_name, 'log_file': log_file,
-                            'missing': False, 'is_own': True})
-        seen = {char_name.lower()} if char_name else set()
-        for name in state['fleet']:
-            if name.lower() in seen: continue
-            seen.add(name.lower())
-            m = _resolve_member(name); m['is_own'] = False
-            members.append(m)
-        return members
+        # Only currently authorized ESI characters are Fleet members.
+        return esi_fleet_members(active_name=char_name, active_log=log_file)
 
     def render_chips(members):
-        for w in chips_frame.winfo_children(): w.destroy()
-        for m in members[:2]:
-            missing = m.get('missing')
-            bg = TEMA["btn_danger"] if missing else TEMA["btn_sync"]
+        for widget in chips_frame.winfo_children():
+            widget.destroy()
+        wallet = state.get("wallet", {})
+        for member in members[:2]:
+            status = wallet.get(member["character_id"], {}).get("status", "aguardando")
+            bg = (TEMA["btn_danger"] if status == "indisponível" else
+                  TEMA["fg_warn"] if member["missing"] or status == "parcial" else
+                  TEMA["btn_sync"])
             chip = tk.Frame(chips_frame, bg=bg)
             chip.pack(side="left", padx=2, pady=2)
-            tk.Label(chip, text=m['name'][:16], font=("Segoe UI", 8, "bold"),
+            tk.Label(chip, text=member["name"][:16], font=("Segoe UI", 8, "bold"),
                      fg="#ffffff", bg=bg, padx=6, pady=2).pack(side="left")
-            if not m.get('is_own'):
-                x = tk.Label(chip, text="✕", font=("Segoe UI", 8, "bold"),
-                             fg="#ffffff", bg=bg, cursor="hand2", padx=4)
-                x.pack(side="left")
-                x.bind("<Button-1>", lambda _e, n=m['name']: remove_member(n))
-
         if len(members) > 2:
-            menu_button = tk.Menubutton(chips_frame, text=f"+{len(members)-2} membros ▾", bg=TEMA["btn_reset"], fg=TEMA["fg_text"], relief="flat")
-            menu_button.pack(side="left", padx=3)
-            menu = tk.Menu(menu_button, tearoff=False)
-            menu_button.configure(menu=menu)
+            menu_btn = tk.Menubutton(chips_frame,
+                                    text=f"+{len(members)-2} personagens ESI ▾",
+                                    bg=TEMA["btn_reset"], fg=TEMA["fg_text"],
+                                    relief="flat")
+            menu_btn.pack(side="left", padx=3)
+            menu = tk.Menu(menu_btn, tearoff=False)
+            menu_btn.configure(menu=menu)
             for member in members[2:]:
-                menu.add_command(label="Detalhar " + member['name'], command=lambda n=member['name']: select_detail(n))
-                if not member.get('is_own'):
-                    menu.add_command(label="Remover " + member['name'], command=lambda n=member['name']: remove_member(n))
+                cid = member["character_id"]
+                label = (f"{member['name']} · {member['log_status']} · "
+                         f"ESI {wallet.get(cid, {}).get('status', 'aguardando')}")
+                menu.add_command(label=label, command=lambda ident=cid: select_detail(ident))
 
-    def remove_member(name):
-        state['fleet'] = [n for n in state['fleet'] if n.lower() != name.lower()]
-        _save_fleet_names(state['fleet'])
-        refresh()
+    # Fleet can only be edited by authorizing/disconnecting ESI characters.
+    add_btn.config(command=lambda: show_esi_accounts(
+        dlg, char_name, on_changed=refresh))
 
-    def on_added(name):
-        if not name: return
-        low = name.lower()
-        if char_name and low == char_name.lower(): return
-        if any(n.lower() == low for n in state['fleet']): return
-        state['fleet'].append(name)
-        _save_fleet_names(state['fleet'])
-        refresh()
-
-    def add_member_click(_e=None):
-        _show_add_fleet_dialog(dlg, state['fleet'], char_name, on_added)
-
-    add_btn.config(command=add_member_click)
+    def show_wallet_member(cid):
+        info = state.get("wallet", {}).get(cid, {})
+        status = info.get("status", "indisponível")
+        detail_line(detail_body, "Estado da Wallet", status,
+                    TEMA["fg_warn"] if status != "disponível" else TEMA["fg_live"])
+        summary = info.get("summary")
+        if summary is not None:
+            detail_line(detail_body, "Crédito líquido ESI",
+                        f"{summary['wallet_credit']:,.2f} ISK", TEMA["fg_live"])
+            detail_line(detail_body, "Bounties ESI", summary["payout_count"])
+            detail_line(detail_body, "Páginas ESI",
+                        f"{info.get('pages_read', 0)}/{info.get('pages_total', '?')}")
+            if summary.get("latest_payout"):
+                detail_line(detail_body, "Último bounty UTC",
+                            summary["latest_payout"]["date"].strftime("%d/%m %H:%M:%S"))
+        if info.get("error"):
+            detail_line(detail_body, "Observação ESI",
+                        info["error"][:140], TEMA["fg_warn"])
 
     def display(stats_list, since):
         state["since"] = since
         valid = [s for s in stats_list if not s.get('error')]
         missing = [m['name'] for m in state['members'] if m.get('missing')]
+        observed = summarize_fleet_wallet(state["members"], state.get("wallet", {}))
+        esi_credit_card.set(_compact_number(float(observed["wallet_credit"])),
+                            "crédito líquido observado" if observed["complete"]
+                            else "crédito parcial · ver cobertura")
+        esi_members_card.set(str(observed["members"]),
+                             f"{observed['payouts']} bounties ESI")
+        esi_health_card.set(f"{observed['available']}/{observed['members']}",
+                            f"{observed['partial']} parcial · "
+                            f"{observed['unavailable']} indisponível")
 
         if valid:
             agg = _aggregate_fleet(valid)
@@ -574,7 +613,7 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
 
         # O painel lateral agora é navegável: visão consolidada + seleção individual.
         previous = detail_state.get('selected', '__fleet__')
-        if previous != '__fleet__' and not any(x.get('name') == previous for x in stats_list):
+        if previous != '__fleet__' and not any(x.get('character_id') == previous for x in stats_list):
             previous = '__fleet__'
         detail_state['selected'] = previous
         render_selector(stats_list)
@@ -606,12 +645,11 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
         tk.Label(detail_body, text="⏳ Analisando logs…", font=("Segoe UI", 9),
                  fg=TEMA["fg_hint"], bg=TEMA["bg_header"], padx=12, pady=16).pack(anchor="w")
 
-        members = all_members()
-        state['members'] = members
         hours = state['window_hours']
         since = _utc_now() - timedelta(hours=hours) if hours > 0 else None
 
         def worker():
+            members = all_members()
             stats_list = []
             for m in members:
                 if m.get('log_file') and not m.get('missing'):
@@ -619,31 +657,40 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
                         s = build_dashboard(m['log_file'], char=m['name'],
                                             self_name=m['name'], since=since)
                         s['name'] = m['name']
+                        s['character_id'] = m['character_id']
                         stats_list.append(s)
                     except Exception as exc:
-                        stats_list.append({'name': m['name'], 'error': str(exc),
+                        stats_list.append({'name': m['name'], 'character_id': m['character_id'], 'error': str(exc),
                                            'total_isk': 0})
                 else:
-                    stats_list.append({'name': m['name'],
+                    stats_list.append({'name': m['name'], 'character_id': m['character_id'],
                                        'error': 'log não encontrado',
                                        'total_isk': 0})
-            q.put((gen, stats_list, since))
+            client_id = str(_load_config().get(
+                "esi_client_id", "34764108f2474609805f8b335740671f")).strip()
+            wallets = collect_fleet_wallet(client_id, members, since)
+            q.put((gen, members, stats_list, since, wallets))
         threading.Thread(target=worker, daemon=True).start()
 
         def poll():
-            try: got_gen, stats_r, since_r = q.get_nowait()
+            try: got_gen, members_r, stats_r, since_r, wallets_r = q.get_nowait()
             except queue.Empty:
                 if dlg.winfo_exists(): dlg.after(80, poll)
                 return
             if got_gen != state['gen']: return
             state['loading'] = False
+            state['members'] = members_r
+            state['fleet'] = [m["character_id"] for m in members_r]
+            state['wallet'] = wallets_r
             state['stats'] = stats_r
             if dlg.winfo_exists():
                 loading_bar.stop()
                 loading_bar.pack_forget()
                 display(stats_r, since_r)
                 errors = sum(bool(item.get('error')) for item in stats_r)
-                status_label.config(text=f"Atualizado {_utc_now():%H:%M:%S} UTC · {errors} sem dados")
+                status_label.config(text=f"Atualizado {_utc_now():%H:%M:%S} UTC · "
+                                    f"{len(members_r)} ESI · {errors} sem Gamelog · "
+                                    f"{summarize_fleet_wallet(members_r, wallets_r)['unavailable']} ESI indisponível")
                 if state.pop('pending', False): refresh()
         dlg.after(80, poll)
 

@@ -1,0 +1,98 @@
+"""ESI Fleet membership and wallet consolidation, isolated from CCP/GUI."""
+from datetime import datetime
+from decimal import Decimal
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from evetimer.services import fleet as f
+from evetimer.services import esi_fleet_wallet as w
+
+
+class FleetESITests(unittest.TestCase):
+    def test_character_ids_are_canonical_and_duplicate_ids_ignored(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "Gamelog.txt"
+            path.write_text("Listener: Alpha\n", encoding="utf-8")
+            connected = [
+                {"character_id": 12, "name": "Alpha"},
+                {"character_id": 12, "name": "Wrong Duplicate"},
+                {"character_id": 13, "name": "Beta"},
+                {"character_id": 0, "name": "Invalid"},
+            ]
+            with patch.object(f, "find_latest_log", side_effect=lambda name: str(path)):
+                result = f.esi_fleet_members(connected, active_name="Alpha",
+                                            active_log=str(path))
+            self.assertEqual([m["character_id"] for m in result], [12, 13])
+            self.assertFalse(result[0]["missing"])
+            self.assertTrue(result[1]["missing"])
+            self.assertEqual(result[1]["log_status"], "sem Gamelog")
+
+    def test_only_authorized_characters_are_in_fleet(self):
+        with patch.object(f, "list_characters", return_value=[]):
+            self.assertEqual(f.esi_fleet_members(active_name="Local Only",
+                                                  active_log="fake.txt"), [])
+        with patch.object(f, "list_characters", return_value=[
+            {"character_id": 99, "name": "Only ESI"}]), \
+             patch.object(f, "find_latest_log", return_value=None):
+            result = f.esi_fleet_members()
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["character_id"], 99)
+
+    def test_fleet_aggregates_net_wallet_without_double_tax(self):
+        members = [{"character_id": 1}, {"character_id": 2},
+                   {"character_id": 2}, {"character_id": 3}]
+        def fetch(_, cid, since):
+            if cid == 3:
+                raise PermissionError("OAuth expirou")
+            values = {1: 14693969.16, 2: 9907869.24}
+            rows = [{"id": cid, "date": "2026-11-10T04:29:17Z",
+                     "ref_type": "bounty_prizes", "amount": values[cid]},
+                    {"id": cid + 100, "date": "2026-11-10T04:29:17Z",
+                     "ref_type": "bounty_prize_corporation_tax",
+                     "amount": -1632663.0}]
+            with patch.object(w, "get_wallet_journal", return_value={
+                "rows": rows, "pages": 1, "source": "esi", "expires": 0}):
+                return w.fetch_member_wallet("client", cid, since)
+        found = w.collect_fleet_wallet("client", members,
+                                      since=datetime(2026, 11, 10), fetcher=fetch)
+        self.assertEqual(set(found), {1, 2, 3})
+        self.assertEqual(found[3]["status"], "indisponível")
+        agg = w.summarize_fleet_wallet(members, found)
+        self.assertEqual(agg["wallet_credit"], Decimal("24601838.40"))
+        self.assertEqual(agg["available"], 2)
+        self.assertEqual(agg["unavailable"], 1)
+        self.assertFalse(agg["complete"])
+
+    def test_window_and_partial_pagination(self):
+        responses = [
+            {"rows": [{"id": 1, "date": "2026-11-09T00:00:00Z",
+                       "ref_type": "bounty_prizes", "amount": 500}],
+             "pages": 4, "source": "esi", "expires": 1},
+            {"rows": [{"id": 2, "date": "2026-11-10T02:00:00Z",
+                       "ref_type": "bounty_prizes", "amount": 10.25}],
+             "pages": 4, "source": "esi", "expires": 1},
+            {"rows": [{"id": 2, "date": "2026-11-10T02:00:00Z",
+                       "ref_type": "bounty_prizes", "amount": 10.25}],
+             "pages": 4, "source": "cache", "expires": 1},
+        ]
+        with patch.object(w, "get_wallet_journal", side_effect=responses) as fn:
+            result = w.fetch_member_wallet("client", 7, datetime(2026, 11, 10))
+        self.assertEqual(fn.call_count, 3)
+        self.assertEqual(result["status"], "parcial")
+        self.assertEqual(result["summary"]["wallet_credit"], Decimal("10.25"))
+        self.assertEqual(result["pages_total"], 4)
+        with patch.object(w, "get_wallet_journal", side_effect=ConnectionError("offline")):
+            failed = w.fetch_member_wallet("client", 7)
+        self.assertEqual(failed["status"], "indisponível")
+        self.assertIsNone(failed["summary"])
+
+    def test_no_wallet_calls_when_fleet_empty(self):
+        fetcher = lambda *args: self.fail("wallet accessed for empty fleet")
+        self.assertEqual(w.collect_fleet_wallet("client", [], fetcher=fetcher), {})
+        self.assertTrue(w.summarize_fleet_wallet([], {})["complete"])
+
+
+if __name__ == "__main__":
+    unittest.main()
