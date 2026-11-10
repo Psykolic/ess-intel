@@ -32,8 +32,11 @@ class MigrationIntegrity(unittest.TestCase):
                                "TimerFrame._initial_status_text", "TimerFrame._create_control_buttons",
                                "TimerFrame._show_menu", "TimerFrame.destroy",
                                "TimerFrame._detect_from_log", "TimerFrame._apply_anchor",
+                               "TimerFrame._register_irregular_payout", "TimerFrame._new_cycle_payout",
+                               "TimerFrame._render", "TimerFrame.start", "TimerFrame._tick",
                                "TimerFrame._update_confidence_indicator"}
-        discontinued = {"TimerFrame._open_time_dialog", "TimerFrame._on_time_input"}
+        discontinued = {"TimerFrame._open_time_dialog", "TimerFrame._on_time_input",
+                        "TimerFrame._open_payout_dialog", "TimerFrame._on_register_payout"}
         for name, digest in expected.items():
             if name in discontinued:
                 self.assertNotIn(name, actual)
@@ -75,6 +78,7 @@ class MigrationIntegrity(unittest.TestCase):
         for name in ('_build_full', '_build_compact', '_build_ultra'):
             self.assertTrue(callable(getattr(TimerFrame, name)))
         source = (ROOT / 'evetimer/ui/timer.py').read_text(encoding='utf-8')
-        for key in ('<F6>', '<F7>', '<F12>'): self.assertIn(key, source)
+        for key in ('<F6>', '<F8>', '<F9>', '<F12>'): self.assertIn(key, source)
+        self.assertNotIn('<F7>', source)
         self.assertNotIn('<F11>', source)
         self.assertNotIn('<F10>', source)

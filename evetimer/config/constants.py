@@ -4,6 +4,7 @@ import re
 
 
 TOTAL_SECONDS = 20 * 60
+IRREGULAR_SECONDS = 15 * 60
 
 
 ALERT_AT = 5 * 60 + 55

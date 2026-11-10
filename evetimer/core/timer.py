@@ -10,6 +10,7 @@ class TimerCycleMixin:
     def start(self):
         if self.running: return
         if self.remaining <= 0:
+            self._cycle_seconds = TOTAL_SECONDS
             self.remaining = TOTAL_SECONDS; self.alert_done = False
             self._paused_left = None; self._render()
         left = self._paused_left if self._paused_left is not None else float(self.remaining)
@@ -38,6 +39,9 @@ class TimerCycleMixin:
             # of an ESS payout. Only explicit payout actions record one.
             # Advance from the previous absolute monotonic deadline to avoid
             # an extra second (or any callback latency) on every cycle.
+            # F12 runs once for 15 minutes; all subsequent predicted cycles
+            # return to the standard 20 minutes without recording a payout.
+            self._cycle_seconds = TOTAL_SECONDS
             while self._deadline <= now:
                 self._deadline += TOTAL_SECONDS
             self.remaining = max(1, math.ceil(self._deadline - now))

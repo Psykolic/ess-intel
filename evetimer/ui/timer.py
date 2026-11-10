@@ -14,7 +14,7 @@ from evetimer.services.platform import apply_round_corners
 from evetimer.services.synchronization import TimerSyncMixin
 from evetimer.ui.dashboard import show_dashboard_dialog
 from evetimer.ui.theme import _timer_color
-from evetimer.ui.widgets import EveTimeDialog, _DashboardTooltip, _bind_drag, _make_close_btn, _make_gear_btn
+from evetimer.ui.widgets import _DashboardTooltip, _bind_drag, _make_close_btn, _make_gear_btn
 
 
 class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
@@ -23,7 +23,8 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
         self.app = app; self.sync_info = sync
         self.char_name = sync["name"] if sync else None
         self.log_path = sync["path"] if sync else None
-        self.remaining = TOTAL_SECONDS; self.running = False; self.alert_done = False
+        self.remaining = TOTAL_SECONDS; self._cycle_seconds = TOTAL_SECONDS
+        self.running = False; self.alert_done = False
         self._first_anchor = None; self._latest_anchor_source = None
         self._deadline = None; self._paused_left = None
         self._job = None; self._flash_job = None; self._diag_job = None
@@ -51,7 +52,6 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
         self._build_ui()
         root.bind("<F4>",  lambda _e: self._open_dashboard())
         root.bind("<F6>",  lambda _e: self._new_cycle_payout())
-        root.bind("<F7>",  lambda _e: self._open_payout_dialog())
         root.bind("<F8>",  lambda _e: self.start())
         root.bind("<F9>",  lambda _e: self.toggle())
         root.bind("<F12>", lambda _e: self._register_irregular_payout())
@@ -85,11 +85,6 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
         except tk.TclError: return
         except Exception: pass
         self._diag_job = self.after(3000, self._update_time_diag)
-
-    def _open_payout_dialog(self):
-        EveTimeDialog(self.master, self._on_register_payout,
-                      header="Registrar payout — horário EVE (UTC)",
-                      action_label="Registrar e sincronizar")
 
     def _open_dashboard(self):
         if not self.log_path: return
@@ -272,9 +267,8 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
         m.add_separator()
         m.add_command(label="  ▶ Iniciar / ⏸ Pausar (F9)", command=self.toggle)
         m.add_command(label="  ⏱  Novo ciclo / Payout recebido (F6)", command=self._new_cycle_payout)
-        m.add_command(label="  📝 Registrar payout (F7)", command=self._open_payout_dialog)
         m.add_command(label="  📊 Dashboard do log (F4)", command=self._open_dashboard)
-        m.add_command(label="  ⚠ Payout irregular 15min (F12)",
+        m.add_command(label="  ⚠ Ciclo excepcional 15min (F12)",
                       command=self._register_irregular_payout)
         if self.sync_info:
             m.add_separator()
@@ -296,7 +290,7 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
             if j is not None:
                 try: self.after_cancel(j)
                 except tk.TclError: pass
-        for seq in ("<F4>", "<F6>", "<F7>", "<F8>", "<F9>",
+        for seq in ("<F4>", "<F6>", "<F8>", "<F9>",
                     "<F12>", "<Escape>"):
             try: self.master.unbind(seq)
             except tk.TclError: pass
@@ -329,7 +323,7 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
             try:
                 w = self.progress.winfo_width()
                 if w > 1:
-                    pct = max(0.0, min(1.0, self.remaining / TOTAL_SECONDS))
+                    pct = max(0.0, min(1.0, self.remaining / self._cycle_seconds))
                     h = 2 if self.visual_mode == "compact" else 3
                     if self.progress_bg_rect is not None:
                         self.progress.coords(self.progress_bg_rect, 0, 0, w, h)

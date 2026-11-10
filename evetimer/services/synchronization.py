@@ -5,7 +5,7 @@ import math
 import os
 import time
 import tkinter as tk
-from evetimer.config.constants import ALERT_AT, TOTAL_SECONDS, _BOUNTY_RE
+from evetimer.config.constants import ALERT_AT, TOTAL_SECONDS, IRREGULAR_SECONDS, _BOUNTY_RE
 from evetimer.config.storage import _log
 from evetimer.config.theme import TEMA
 from evetimer.core.confidence import _assess_sync_confidence
@@ -31,7 +31,7 @@ class TimerSyncMixin:
     def _detect_from_log(self):
         """Compatibilidade: não recuperar nem recalcular a âncora automaticamente.
 
-        Apenas F6/F7/F12 podem corrigir um ciclo já iniciado.
+        Apenas F6/F12 podem corrigir um ciclo já iniciado.
         O primeiro bounty NOVO é detectado exclusivamente pelo watcher.
         """
         if not self.running and self._first_anchor is None:
@@ -133,10 +133,6 @@ class TimerSyncMixin:
         # Não mostrar erro de referência futura para essa pequena tolerância.
         self._apply_anchor(min(ts, now_eve), source="log-watch")
 
-    def _on_register_payout(self, ts):
-        self._record_payout(ts, "manual"); self._refresh_log_path()
-        self._apply_anchor(ts, source="manual-payout")
-
     def _apply_anchor(self, anchor_ts, source="log"):
         now_eve, delta, _ = _sane_now_eve(self.log_path)
         try:
@@ -148,6 +144,7 @@ class TimerSyncMixin:
                                  parent=self.master)
             return
         self._first_anchor = anchor_ts; self._latest_anchor_source = source
+        self._cycle_seconds = TOTAL_SECONDS
         self.remaining = max(1, math.ceil(left))
         _log(f"[sync] source={source} remaining={self.remaining}s utc_delta={delta:+.1f}s")
         if source == "payout-burst":
@@ -176,12 +173,13 @@ class TimerSyncMixin:
             self._refresh_log_path(); self._first_anchor = now_eve
         else: self._first_anchor = None
         self._latest_anchor_source = "irregular"
-        self.remaining = TOTAL_SECONDS; self.alert_done = False
-        self._deadline = time.monotonic() + TOTAL_SECONDS; self.running = True
+        self._cycle_seconds = IRREGULAR_SECONDS
+        self.remaining = IRREGULAR_SECONDS; self.alert_done = False
+        self._deadline = time.monotonic() + IRREGULAR_SECONDS; self.running = True
         if self.start_btn is not None:
             self._restyle(self.start_btn, "⏸", TEMA["btn_pause"], TEMA["btn_pause_h"])
         at = f"EVE {now_eve:%H:%M:%S}" if self._first_anchor else "agora"
-        self._update_status(f"⚠ 15min · {at}", TEMA["accent_alert"])
+        self._update_status(f"⚠ ciclo excepcional 15min · {at}", TEMA["accent_alert"])
         self._render(); self._update_confidence_indicator(); self._flash(); self._schedule()
 
     def _new_cycle_payout(self):
@@ -193,6 +191,7 @@ class TimerSyncMixin:
         if self.sync_info and self.log_path: self._refresh_log_path()
         self._first_anchor = now_eve if self.sync_info else None
         self._latest_anchor_source = "payout-received"
+        self._cycle_seconds = TOTAL_SECONDS
         self.remaining = TOTAL_SECONDS; self.alert_done = False
         self._deadline = time.monotonic() + TOTAL_SECONDS; self.running = True
         if self.start_btn is not None:

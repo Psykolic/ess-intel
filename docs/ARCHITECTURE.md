@@ -29,7 +29,7 @@ A publicação contém dois commits: extração dos módulos de base e integraç
 - Primeiro bounty novo inicia uma única vez; eventos posteriores não alteram a âncora.
 - O prazo usa `time.monotonic()` e avança de 1.200 em 1.200 segundos; vencimento não cria payout.
 - Inatividade/confiança informam o usuário sem alterar a contagem.
-- Pausar/continuar, F7/F8/F9/F12, alertas, três visuais, dashboard e Fleet mantêm seus métodos.
+- Pausar/continuar, F8/F9/F12, alertas, três visuais, dashboard e Fleet mantêm seus métodos.
 - `~/.evetimer/`, formato dos arquivos JSON e descoberta dos Gamelogs permanecem iguais.
 
 ## Validação
@@ -44,3 +44,4 @@ python -m unittest discover -s tests -v
 Os fingerprints em `tests/migration_fingerprints.json` derivam do código original, não de uma cópia executada do monolito. São uma proteção da extração; alterações funcionais futuras devem atualizar conscientemente esses contratos.
 
 Não foi possível executar o Tkinter neste ambiente sem display. Os testes não substituem uma sessão real no Windows/EVE; CI Windows/Linux valida sintaxe e lógica sem abrir janelas.
+\n## F7 removido e F12 corrigido\n\nF7 e F11 foram descontinuados. F12 marca payout irregular e inicia um ciclo excepcional com 900 segundos; o ciclo seguinte retorna automaticamente a 1.200 segundos. F8 e F9 permanecem inalterados.\n

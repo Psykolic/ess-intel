@@ -24,6 +24,7 @@ class Harness(TimerSyncMixin, TimerCycleMixin):
         self.log_path = None
         self.running = False
         self.remaining = 1200
+        self._cycle_seconds = 1200
         self.alert_done = False
         self._first_anchor = self._latest_anchor_source = None
         self._deadline = self._paused_left = self._job = None
@@ -72,7 +73,7 @@ class TimerRegressions(unittest.TestCase):
         self.assertEqual(self.timer._deadline, 2200)
         self.assertTrue(self.timer.running)
 
-    def test_f11_discontinued_and_f6_f7_remain(self):
+    def test_f7_f11_discontinued_f8_f9_remain(self):
         from evetimer.ui.timer import TimerFrame
         import inspect
         self.assertFalse(hasattr(TimerFrame, "_open_time_dialog"))
@@ -81,7 +82,13 @@ class TimerRegressions(unittest.TestCase):
         self.assertNotIn('"<F11>"', source)
         self.assertNotIn('self._open_time_dialog', source)
         self.assertTrue(callable(TimerFrame._new_cycle_payout))
-        self.assertTrue(callable(TimerFrame._open_payout_dialog))
+        self.assertFalse(hasattr(TimerFrame, "_open_payout_dialog"))
+        self.assertFalse(hasattr(TimerFrame, "_on_register_payout"))
+        self.assertTrue(callable(TimerFrame.start))
+        self.assertTrue(callable(TimerFrame.toggle))
+        self.assertNotIn('"<F7>"', source)
+        self.assertIn('"<F8>"', source)
+        self.assertIn('"<F9>"', source)
 
     def test_first_bounty_start_and_subsequent_ignored(self):
         self.timer._start_from_first_bounty(NOW - timedelta(seconds=2))
@@ -108,6 +115,31 @@ class TimerRegressions(unittest.TestCase):
         deadline = self.timer._deadline
         self.timer._start_from_first_bounty(NOW)
         self.assertEqual(self.timer._deadline, deadline)
+
+    def test_f12_is_15_minutes_then_returns_to_20(self):
+        self.timer._register_irregular_payout()
+        self.assertEqual(self.timer._cycle_seconds, 900)
+        self.assertEqual(self.timer.remaining, 900)
+        self.assertEqual(self.timer._deadline, 1900)
+        self.assertEqual(self.timer.payouts, [(NOW, "irregular")])
+        with patch("time.monotonic", return_value=1900.01):
+            self.timer._tick()
+        self.assertEqual(self.timer._cycle_seconds, 1200)
+        self.assertEqual(self.timer._deadline, 3100)
+        self.assertEqual(self.timer.remaining, 1200)
+        self.assertEqual(self.timer.payouts, [(NOW, "irregular")])
+
+    def test_f12_pause_resume_and_f6_reset_normal(self):
+        self.timer._register_irregular_payout()
+        with patch("time.monotonic", return_value=1100.25):
+            self.timer.pause()
+            self.assertEqual(self.timer._paused_left, 799.75)
+            self.timer.start()
+        self.assertEqual(self.timer._cycle_seconds, 900)
+        self.assertEqual(self.timer._deadline, 1900)
+        self.timer._new_cycle_payout()
+        self.assertEqual(self.timer._cycle_seconds, 1200)
+        self.assertEqual(self.timer._deadline, 2200)
 
     def test_late_callback_retains_original_cycle_phase_without_payout(self):
         self.timer.running = True
