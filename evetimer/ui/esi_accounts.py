@@ -160,14 +160,14 @@ def show_esi_accounts(parent, current_character=None):
             lines = [format_wallet_report(summary, result["character"],
                                           result["pages_fetched"])]
             if result["pages_fetched"] < result["pages_total"]:
-                lines.append(f"\\nATENÇÃO: apenas {result['pages_fetched']} de "
+                lines.append(f"\nATENÇÃO: apenas {result['pages_fetched']} de "
                              f"{result['pages_total']} páginas consultadas. "
                              "Os totais são parciais.")
             if result["sources"]:
-                lines.append("\\nFonte da leitura: " + ", ".join(result["sources"]))
+                lines.append("\nFonte da leitura: " + ", ".join(result["sources"]))
             lines.append("Cache ESI até: " + time.strftime(
                 "%d/%m/%Y %H:%M:%S", time.localtime(result["expires"])))
-            output("\\n".join(lines))
+            output("\n".join(lines))
             status.set(f"Wallet de {name}: {summary['payout_count']} payout(s), "
                        f"{summary['tax_count']} imposto(s). "
                        "O cronômetro NÃO foi alterado.")
