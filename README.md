@@ -7,7 +7,7 @@ Aplicativo desktop em Python/Tkinter para acompanhar ciclos de ratting e a ativi
 - **Cronômetro de 20 minutos**, com operação manual e monitoramento automático por registros de bounty.
 - **Três modos visuais:** completo, compacto e ultra compacto.
 - **F6 — Novo ciclo / Payout recebido:** registra o payout no histórico, reinicia 20:00 e inicia o cronômetro.
-- **F11 — Informar último payout:** corrige o horário de referência sem criar lançamento financeiro.
+- **F11 — Informar último payout:** sincroniza o cronômetro a partir do último payout UTC informado (HH:MM[:SS] ou data/hora), mesmo se o timer estiver parado ou rodando, sem criar lançamento financeiro. Ao informar só o horário, considera a ocorrência passada mais recente, inclusive na virada do dia.
 - **F10 — Reiniciar ciclo** foi removido; agora o reinício associado ao payout é feito pelo F6.
 - **Alertas** de proximidade do encerramento do ciclo.
 - Leitura dos **Gamelogs locais** do EVE Online e seleção de personagens.
