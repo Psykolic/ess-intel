@@ -16,15 +16,18 @@ def _isk(value):
     return int(Decimal(str(value)).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
 
-def calculate_ess_economy(bounty_gross):
+def calculate_ess_economy(bounty_gross, withdrawal_rate=ESS_WITHDRAWAL_RATE):
     """Calcula divisão 60/40, desconto de 10% sobre 60% e saque de 70% do ESS."""
+    rate = Decimal(str(withdrawal_rate))
+    if not rate.is_finite() or not Decimal('0') <= rate <= Decimal('1'):
+        raise ValueError('Percentual de saque deve estar entre 0% e 100%.')
     gross = Decimal(str(bounty_gross))
     if not gross.is_finite() or gross < 0:
         raise ValueError("O bounty bruto deve ser não negativo e finito.")
     payout = gross * PAYOUT_RATE
     tax = payout * PAYOUT_TAX_RATE
     ess = gross * ESS_RATE
-    withdraw = ess * ESS_WITHDRAWAL_RATE
+    withdraw = ess * rate
     return {
         "bounty_gross": _isk(gross),
         "payout_gross": _isk(payout),
@@ -36,5 +39,5 @@ def calculate_ess_economy(bounty_gross):
         "payout_ratio": float(PAYOUT_RATE),
         "tax_ratio": float(PAYOUT_TAX_RATE),
         "ess_ratio": float(ESS_RATE),
-        "ess_withdrawal_ratio": float(ESS_WITHDRAWAL_RATE),
+        "ess_withdrawal_ratio": float(rate),
     }
