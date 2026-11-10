@@ -57,7 +57,7 @@ def verify_access_token(access_token, client_id):
         raise RuntimeError("Instale as dependências: pip install -r requirements-esi.txt") from exc
     jwks = jwt.PyJWKClient(JWKS_URL, cache_keys=True, lifespan=3600)
     signing_key = jwks.get_signing_key_from_jwt(access_token)
-    claims = jwt.decode(access_token, signing_key.key, algorithms=["RS256"],
+    claims = jwt.decode(access_token, signing_key.key, algorithms=["RS256", "ES256"],
                         audience=client_id,
                         issuer=["login.eveonline.com", "https://login.eveonline.com", "https://login.eveonline.com/"],
                         options={"require": ["exp", "iss", "sub", "aud"]})
