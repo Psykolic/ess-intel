@@ -6,7 +6,9 @@ Aplicativo desktop em Python/Tkinter para acompanhar ciclos de ratting e a ativi
 
 - **Cronômetro de 20 minutos**, com operação manual e monitoramento automático por registros de bounty.
 - **Três modos visuais:** completo, compacto e ultra compacto.
-- **Sincronização manual** com os horários do EVE e controles de timer.
+- **F6 — Novo ciclo / Payout recebido:** registra o payout no histórico, reinicia 20:00 e inicia o cronômetro.
+- **F11 — Informar último payout:** corrige o horário de referência sem criar lançamento financeiro.
+- **F10 — Reiniciar ciclo** foi removido; agora o reinício associado ao payout é feito pelo F6.
 - **Alertas** de proximidade do encerramento do ciclo.
 - Leitura dos **Gamelogs locais** do EVE Online e seleção de personagens.
 - Dashboard com indicadores de ISK, ISK/hora, eventos de bounty e dano.
@@ -37,9 +39,10 @@ O programa usa somente módulos da **biblioteca padrão do Python**; não há de
 
 1. Abra o aplicativo e selecione o personagem identificado nos Gamelogs.
 2. Para usar o **modo manual**, informe o horário desejado e controle o cronômetro pela interface.
-3. Para a detecção **automática**, utilize o personagem associado a um Gamelog com registros de bounty e acompanhe o timer.
-4. Abra o **Dashboard** para analisar ISK, dano, eventos e a atividade da Fleet.
-5. Alterne entre os modos **Completo**, **Compacto** e **Ultra compacto** conforme sua preferência.
+3. Ao receber um payout, pressione **F6** para registrar e iniciar o próximo ciclo. Para apenas ajustar o horário, pressione **F11**.
+4. Para a detecção **automática**, utilize o personagem associado a um Gamelog com registros de bounty e acompanhe o timer.
+5. Abra o **Dashboard** para analisar ISK, dano, eventos e a atividade da Fleet.
+6. Alterne entre os modos **Completo**, **Compacto** e **Ultra compacto** conforme sua preferência.
 
 > **Métricas:** as informações dependem do conteúdo disponível nos Gamelogs. Eventos de bounty não devem ser interpretados automaticamente como número de NPCs destruídos; o indicador ISK/hora usa o intervalo de log definido na implementação, não uma medição isolada de tempo efetivo de combate.
 
