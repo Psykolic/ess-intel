@@ -2026,18 +2026,17 @@ class TimerFrame(tk.Frame):
         self.live_label = None; self.title_label = None; self.label = None
         self.progress = None; self.progress_bg_rect = None; self.progress_rect = None
         self.status_pill = None; self.status_label = None
-        self.start_btn = None; self.reset_btn = None; self.time_btn = None
+        self.start_btn = None; self.time_btn = None
         self.irregular_btn = None; self.now_btn = None
         self.pack(fill="both", expand=True)
         root.resizable(False, False); root.attributes("-topmost", True)
         root.overrideredirect(True)
         self._build_ui()
         root.bind("<F4>",  lambda _e: self._open_dashboard())
-        root.bind("<F6>",  lambda _e: self._sync_now())
+        root.bind("<F6>",  lambda _e: self._new_cycle_payout())
         root.bind("<F7>",  lambda _e: self._open_payout_dialog())
         root.bind("<F8>",  lambda _e: self.start())
         root.bind("<F9>",  lambda _e: self.toggle())
-        root.bind("<F10>", lambda _e: self.reset())
         root.bind("<F11>", lambda _e: self._open_time_dialog())
         root.bind("<F12>", lambda _e: self._register_irregular_payout())
         root.bind("<Escape>", lambda _e: root.destroy())
@@ -2198,7 +2197,7 @@ class TimerFrame(tk.Frame):
         _log(f"[sync] source={source} remaining={self.remaining}s utc_delta={delta:+.1f}s")
         if source == "payout-burst":
             self._update_status(f"⚠ burst · EVE {anchor_ts:%H:%M:%S}", TEMA["accent_alert"])
-        elif source in ("payout-store", "manual", "manual-payout", "sync-now"):
+        elif source in ("payout-store", "manual", "manual-payout", "sync-now", "payout-received"): 
             self._update_status(f"{source} · EVE {anchor_ts:%H:%M:%S}", TEMA["fg_sync"])
         else:
             if self.remaining < (TOTAL_SECONDS - 100):
@@ -2230,20 +2229,20 @@ class TimerFrame(tk.Frame):
         self._update_status(f"⚠ 15min · {at}", TEMA["accent_alert"])
         self._render(); self._flash(); self._schedule()
 
-    def _sync_now(self):
+    def _new_cycle_payout(self):
         now_eve, delta, _ = _sane_now_eve(
             self.log_path if (self.sync_info and self.log_path) else None)
-        _log(f"[sync-now] anchor={now_eve:%H:%M:%S} delta={delta:+.1f}s")
-        self._record_payout(now_eve, "sync-now")
+        _log(f"[payout-received] anchor={now_eve:%H:%M:%S} delta={delta:+.1f}s")
+        self._record_payout(now_eve, "payout-received")
         self._cancel_job(); self._paused_left = None
         if self.sync_info and self.log_path: self._refresh_log_path()
         self._first_anchor = now_eve if self.sync_info else None
-        self._latest_anchor_source = "sync-now"
+        self._latest_anchor_source = "payout-received"
         self.remaining = TOTAL_SECONDS; self.alert_done = False
         self._deadline = time.monotonic() + TOTAL_SECONDS; self.running = True
         if self.start_btn is not None:
             self._restyle(self.start_btn, "⏸", TEMA["btn_pause"], TEMA["btn_pause_h"])
-        self._update_status(f"agora · EVE {now_eve:%H:%M:%S}", TEMA["fg_sync"])
+        self._update_status(f"payout recebido · EVE {now_eve:%H:%M:%S}", TEMA["fg_sync"])
         self._render(); self._flash(); self._schedule()
 
     def _build_ui(self):
@@ -2253,7 +2252,7 @@ class TimerFrame(tk.Frame):
         self.live_label = None; self.title_label = None; self.label = None
         self.progress = None; self.progress_bg_rect = None; self.progress_rect = None
         self.status_pill = None; self.status_label = None
-        self.start_btn = None; self.reset_btn = None; self.time_btn = None
+        self.start_btn = None; self.time_btn = None
         self.irregular_btn = None; self.now_btn = None
         if self.visual_mode == "compact": self._build_compact()
         elif self.visual_mode == "ultra": self._build_ultra()
@@ -2389,9 +2388,9 @@ class TimerFrame(tk.Frame):
                                          TEMA["btn_sync"], TEMA["btn_sync_h"],
                                          max(7, fs - 1), 2, btn_padx)
             self.time_btn.pack(side="left", padx=padx_b)
-            self.now_btn = self._mk_btn(parent, "⏱", self._sync_now,
+            self.now_btn = self._mk_btn(parent, "ISK", self._new_cycle_payout,
                                         TEMA["btn_reset"], TEMA["btn_reset_h"],
-                                        max(7, fs - 2), 2, btn_padx)
+                                        max(7, fs - 2), 3, btn_padx)
             self.now_btn.pack(side="left", padx=padx_b)
         else:
             self.time_btn = None; self.now_btn = None
@@ -2399,9 +2398,6 @@ class TimerFrame(tk.Frame):
                                           TEMA["btn_reset"], TEMA["btn_reset_h"],
                                           max(7, fs - 2), 3, btn_padx)
         self.irregular_btn.pack(side="left", padx=padx_b)
-        self.reset_btn = self._mk_btn(parent, "↺", self.reset,
-                                      TEMA["btn_reset"], TEMA["btn_reset_h"], fs, 2, btn_padx)
-        self.reset_btn.pack(side="left", padx=padx_b)
 
     def _build_buttons(self, compact=False):
         bf = tk.Frame(self, bg=TEMA["bg"])
@@ -2421,8 +2417,7 @@ class TimerFrame(tk.Frame):
                           value="ultra", command=lambda: self._set_visual("ultra"))
         m.add_separator()
         m.add_command(label="  ▶ Iniciar / ⏸ Pausar (F9)", command=self.toggle)
-        m.add_command(label="  ↺ Reiniciar ciclo (F10)", command=self.reset)
-        m.add_command(label="  ⏱  Sincronizar agora (F6)", command=self._sync_now)
+        m.add_command(label="  ⏱  Novo ciclo / Payout recebido (F6)", command=self._new_cycle_payout)
         m.add_command(label="  📝 Registrar payout (F7)", command=self._open_payout_dialog)
         m.add_command(label="  📊 Dashboard do log (F4)", command=self._open_dashboard)
         m.add_command(label="  ⚠ Payout irregular 15min (F12)",
@@ -2448,7 +2443,7 @@ class TimerFrame(tk.Frame):
             if j is not None:
                 try: self.after_cancel(j)
                 except tk.TclError: pass
-        for seq in ("<F4>", "<F6>", "<F7>", "<F8>", "<F9>", "<F10>",
+        for seq in ("<F4>", "<F6>", "<F7>", "<F8>", "<F9>",
                     "<F11>", "<F12>", "<Escape>"):
             try: self.master.unbind(seq)
             except tk.TclError: pass
@@ -2513,21 +2508,6 @@ class TimerFrame(tk.Frame):
         self._restyle(self.start_btn, "▶", TEMA["btn_start"], TEMA["btn_start_h"])
         self._render()
     def toggle(self): (self.pause if self.running else self.start)()
-
-    def reset(self):
-        self._cancel_job(); self._paused_left = None
-        if self.sync_info and self.log_path:
-            self._refresh_log_path()
-            self._first_anchor, _, _ = _sane_now_eve(self.log_path)
-        self.remaining = TOTAL_SECONDS; self.alert_done = False
-        if self.running: self._deadline = time.monotonic() + TOTAL_SECONDS
-        else: self._deadline = None
-        if self.sync_info and self._first_anchor:
-            self._update_status(f"reset · EVE {self._first_anchor:%H:%M}", TEMA["fg_status"])
-        else:
-            self._update_status("reset manual", TEMA["fg_status"])
-        self._render(); self._flash()
-        if self.running: self._schedule()
 
     def _flash(self, step=0):
         if self.label is None: return
