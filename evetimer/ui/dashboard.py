@@ -20,7 +20,14 @@ from evetimer.ui.widgets import _BarChart, _DashboardTooltip, _HeatmapChart, _Ti
 def show_dashboard_dialog(parent, log_file, char_name=None):
     state = {'fleet': _get_saved_fleet(), 'window_hours': 24,
              'members': [], 'stats': [], 'loading': False, 'pending': False, 'gen': 0}
-    saved_hours = _load_config().get('dashboard_hours', 24)
+    cfg = _load_config()
+    saved_hours = cfg.get('dashboard_hours', 24)
+    try:
+        rate = float(cfg.get('ess_withdrawal_simulation_rate', 0.70))
+        if not (0 <= rate <= 1): raise ValueError('taxa fora do intervalo')
+    except (TypeError, ValueError):
+        rate = 0.70
+    state['withdrawal_rate'] = rate
     if saved_hours in [option[0] for option in WINDOW_OPTIONS]: state['window_hours'] = saved_hours
     q = queue.Queue()
 
@@ -106,6 +113,41 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
     tk.Label(fleet_box, text="Fleet:", font=("Segoe UI", 8, "bold"),
              fg=TEMA["fg_hint"], bg=TEMA["bg"]).pack(side="right", padx=(0, 4))
 
+    # Simulação explícita — não altera Wallet, saldos ou cronômetro.
+    simulation_row = tk.Frame(dlg, bg=TEMA["bg"])
+    simulation_row.pack(fill="x", padx=12, pady=(0, 5))
+    tk.Label(simulation_row, text="Simulação saque ESS (%):", bg=TEMA["bg"],
+             fg=TEMA["fg_hint"], font=("Segoe UI", 8)).pack(side="left")
+    withdrawal_var = tk.StringVar(value=f"{state['withdrawal_rate'] * 100:g}")
+    withdrawal_entry = tk.Entry(simulation_row, width=6, textvariable=withdrawal_var,
+                                bg=TEMA["bg_header"], fg=TEMA["fg_text"],
+                                insertbackground=TEMA["fg_text"], justify="center")
+    withdrawal_entry.pack(side="left", padx=(6, 5))
+    simulation_feedback = tk.Label(simulation_row, text="Hipótese, não saldo real",
+                                   bg=TEMA["bg"], fg=TEMA["fg_hint"], font=("Segoe UI", 8))
+    simulation_feedback.pack(side="left", padx=8)
+
+    def apply_withdrawal_simulation(_event=None):
+        try:
+            raw = withdrawal_var.get().strip().replace(",", ".")
+            value = float(raw)
+            new_rate = value / 100
+            calculate_ess_economy(100, new_rate)  # valida 0..100 e finitude
+        except (ValueError, TypeError):
+            simulation_feedback.config(text="Informe de 0 a 100%.", fg=TEMA["fg_error"])
+            return
+        state["withdrawal_rate"] = new_rate
+        config = _load_config()
+        config["ess_withdrawal_simulation_rate"] = new_rate
+        _save_config(config)
+        simulation_feedback.config(text="Simulação atualizada", fg=TEMA["fg_hint"])
+        display(state.get("stats", []), state.get("since"))
+
+    tk.Button(simulation_row, text="Aplicar", command=apply_withdrawal_simulation,
+              bg=TEMA["btn_sync"], fg="#ffffff", relief="flat", bd=0,
+              font=("Segoe UI", 8), padx=8).pack(side="left")
+    withdrawal_entry.bind("<Return>", apply_withdrawal_simulation)
+
     # Cards
     cards_row = tk.Frame(dlg, bg=TEMA["bg"])
     cards_row.pack(fill="x", padx=12, pady=(6, 6))
@@ -123,7 +165,7 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
     card_payout = _StatCard(cards_row, "PAYOUT LÍQUIDO", TEMA["fg_live"])
     card_tax = _StatCard(cards_row, "DESCONTO 10%", TEMA["fg_warn"])
     card_ess = _StatCard(cards_row, "ESS ACUMULADO", TEMA["fg_sync"])
-    card_withdraw = _StatCard(cards_row, "SAQUE ESS (70%)", TEMA["fg_normal"])
+    card_withdraw = _StatCard(cards_row, "SIMULAÇÃO DE SAQUE", TEMA["fg_normal"])
     dashboard_cards = (card_isk, card_rate, card_kills, card_dmg, card_minute, card_peak,
                        card_payout, card_tax, card_ess, card_withdraw)
     for card in dashboard_cards: card.pack_forget()
@@ -143,7 +185,7 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
     _DashboardTooltip(card_payout, "Estimativa: 60% do bounty bruto, menos 10% de desconto sobre esse payout = 54% do bounty bruto.")
     _DashboardTooltip(card_tax, "Desconto estimado: 10% dos 60% destinados ao payout = 6% do bounty bruto.")
     _DashboardTooltip(card_ess, "Acumulado teórico no período filtrado: 40% do bounty bruto. NÃO representa saldo atual da Main Bank ou Reserve Bank.")
-    _DashboardTooltip(card_withdraw, "Saque teórico: 70% do valor destinado ao ESS = 28% do bounty bruto, sem descontar roubos ou saques anteriores.")
+    _DashboardTooltip(card_withdraw, "Simulação de saque: percentual configurável do ESS estimado (70% padrão). Não confirma pagamento, saldo ou roubo.")
 
     # Área dividida: gráficos (esquerda) | detalhes (direita)
     paned = tk.PanedWindow(dlg, orient="horizontal", sashwidth=6,
@@ -240,7 +282,7 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
             section_title(detail_body, "⚠ SEM DADOS")
             detail_line(detail_body, "Status", st['error'], TEMA["fg_warn"])
             return
-        eco = st.get("economy") or calculate_ess_economy(st.get("total_isk", 0))
+        eco = calculate_ess_economy(st.get("total_isk", 0), state["withdrawal_rate"])
         section_title(detail_body, "💰 DIVISÃO BOUNTY / PAYOUT / ESS",
                       "Projeção sobre o bounty bruto do Gamelog, não confirma wallet ou saldo bancário.")
         metric_grid(detail_body, [
@@ -249,9 +291,9 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
             ("Desconto · 10% do payout", _fmt_isk(eco["payout_tax"]) + " ISK", TEMA["fg_warn"]),
             ("Payout líquido · 54%", _fmt_isk(eco["payout_net"]) + " ISK", TEMA["fg_normal"]),
             ("ESS acumulado · 40%", _fmt_isk(eco["ess_accrued"]) + " ISK", TEMA["fg_sync"]),
-            ("Saque ESS · 70% do ESS", _fmt_isk(eco["ess_withdrawal"]) + " ISK", TEMA["fg_live"]),
+            (f"Simulação saque · {state['withdrawal_rate'] * 100:g}%", _fmt_isk(eco["ess_withdrawal"]) + " ISK", TEMA["fg_live"]),
         ])
-        detail_line(detail_body, "ESS não sacável · 30%", _fmt_isk(eco["ess_not_withdrawn"]) + " ISK")
+        detail_line(detail_body, f"ESS fora da simulação · {(1 - state['withdrawal_rate']) * 100:g}%", _fmt_isk(eco["ess_not_withdrawn"]) + " ISK")
         section_title(detail_body, "💰 DESEMPENHO ECONÔMICO")
         metric_grid(detail_body, [
             ("Total recebido", _fmt_isk(st.get('total_isk', 0)) + " ISK", TEMA["fg_normal"]),
@@ -305,7 +347,7 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
             section_title(detail_body, "⚠ SEM DADOS")
             detail_line(detail_body, "Status", "Nenhum personagem com log válido", TEMA["fg_warn"])
             return
-        eco = calculate_ess_economy(agg["total_isk"])
+        eco = calculate_ess_economy(agg["total_isk"], state["withdrawal_rate"])
         section_title(detail_body, "💰 ESTIMATIVA FINANCEIRA DA FLEET",
                       "Período selecionado, sem confirmação de saldo do ESS ou wallet.")
         metric_grid(detail_body, [
@@ -314,9 +356,9 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
             ("Desconto · 10% payout", _fmt_isk(eco["payout_tax"]) + " ISK", TEMA["fg_warn"]),
             ("Payout líquido · 54%", _fmt_isk(eco["payout_net"]) + " ISK", TEMA["fg_normal"]),
             ("ESS acumulado · 40%", _fmt_isk(eco["ess_accrued"]) + " ISK", TEMA["fg_sync"]),
-            ("Saque ESS · 70%", _fmt_isk(eco["ess_withdrawal"]) + " ISK", TEMA["fg_live"]),
+            (f"Simulação saque · {state['withdrawal_rate'] * 100:g}%", _fmt_isk(eco["ess_withdrawal"]) + " ISK", TEMA["fg_live"]),
         ])
-        detail_line(detail_body, "ESS não sacável (30%)", _fmt_isk(eco["ess_not_withdrawn"]) + " ISK")
+        detail_line(detail_body, f"ESS fora da simulação ({(1 - state['withdrawal_rate']) * 100:g}%)", _fmt_isk(eco["ess_not_withdrawn"]) + " ISK")
         section_title(detail_body, "💰 RESUMO DA FLEET")
         metric_grid(detail_body, [
             ("ISK total", _fmt_isk(agg['total_isk']) + " ISK", TEMA["fg_normal"]),
@@ -463,6 +505,7 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
     add_btn.config(command=add_member_click)
 
     def display(stats_list, since):
+        state["since"] = since
         valid = [s for s in stats_list if not s.get('error')]
         missing = [m['name'] for m in state['members'] if m.get('missing')]
 
@@ -480,11 +523,12 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
                     per_minute[stamp] = per_minute.get(stamp, 0) + isk
             card_peak.set(_compact_number(max(per_minute.values(), default=0)),
                           f"{len(per_minute)} minuto(s) com bounty")
-            eco = calculate_ess_economy(agg["total_isk"])
+            eco = calculate_ess_economy(agg["total_isk"], state["withdrawal_rate"])
             card_payout.set(_compact_number(eco["payout_net"]), "60% bruto - 10% desconto")
             card_tax.set(_compact_number(eco["payout_tax"]), "10% sobre os 60%")
             card_ess.set(_compact_number(eco["ess_accrued"]), "40% · total estimado no período")
-            card_withdraw.set(_compact_number(eco["ess_withdrawal"]), "70% do ESS estimado")
+            card_withdraw.set(_compact_number(eco["ess_withdrawal"]),
+                              f"{state['withdrawal_rate'] * 100:g}% configurável do ESS · estimativa")
         else:
             for c in dashboard_cards:
                 c.set("—", "sem dados")
