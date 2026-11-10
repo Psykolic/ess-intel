@@ -2047,6 +2047,28 @@ class _ScrollFrame(tk.Frame):
 # ===========================================================================
 # Timer
 # ===========================================================================
+def _assess_sync_confidence(source, has_anchor, idle_seconds=None, log_available=True):
+    """Status informativo: não modifica fase ou prazo do cronômetro.
+
+    Sem bounties recentes NÃO comprova interrupção de NPC kills ou payout.
+    'Confirmado' refere-se à declaração do usuário, nunca à wallet/ESI.
+    """
+    if not has_anchor:
+        return ("AGUARDA", "Aguardando primeiro bounty novo ou sincronização manual.", "fg_hint")
+    if not log_available:
+        return ("SEM LOG", "Gamelog indisponível: não é possível observar atividade. O timer não é alterado.", "fg_alerta")
+    if idle_seconds is not None and idle_seconds >= TOTAL_SECONDS:
+        mins = int(idle_seconds // 60)
+        return ("INCERTO", f"Sem bounty novo observado há {mins} min. Pode haver inatividade ou ausência de registros; confira F11 se necessário. O timer continua sem reajuste.", "fg_alerta")
+    if source in ("manual-reference",):
+        return ("F11", "Referência manual informada em F11 (horário UTC). Bounties não corrigem o ciclo automaticamente.", "fg_sync")
+    if source in ("manual", "manual-payout", "payout-received", "irregular", "sync-now"):
+        return ("F6/PAY", "Payout declarado pelo usuário; não confirmado por Wallet/ESI. Bounties não reajustam o ciclo.", "fg_live")
+    if source == "log-watch":
+        return ("ESTIMADO", "Início estimado pelo primeiro bounty novo no Gamelog; pode não coincidir com o payout real.", "fg_warn")
+    return ("REFERÊNCIA", "Ciclo com referência definida. Verifique o horário do payout caso haja divergência.", "fg_hint")
+
+
 class TimerFrame(tk.Frame):
     def __init__(self, root, app, sync):
         super().__init__(root, bg=TEMA["bg"])
@@ -2060,11 +2082,17 @@ class TimerFrame(tk.Frame):
         self._watch_job = None; self._watch_offset = 0; self._watch_buffer = b""
         self._watch_recent_bounties = []; self._last_burst_ts = None
         self._watch_interval_ms = 3000
+        self._watch_since_mono = time.monotonic()
+        self._last_bounty_mono = None
+        self._log_observation_ok = True
+        self._confidence_state = None
+        self.confidence_label = None
         cfg = _load_config()
         self.visual_mode = cfg.get("visual_mode", "full")
         if self.visual_mode not in ("full", "compact", "ultra"): self.visual_mode = "full"
         self._visual_var = tk.StringVar(value=self.visual_mode)
         self.live_label = None; self.title_label = None; self.label = None
+        self.confidence_label = None
         self.progress = None; self.progress_bg_rect = None; self.progress_rect = None
         self.status_pill = None; self.status_label = None
         self.start_btn = None; self.time_btn = None
@@ -2136,6 +2164,10 @@ class TimerFrame(tk.Frame):
         try: self._watch_offset = os.path.getsize(self.log_path)
         except OSError: self._watch_offset = 0
         self._watch_buffer = b""; self._watch_recent_bounties = []; self._last_burst_ts = None
+        self._watch_since_mono = time.monotonic()
+        self._last_bounty_mono = None
+        self._log_observation_ok = os.path.isfile(self.log_path)
+        self._update_confidence_indicator()
         self._watch_job = self.after(self._watch_interval_ms, self._poll_log_watch)
     def _stop_log_watch(self):
         if self._watch_job is not None:
@@ -2146,6 +2178,8 @@ class TimerFrame(tk.Frame):
         self._watch_job = None
         if not self.sync_info or not self.winfo_exists(): return
         if not self.log_path:
+            self._log_observation_ok = False
+            self._update_confidence_indicator()
             self._watch_job = self.after(self._watch_interval_ms, self._poll_log_watch); return
         previous = self.log_path; self._refresh_log_path()
         if self.log_path != previous:
@@ -2155,6 +2189,7 @@ class TimerFrame(tk.Frame):
             self._watch_buffer = b""; self._watch_recent_bounties = []; self._last_burst_ts = None
         try:
             size = os.path.getsize(self.log_path)
+            self._log_observation_ok = True
             if size < self._watch_offset:
                 self._watch_offset = 0; self._watch_buffer = b""
             if size > self._watch_offset:
@@ -2169,6 +2204,12 @@ class TimerFrame(tk.Frame):
                     if not _BOUNTY_RE.search(line): continue
                     ts = _extract_ts(line)
                     if ts is None: continue
+                    # Atualiza somente a evidência de atividade; nunca a âncora.
+                    # Rotação/truncamento pode reapresentar bounties históricos.
+                    now_eve, _, _ = _sane_now_eve(self.log_path)
+                    age = (now_eve - ts).total_seconds()
+                    if -5 <= age <= 120:
+                        self._last_bounty_mono = time.monotonic() - max(0.0, age)
                     self._watch_recent_bounties.append(ts)
                     if len(self._watch_recent_bounties) > 300:
                         self._watch_recent_bounties = self._watch_recent_bounties[-300:]
@@ -2187,7 +2228,9 @@ class TimerFrame(tk.Frame):
                         except (ValueError, KeyError): pass
                     if not self.running and self._first_anchor is None:
                         self._start_from_first_bounty(ts)
-        except OSError: pass
+        except OSError:
+            self._log_observation_ok = False
+        self._update_confidence_indicator()
         self._watch_job = self.after(self._watch_interval_ms, self._poll_log_watch)
 
     def _start_from_first_bounty(self, ts):
@@ -2264,7 +2307,7 @@ class TimerFrame(tk.Frame):
         self._deadline = time.monotonic() + left
         if self.start_btn is not None:
             self._restyle(self.start_btn, "⏸", TEMA["btn_pause"], TEMA["btn_pause_h"])
-        self._render(); self._schedule()
+        self._render(); self._update_confidence_indicator(); self._schedule()
 
     def _register_irregular_payout(self):
         now_eve, _, _ = _sane_now_eve(
@@ -2281,7 +2324,7 @@ class TimerFrame(tk.Frame):
             self._restyle(self.start_btn, "⏸", TEMA["btn_pause"], TEMA["btn_pause_h"])
         at = f"EVE {now_eve:%H:%M:%S}" if self._first_anchor else "agora"
         self._update_status(f"⚠ 15min · {at}", TEMA["accent_alert"])
-        self._render(); self._flash(); self._schedule()
+        self._render(); self._update_confidence_indicator(); self._flash(); self._schedule()
 
     def _new_cycle_payout(self):
         now_eve, delta, _ = _sane_now_eve(
@@ -2297,13 +2340,14 @@ class TimerFrame(tk.Frame):
         if self.start_btn is not None:
             self._restyle(self.start_btn, "⏸", TEMA["btn_pause"], TEMA["btn_pause_h"])
         self._update_status(f"payout recebido · EVE {now_eve:%H:%M:%S}", TEMA["fg_sync"])
-        self._render(); self._flash(); self._schedule()
+        self._render(); self._update_confidence_indicator(); self._flash(); self._schedule()
 
     def _build_ui(self):
         try: pos = (self.master.winfo_x(), self.master.winfo_y())
         except tk.TclError: pos = (40, 40)
         for child in self.winfo_children(): child.destroy()
         self.live_label = None; self.title_label = None; self.label = None
+        self.confidence_label = None
         self.progress = None; self.progress_bg_rect = None; self.progress_rect = None
         self.status_pill = None; self.status_label = None
         self.start_btn = None; self.time_btn = None
@@ -2317,6 +2361,7 @@ class TimerFrame(tk.Frame):
             if self.running: self._restyle(self.start_btn, "⏸", TEMA["btn_pause"], TEMA["btn_pause_h"])
             else: self._restyle(self.start_btn, "▶", TEMA["btn_start"], TEMA["btn_start_h"])
         self._render()
+        self._update_confidence_indicator()
         self.after(60, lambda: apply_round_corners(self.master, 12))
 
     def _build_header(self, height):
@@ -2339,6 +2384,7 @@ class TimerFrame(tk.Frame):
         self.live_label = tk.Label(header, text="●", font=("Segoe UI", 11),
                                    fg=TEMA["fg_live"], bg=TEMA["bg_header"])
         self.live_label.pack(side="left", padx=(2, 0))
+        self._build_confidence_badge(header, compact=False)
         _make_close_btn(header, TEMA["bg_header"], lambda: self.master.destroy())
         _make_gear_btn(header, TEMA["bg_header"], self._show_menu)
         self._build_accent_line()
@@ -2363,6 +2409,7 @@ class TimerFrame(tk.Frame):
         self.live_label = tk.Label(header, text="●", font=("Segoe UI", 9),
                                    fg=TEMA["fg_live"], bg=TEMA["bg_header"])
         self.live_label.pack(side="left")
+        self._build_confidence_badge(header, compact=True)
         _make_close_btn(header, TEMA["bg_header"], lambda: self.master.destroy(), True)
         _make_gear_btn(header, TEMA["bg_header"], self._show_menu, True)
         self._build_accent_line()
@@ -2387,6 +2434,7 @@ class TimerFrame(tk.Frame):
         self.live_label = tk.Label(header, text="●", font=("Segoe UI", 8),
                                    fg=TEMA["fg_live"], bg=TEMA["bg_header"])
         self.live_label.pack(side="left", padx=(1, 0))
+        self._build_confidence_badge(header, compact=True)
         _make_close_btn(header, TEMA["bg_header"], lambda: self.master.destroy(), True)
         _make_gear_btn(header, TEMA["bg_header"], self._show_menu, True)
         self._build_accent_line()
@@ -2538,6 +2586,42 @@ class TimerFrame(tk.Frame):
                     self.progress.coords(self.progress_rect, 0, 0, int(w * pct), h)
                     self.progress.itemconfig(self.progress_rect, fill=color)
             except tk.TclError: pass
+
+    def _confidence_details(self):
+        if not self.sync_info:
+            return "Modo manual: nenhuma validação de payout pelos Gamelogs."
+        if self._confidence_state is None:
+            self._update_confidence_indicator()
+        return self._confidence_state[1] if self._confidence_state else "Sem informação de sincronização."
+
+    def _build_confidence_badge(self, header, compact=False):
+        if not self.sync_info: return
+        self.confidence_label = tk.Label(
+            header, text="AGUARDA", bg=TEMA["bg_header"], fg=TEMA["fg_hint"],
+            font=("Segoe UI", 6 if compact else 7, "bold"), padx=3)
+        self.confidence_label.pack(side="left", padx=(1, 0))
+        _DashboardTooltip(self.confidence_label, self._confidence_details)
+        _bind_drag(self.confidence_label, self.master)
+
+    def _update_confidence_indicator(self):
+        if not self.sync_info: return
+        observed_from = (self._last_bounty_mono if self._last_bounty_mono is not None
+                         else self._watch_since_mono)
+        idle = max(0.0, time.monotonic() - observed_from)
+        state = _assess_sync_confidence(
+            self._latest_anchor_source, self._first_anchor is not None,
+            idle_seconds=idle, log_available=self._log_observation_ok)
+        changed = (state[0] != (self._confidence_state or (None,))[0])
+        self._confidence_state = state
+        if self.confidence_label is not None:
+            try:
+                # Badge curto também no modo ultra compacto; detalhes no hover.
+                self.confidence_label.config(text=state[0], fg=TEMA[state[2]])
+            except tk.TclError: pass
+        if changed:
+            _log(f"[confidence] {state[0]}: {state[1]}")
+            if state[0] in ("INCERTO", "SEM LOG"):
+                self._update_status("⚠ " + state[0].lower() + " · F11 corrige", TEMA[state[2]])
 
     def _update_status(self, text, color=None):
         if self.status_label is not None:
