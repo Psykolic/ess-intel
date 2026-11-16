@@ -11,18 +11,30 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def canonical_dump(node):
-    """Dump do AST independente da versão do Python.
+# Campos que carregam metadados ou novidades da linguagem: o AST do 3.10 nao
+# tem ``type_params`` (entrou no 3.12) e ``type_comment`` so aparece quando o
+# parse pede. Ignorar os dois deixa o hash igual nas tres versoes.
+_IGNORED_AST_FIELDS = frozenset({"type_comment", "type_params"})
 
-    O ``ast.dump`` mudou no 3.13: passou a omitir campos vazios
-    (``posonlyargs=[]``, ``type_params=[]`` …), o que mudava o hash de toda
-    função. ``show_empty=True`` restaura o formato antigo, então o mesmo código
-    produz o mesmo hash no 3.10, 3.12 e 3.13.
+
+def canonical_dump(node):
+    """Serializacao do AST independente da versao do Python.
+
+    ``ast.dump`` nao serve para fingerprint: o 3.13 passou a omitir campos
+    vazios e o 3.12 ganhou ``type_params``, entao o mesmo codigo gerava hashes
+    diferentes em cada versao. Aqui cada no e escrito como
+    ``Tipo(campo=valor, ...)`` sobre ``_fields``, sem os campos de metadados.
     """
-    try:
-        return ast.dump(node, include_attributes=False, show_empty=True)
-    except TypeError:            # Python < 3.13: o padrão já é "mostrar tudo"
-        return ast.dump(node, include_attributes=False)
+    def walk(value):
+        if isinstance(value, ast.AST):
+            fields = ", ".join(
+                f"{name}={walk(getattr(value, name, None))}"
+                for name in value._fields if name not in _IGNORED_AST_FIELDS)
+            return f"{type(value).__name__}({fields})"
+        if isinstance(value, list):
+            return "[" + ",".join(walk(item) for item in value) + "]"
+        return repr(value)
+    return walk(node)
 
 
 def symbols_in_source(text):

@@ -18,9 +18,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # TODO(F1): adicionar "3.10" e "3.13" quando os interpretadores
-        # estiverem instalados no runner. A matriz e o que pega drift de ast.dump.
-        python: ["3.12"]
+        # 3.10 e 3.13 vem do PPA deadsnakes (+ pythonX.Y-tk).
+        python: ["3.10", "3.12", "3.13"]
     timeout-minutes: 10
     steps:
       - name: Checkout
@@ -34,6 +33,9 @@ jobs:
 
       - name: Suite de testes
         run: python${{ matrix.python }} -B -m unittest discover -s tests -q
+
+      - name: Fingerprints de migracao
+        run: python${{ matrix.python }} tools/refresh_fingerprints.py
 
   windows:
     name: Windows (Python ${{ matrix.python }})
@@ -58,3 +60,6 @@ jobs:
 
       - name: Suite de testes
         run: python -m unittest discover -s tests -q
+
+      - name: Fingerprints de migracao
+        run: python tools/refresh_fingerprints.py
