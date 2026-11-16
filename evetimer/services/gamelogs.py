@@ -2,7 +2,7 @@
 
 import glob
 import os
-import sys
+from evetimer import platform as _platform
 from evetimer.config.constants import BURST_GAP_S, BURST_MIN_WAVES, BURST_WAVE_GAP_S, BURST_WINDOW_S, SESSION_GAP_SECONDS, STALE_SESSION_SECONDS, _BOUNTY_RE, _DEALT_RE, _MAX_LOG_WINDOW, _TAKEN_RE
 from evetimer.core.metrics import _is_npc
 from evetimer.core.timekeeping import _extract_ts
@@ -10,24 +10,8 @@ from evetimer.services.clock import _estimate_now
 
 
 def find_gamelog_dir():
-    candidates = []
-    if sys.platform.startswith("win"):
-        try:
-            import ctypes
-            buf = ctypes.create_unicode_buffer(260)
-            if ctypes.windll.shell32.SHGetFolderPathW(None, 5, None, 0, buf) == 0:
-                candidates.append(os.path.join(buf.value, "EVE", "logs", "Gamelogs"))
-        except Exception: pass
-    up = os.environ.get("USERPROFILE") or os.path.expanduser("~")
-    candidates.extend([
-        os.path.join(up, "Documents", "EVE", "logs", "Gamelogs"),
-        os.path.join(up, "OneDrive", "Documents", "EVE", "logs", "Gamelogs"),
-        os.path.expanduser("~/Documents/EVE/logs/Gamelogs"),
-        os.path.expanduser("~/OneDrive/Documents/EVE/logs/Gamelogs"),
-    ])
-    for p in candidates:
-        if os.path.isdir(p): return p
-    return None
+    """Pasta dos Gamelogs do EVE (descoberta fica na camada de plataforma)."""
+    return _platform.gamelog_dir()
 
 
 def read_listener_name(log_file, max_header=50):

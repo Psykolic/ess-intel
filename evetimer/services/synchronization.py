@@ -21,7 +21,8 @@ import tkinter as tk
 from evetimer.config.constants import (ALERT_AT, SESSION_ACTIVE_SECONDS,
                                        TOTAL_SECONDS, IRREGULAR_SECONDS,
                                        _BOUNTY_RE)
-from evetimer.config.storage import _load_config, _log
+from evetimer.log import _log
+from evetimer.config.storage import _load_config
 from evetimer.config.theme import TEMA
 from evetimer.core.confidence import _assess_sync_confidence
 from evetimer.core.cycle import (ACTIVE, IDLE, WAIT_PAYOUT, WAIT_GRACE_S,

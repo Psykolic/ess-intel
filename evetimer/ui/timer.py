@@ -7,13 +7,14 @@ import time
 import tkinter as tk
 from evetimer.services.alerts import beep
 from evetimer.config.constants import TOTAL_SECONDS, WIN_TIMER_COMPACT_H, WIN_TIMER_COMPACT_W, WIN_TIMER_H, WIN_TIMER_ULTRA_H, WIN_TIMER_ULTRA_W, WIN_TIMER_W
-from evetimer.config.storage import _load_config, _log, update_config
+from evetimer.log import _log
+from evetimer.config.storage import _load_config, update_config
 from evetimer.config.theme import TEMA
 from evetimer.core.cycle import IDLE
 from evetimer.core.timer import TimerCycleMixin, format_remaining
 from evetimer.services.clock import _estimate_now, _utc_now_corrected
 from evetimer.services.clock_sync import measure_esi_clock_offset
-from evetimer.services.platform import apply_round_corners
+from evetimer.platform import apply_round_corners
 from evetimer.services.synchronization import TimerSyncMixin
 from evetimer.ui.dashboard import show_dashboard_dialog
 from evetimer.ui.theme import _timer_color

@@ -4,7 +4,8 @@ from datetime import datetime, timedelta, timezone
 import json
 import os
 from evetimer.config.constants import BURST_DEDUP_S, PAYOUTS_MAX
-from evetimer.config.storage import _PAYOUTS_PATH, _atomic_write_json, _load_config, _log
+from evetimer.log import _log
+from evetimer.config.storage import _PAYOUTS_PATH, _atomic_write_json, _load_config
 from evetimer.core.timekeeping import _utc_now
 
 

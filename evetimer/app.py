@@ -3,7 +3,7 @@
 import tkinter as tk
 import sys
 import traceback
-from evetimer.services import platform as _platform_setup
+from evetimer import platform as _platform_setup
 from evetimer.config.theme import TEMA
 from evetimer.ui.navigation import PickerFrame, StartFrame
 from evetimer.ui.timer import TimerFrame

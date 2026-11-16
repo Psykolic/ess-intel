@@ -6,7 +6,7 @@ import tkinter as tk
 from evetimer.config.constants import WIN_PICK_H, WIN_PICK_W, WIN_START_H, WIN_START_W
 from evetimer.config.theme import TEMA
 from evetimer.services.gamelogs import scan_listeners
-from evetimer.services.platform import apply_round_corners
+from evetimer.platform import apply_round_corners
 from evetimer.ui.widgets import _ScrollFrame, _bind_drag, _human_ago, _make_close_btn
 
 

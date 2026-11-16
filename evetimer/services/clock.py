@@ -4,7 +4,8 @@ import math
 import os
 import time
 from datetime import timedelta
-from evetimer.config.storage import _load_config, _log
+from evetimer.log import _log
+from evetimer.config.storage import _load_config
 from evetimer.core.timekeeping import _extract_ts, _utc_now
 
 

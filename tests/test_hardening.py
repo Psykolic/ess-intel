@@ -24,6 +24,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from evetimer.config import storage
+from evetimer import log as app_log
 from evetimer.core.cycle import ACTIVE, IDLE, WAIT_PAYOUT
 from evetimer.core.timer import TimerCycleMixin
 from evetimer.services.synchronization import (WALLET_POLL_ACTIVE_S,
@@ -350,10 +351,10 @@ class LogWriter(unittest.TestCase):
     def test_file_writer_does_not_duplicate_lines(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "app.log")
-            writer = storage._FileWriter(path)
-            with patch.object(storage, "_LOG_PATH", path), \
-                 patch.object(storage.sys, "stdout", writer):
-                storage._log("linha única")
+            writer = app_log._FileWriter(path)
+            with patch.object(app_log, "_LOG_PATH", path), \
+                 patch.object(app_log.sys, "stdout", writer):
+                app_log._log("linha única")
             lines = Path(path).read_text(encoding="utf-8").splitlines()
         self.assertEqual(len(lines), 1)
         self.assertIn("linha única", lines[0])
@@ -365,10 +366,10 @@ class LogWriter(unittest.TestCase):
         """
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "app.log")
-            writer = storage._FileWriter(path)
-            with patch.object(storage, "_LOG_PATH", path), \
-                 patch.object(storage.sys, "stdout", writer):
-                storage._log("mensagem qualquer")
+            writer = app_log._FileWriter(path)
+            with patch.object(app_log, "_LOG_PATH", path), \
+                 patch.object(app_log.sys, "stdout", writer):
+                app_log._log("mensagem qualquer")
             line = Path(path).read_text(encoding="utf-8").splitlines()[0]
         self.assertEqual(line.count("[" + datetime.now().strftime("%Y-%m-%d")), 1, line)
         self.assertRegex(line, self.PATTERN)
@@ -378,7 +379,7 @@ class LogWriter(unittest.TestCase):
         """Escrita sem ``\\n`` não deve virar linha até fechar."""
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "app.log")
-            writer = storage._FileWriter(path)
+            writer = app_log._FileWriter(path)
             writer.write("parcial")
             pending = Path(path).read_text(encoding="utf-8") if os.path.exists(path) else ""
             self.assertEqual(pending, "")
@@ -391,7 +392,7 @@ class LogWriter(unittest.TestCase):
     def test_file_writer_splits_multiple_lines_each_with_one_prefix(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "app.log")
-            writer = storage._FileWriter(path)
+            writer = app_log._FileWriter(path)
             writer.write("um\ndois\ntres\n")
             lines = Path(path).read_text(encoding="utf-8").splitlines()
         self.assertEqual(len(lines), 3)
@@ -403,9 +404,9 @@ class LogWriter(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "app.log")
             console = io.StringIO()
-            with patch.object(storage, "_LOG_PATH", path), \
-                 patch.object(storage.sys, "stdout", console):
-                storage._log("no console")
+            with patch.object(app_log, "_LOG_PATH", path), \
+                 patch.object(app_log.sys, "stdout", console):
+                app_log._log("no console")
             line = Path(path).read_text(encoding="utf-8").splitlines()[0]
         self.assertRegex(line, self.PATTERN)
         self.assertTrue(line.endswith("no console"), line)
@@ -414,9 +415,9 @@ class LogWriter(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "app.log")
             console = io.StringIO()
-            with patch.object(storage, "_LOG_PATH", path), \
-                 patch.object(storage.sys, "stdout", console):
-                storage._log("no console")
+            with patch.object(app_log, "_LOG_PATH", path), \
+                 patch.object(app_log.sys, "stdout", console):
+                app_log._log("no console")
             lines = Path(path).read_text(encoding="utf-8").splitlines()
         self.assertEqual(len(lines), 1)
         self.assertIn("no console", console.getvalue())
@@ -428,15 +429,16 @@ class TestIsolation(unittest.TestCase):
     def test_paths_are_redirected(self):
         home = os.path.expanduser("~")
         real = os.path.join(home, ".evetimer")
-        for attr in ("_LOG_PATH", "_CONFIG_PATH", "_PAYOUTS_PATH", "_STATE_PATH"):
-            value = getattr(storage, attr)
+        for module, attr in ((app_log, "_LOG_PATH"), (storage, "_CONFIG_PATH"),
+                     (storage, "_PAYOUTS_PATH"), (storage, "_STATE_PATH")):
+            value = getattr(module, attr)
             if value is None:      # log desligado durante a suíte: nada a poluir
                 continue
             self.assertFalse(os.path.dirname(value).lower().startswith(real.lower()),
                              f"{attr} aponta para o diretório real: {value}")
 
     def test_suite_does_not_write_the_user_log(self):
-        self.assertIsNone(storage._LOG_PATH)
+        self.assertIsNone(app_log._LOG_PATH)
 
 
 if __name__ == '__main__':

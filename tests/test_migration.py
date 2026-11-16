@@ -85,6 +85,9 @@ DELIBERATELY_EVOLVED = {"build_dashboard", "show_dashboard_dialog",
                         "_aggregate_fleet", "_HeatmapChart._redraw",
                         "_estimate_now", "_sane_now_eve", "_load_config",
                         "_save_config", "_save_payouts",
+                        # F2: a descoberta de Gamelogs e os cantos arredondados
+                        # saíram para evetimer/platform/ (fronteira com o SO).
+                        "find_gamelog_dir", "apply_round_corners",
                         # ``_log`` deixou de duplicar a linha quando o
                         # stdout é o próprio arquivo (execução via .pyw).
                         "_log"}
