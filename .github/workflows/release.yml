@@ -70,5 +70,5 @@ jobs:
           | bytes | ${{ steps.build.outputs.size }} |
           | sha256 | \`${{ steps.build.outputs.sha256 }}\` |
 
-          Suite de 150 testes validada **dentro do ZIP extraido** antes de publicar.
+          Suite de testes validada **dentro do ZIP extraido** antes de publicar.
           Roteiro de teste: \`TESTE.md\` no pacote."
