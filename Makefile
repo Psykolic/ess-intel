@@ -7,8 +7,8 @@ help:
 	@echo "make gui    - smoke de GUI sob Xvfb (ESS_GUI=1)"
 	@echo "make lint   - byte-compile de tudo"
 	@echo "make check  - lint + test + gui (o que a CI chama)"
+	@echo "make zip    - pacote portatil + validacao (F4)"
 	@echo "make venv   - cria .venv com os extras opcionais"
-	@echo "make zip    - pacote portatil (F4)"
 
 test:
 	$(PY) -B -m unittest discover -s tests -q
@@ -27,7 +27,7 @@ lint:
 check: lint test gui
 
 zip:
-	@echo "F4: tools/build_release.py ainda nao existe"
+	$(PY) tools/build_release.py
 
 venv:
 	$(PY) -m venv .venv

@@ -41,6 +41,19 @@ jobs:
         if: matrix.python == '3.12'
         run: ESS_GUI=1 xvfb-run -a python${{ matrix.python }} -B -m unittest discover -s tests/gui -t . -q
 
+      - name: Pacote portatil (3.12)
+        id: pack
+        if: matrix.python == '3.12'
+        run: python${{ matrix.python }} tools/build_release.py --out dist --github-output
+
+      - name: Guardar pacote
+        if: matrix.python == '3.12'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ess-eve-timer-${{ steps.pack.outputs.version }}
+          path: dist/*.zip
+          if-no-files-found: error
+
   windows:
     name: Windows (Python ${{ matrix.python }})
     # O app roda no Windows: esta perna e a garantia de que o alvo real nao quebra.
