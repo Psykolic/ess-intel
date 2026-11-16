@@ -1,4 +1,4 @@
-# Guia rápido de teste — EVE Timer 8.1
+# Guia rápido de teste — EVE Timer 8.1.1
 
 ## Requisitos
 
@@ -44,6 +44,9 @@ Mantenha a pasta `evetimer/` ao lado do launcher; não copie o launcher isoladam
 - Para forçar uma consulta: engrenagem → **🔄 Sincronizar agora (Wallet)**.
 - Quando a Wallet entrega um payout novo, o app confere a fase e mostra no rodapé **`✓ ajuste de +4,0s pela Wallet`** (diferença ≤ 15 s) ou **`⚠ Wallet diverge …`** (mantém o relógio). O ESI pode levar até ~1 h para publicar o payout — isso é normal.
 - Sem ESI, o timer continua funcionando no modo estimado de 20 min (selo `ESTIMADO`).
+- Passe o mouse no **selo de confiança**: a última linha mostra a idade do dado, por exemplo
+  `Wallet: dados de 04:34 UTC (38 min atrás) · ESI atualiza ~05:34 UTC`. Se a Wallet parecer
+  “parada”, confira ali antes de reportar — o cache do ESI gira de hora em hora.
 - Credenciais ficam no **Gerenciador de Credenciais do Windows**; nunca são gravadas no projeto.
 
 ### Dashboard

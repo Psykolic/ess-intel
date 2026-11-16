@@ -2,6 +2,16 @@
 
 Aplicativo desktop em Python/Tkinter para acompanhar ciclos de ratting e a atividade de bounty no **EVE Online**, com cronômetro, integração com Gamelogs e dashboard visual de personagens/Fleet.
 
+## Novidades da 8.1.1
+
+- **Idade do dado da Wallet no tooltip do selo:** o ESI declara quando gerou o dado
+  (`Last-Modified`) e quando o cache vira (`Expires`), e o tooltip mostra os dois —
+  `Wallet: dados de 04:34 UTC (38 min atrás) · ESI atualiza ~05:34 UTC`. É a resposta curta para
+  “a Wallet parou?”: ela não para, o cache é que gira de hora em hora.
+- **Correção do log:** cada linha de `~/.evetimer/app.log` passa a levar **um** prefixo de
+  data/hora (antes, no `.pyw`, o prefixo aparecia também no fim da linha).
+- **Suíte com 155 testes** e pacote reproduzível: o mesmo commit gera sempre o mesmo SHA-256.
+
 ## Novidades da versão 8.1
 
 - **Ciclo ESS com dois sinais:** o Gamelog ancora na **primeira kill** do ciclo e a Wallet ESI confirma o payout real (`bounty_prizes`). **Durante a sessão de ratting o ciclo roda em loop:** ao vencer, o próximo 20:00 começa na hora, ancorado na primeira kill após o prazo (selo `CICLO`), e a Wallet apenas refina a âncora quando responde (`WALLET`). O sinal de "sessão ativa" é o **combate com não-capsuleer** (o mesmo gatilho que o cliente usa no log-off timer, detectado nas linhas `(combat)` com alvo NPC), com a linha de bounty como reserva. Se você parar de matar, o timer aguarda a confirmação (`CONFIRMANDO`) e então para em **aguardando primeira kill** — sem girar 20 minutos sozinho. Ciclos de 15 min são detectados automaticamente (inclusive consecutivos).
