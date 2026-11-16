@@ -31,13 +31,19 @@ ESI via SecretService + arquivo 0600 com aviso; CI no **runner self-hosted** `e5
 | Fase | Estado | Evidência |
 |---|---|---|
 | **F0** | **concluído** (16/11 02:5x UTC) | repo `Psykolic/ess-eve-timer` em `9514a1e`; runner `e52680v3-ess` online; CI verde nas duas pernas — Linux 3.12 (self-hosted, 11 s) e Windows 3.13 (hosted, 16 s) |
-| F1 | próximo | suíte portátil nas 3 versões; `pending_review` zerado |
-| F2–F4 | planejado | ver §10 |
+| **F1** | **concluído** (16/11 03:1x UTC) | `b8ef095`: 139 testes OK em **3.10.22 / 3.12.3 / 3.13.18**; CI verde em 4 jobs (Linux 3.10/3.12/3.13 + Windows 3.13); `tools/refresh_fingerprints.py` com drift 0 |
+| F2 | próximo | fronteira `platform/` + `log.py` + `EVE_GAMELOG_DIR` |
+| F3–F4 | planejado | ver §10 |
 
 Entregue no F0: `Makefile` (`test`, `lint`, `gui`, `zip`, `venv`, `clean`), `pyproject.toml`,
 `.gitignore`, `ci.yml` (2 jobos), runner próprio com serviço `eveo-ess-runner.service`, deploy key
 de escrita para o host e histórico do repositório preservado (a 8.1 entrou como commit, não como
 *force push*).
+
+Entregue no F1: `canonical_dump()` com serializador próprio (o `ast.dump` não serve — ver §2.1),
+`collect_symbols`/`symbols_in_source` compartilhados com a ferramenta, `DELIBERATELY_EVOLVED` e
+`DISCONTINUED` como constantes, `tools/refresh_fingerprints.py` (relatório, `--diff --against <rev>`
+e `--write` conservador), os 9 drifts revisados e regravados, e a matriz de versões aberta.
 
 ---
 
@@ -52,8 +58,7 @@ Ambiente: `e52680v3` · Ubuntu 24.04.5 · kernel 6.8 · **24 vCPU / 31 GB RAM / 
 | `python3 -m venv` | **faltava** → instalado (`python3-venv`) |
 | git / gh / Xvfb / wine | presentes |
 | Suíte completa (headless) | **139 testes, 0,5 s** |
-| Falhas | **9**, todas em `test_migration` → hoje listadas em `pending_review` (documentadas, saem no F1) |
-| Resto (130) | verde |
+| Falhas | **0** em 3.10.22, 3.12.3 e 3.13.18 (eram 9 no 3.12 — resolvidas no F1) |
 
 ### 2.1 Por que as 9 falham
 
@@ -74,9 +79,11 @@ if sys.version_info[:2] == (3, 12):   # ← só compara no 3.12
 ```
 
 Como o desenvolvimento é feito no **3.13**, a comparação **nunca roda** e o teste passa vazio —
-é por isso que a suíte “passa” no Windows. Já comprovei que existe um dump canônico que iguala as
-duas versões: `ast.dump(node, include_attributes=False, show_empty=True)` produz no 3.13 o **mesmo
-sha256** que o 3.12 produz por padrão (`5f74900b…`).
+é por isso que a suíte “passa” no Windows. A primeira correção tentada foi
+`ast.dump(..., show_empty=True)`, que iguala 3.12 e 3.13 — mas **não o 3.10**: o AST de 3.10 não tem
+o campo `type_params` (entrou no 3.12), então 99 símbolos divergiam por estrutura, não por código.
+A solução definitiva foi serializar o nó a partir de `_fields`, ignorando `type_comment` e
+`type_params` (`canonical_dump()` em `tests/test_migration.py`).
 
 **(b) 9 símbolos realmente mudaram** desde que os fingerprints foram gravados:
 
@@ -236,7 +243,7 @@ make zip         # pacote com "/" + SHA256
 | Camada | Hoje | Proposta |
 |---|---|---|
 | Unidade | 139 testes, headless | mesma base + canonical dump no `test_migration` |
-| Integridade de migração | **desligada no 3.13**, quebrada no 3.12 | `show_empty=True` + fingerprints regenerados com revisão |
+| Integridade de migração | **desligada no 3.13**, quebrada no 3.12 | serializador canônico próprio + fingerprints revisados; roda em 3.10/3.12/3.13 |
 | GUI | inexistente | `tests/gui/` com Tk sob Xvfb: monta `TimerFrame`, troca de modo visual, abre dashboard |
 | Plataforma | inexistente | testes por implementação com *fixtures* de diretórios falsos (sem depender de Wine) |
 | Arquitetura | inexistente | falha se `ctypes`/`winreg`/`USERPROFILE` aparecer fora de `platform/` |
