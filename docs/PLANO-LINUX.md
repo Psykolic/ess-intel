@@ -26,6 +26,19 @@ Proposta: 5 fases, **~3,5 dias** de trabalho, com o repositório, a CI e o empac
 **Decisões tomadas** (15/11): só a engenharia vai para o Linux (o app continua Windows); credenciais
 ESI via SecretService + arquivo 0600 com aviso; CI no **runner self-hosted** `e52680v3`.
 
+### 1.1 Estado da execução
+
+| Fase | Estado | Evidência |
+|---|---|---|
+| **F0** | **concluído** (16/11 02:5x UTC) | repo `Psykolic/ess-eve-timer` em `9514a1e`; runner `e52680v3-ess` online; CI verde nas duas pernas — Linux 3.12 (self-hosted, 11 s) e Windows 3.13 (hosted, 16 s) |
+| F1 | próximo | suíte portátil nas 3 versões; `pending_review` zerado |
+| F2–F4 | planejado | ver §10 |
+
+Entregue no F0: `Makefile` (`test`, `lint`, `gui`, `zip`, `venv`, `clean`), `pyproject.toml`,
+`.gitignore`, `ci.yml` (2 jobos), runner próprio com serviço `eveo-ess-runner.service`, deploy key
+de escrita para o host e histórico do repositório preservado (a 8.1 entrou como commit, não como
+*force push*).
+
 ---
 
 ## 2. Linha de base medida (não estimada)
@@ -39,7 +52,7 @@ Ambiente: `e52680v3` · Ubuntu 24.04.5 · kernel 6.8 · **24 vCPU / 31 GB RAM / 
 | `python3 -m venv` | **faltava** → instalado (`python3-venv`) |
 | git / gh / Xvfb / wine | presentes |
 | Suíte completa (headless) | **139 testes, 0,5 s** |
-| Falhas | **9**, todas em `test_migration` |
+| Falhas | **9**, todas em `test_migration` → hoje listadas em `pending_review` (documentadas, saem no F1) |
 | Resto (130) | verde |
 
 ### 2.1 Por que as 9 falham
