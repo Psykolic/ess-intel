@@ -97,6 +97,8 @@ ESS_GUI=1 xvfb-run -a python -m unittest discover -s tests/gui -t . -q
 Os fingerprints em `tests/migration_fingerprints.json` derivam do código original, não de uma cópia executada do monolito. São uma proteção da extração; alterações funcionais futuras devem atualizar conscientemente esses contratos — `tools/refresh_fingerprints.py` mostra o drift por símbolo e o diff do código normalizado antes de gravar.
 
 O Tkinter agora é exercitado de verdade: `tests/gui/` monta `TimerFrame` nos três modos, liga/pausa o ciclo, troca de status, destrói (verificando que nenhum `after` sobrevive) e abre `StartFrame`/`PickerFrame`. Roda sob `xvfb-run` na CI Linux e fica desligado por padrão para não abrir janelas na máquina de quem desenvolve. O diálogo do dashboard não é automatizado — ele dispara threads com ESI/Wallet; essa parte segue na validação manual do `TESTE.md`.
+
+O pacote dos testers é gerado por `tools/build_release.py`: ZIP com separador `/`, sem `__pycache__`, `MANIFEST.txt` com o sha256 de cada arquivo, e validação automática que extrai o ZIP e roda a suíte de dentro dele. Dois builds do mesmo commit produzem o mesmo hash.
 ## F7 removido, F12 e ciclos de 15 min
 
 F7 e F11 foram descontinuados. F12 continua como override manual de um ciclo de 900 s. Desde a 8.1, a Wallet também detecta ciclos de 15 min automaticamente (inclusive consecutivos) e o ciclo seguinte volta a 1.200 s quando a sequência termina. F8 e F9 permanecem inalterados.

@@ -34,7 +34,7 @@ ESI via SecretService + arquivo 0600 com aviso; CI no **runner self-hosted** `e5
 | **F1** | **concluído** (16/11 03:1x UTC) | `b8ef095`: 139 testes OK em **3.10.22 / 3.12.3 / 3.13.18**; CI verde em 4 jobs (Linux 3.10/3.12/3.13 + Windows 3.13); `tools/refresh_fingerprints.py` com drift 0 |
 | **F2** | **concluído** (16/11 03:4x UTC) | `8f05a89`: `evetimer/platform/` (windows/linux/base), `evetimer/log.py`, `EVE_GAMELOG_DIR`; **144 testes** nas 3 versões; CI verde; app importa e acha os Gamelogs no Windows |
 | **F3** | **concluído** (16/11 03:5x UTC) | `tests/gui/` sob Xvfb: 6 testes (3 modos visuais, liga/pausa, status, destroy sem `after` pendurado, StartFrame, PickerFrame); **150 testes** (6 pulados sem `ESS_GUI=1`); `make gui` verde |
-| F4 | próximo | empacotamento portátil + release |
+| **F4** | **concluído** (16/11 04:0x UTC) | `1be00c0`: `tools/build_release.py` com `/` no lugar de `\`, `MANIFEST.txt`, validação extraindo e rodando a suíte; CI guarda o artefato; `release.yml` publica por tag. Build reproduzível por commit (`0a1bd18…` em dois builds) |
 
 Entregue no F0: `Makefile` (`test`, `lint`, `gui`, `zip`, `venv`, `clean`), `pyproject.toml`,
 `.gitignore`, `ci.yml` (2 jobos), runner próprio com serviço `eveo-ess-runner.service`, deploy key
@@ -280,14 +280,15 @@ não é o único caminho para validar.
 
 ## 9. Empacotamento
 
-| Item | Hoje | Proposta |
+| Item | Hoje | Feito (F4) |
 |---|---|---|
 | Formato | ZIP de código-fonte | igual (o app é stdlib puro; não precisa de binário) |
 | Gerador | `Compress-Archive` (Windows) | `tools/build_release.py` (stdlib, portátil) |
-| Separador | `\` (quebra fora do Windows) | `/` |
-| `__pycache__` | excluído manualmente | excluído e **verificado** pelo script |
-| Integridade | SHA256 informado no chat | SHA256 + `MANIFEST.txt` dentro do pacote |
-| Validação | extrair e rodar a suíte | automático no `make zip` (extrai em tmp e roda) |
+| Separador | `\` (quebra fora do Windows) | `/`, verificado pelo próprio build |
+| `__pycache__` | excluído manualmente | excluído **e verificado** |
+| Integridade | SHA256 informado no chat | `MANIFEST.txt` por arquivo + SHA do ZIP no corpo da release |
+| Validação | extrair e rodar a suíte à mão | automática: extrai, `compileall` e roda os 150 testes |
+| Repro | — | mesmo commit → mesmo SHA (data do commit no manifest) |
 
 **Sobre `.exe`:** PyInstaller **não** faz *cross-build*. Se algum dia for necessário, o build do
 executável fica no Windows (ou sob Wine, com ressalvas). Não é requisito para esta migração.
@@ -301,11 +302,11 @@ executável fica no Windows (ou sob Wine, com ressalvas). Não é requisito para
 | **F0 — Base** | repo git + GitHub, runner `ess` registrado, `.gitignore`, `Makefile`, `pyproject`, `ci.yml` | 139 testes no Linux: 130 verdes + 9 documentadas | 0,5 dia ✅ |
 | **F1 — Suíte portátil** | serializador canônico, `refresh_fingerprints.py`, revisão dos 9 drifts, matriz 3.10/3.12/3.13 | **139 verdes nas 3 versões** | 1 dia ✅ |
 | **F2 — Fronteira de plataforma** | extrair `platform/` + `log.py`, override `EVE_GAMELOG_DIR`, teste de arquitetura | nenhum `ctypes`/`USERPROFILE` fora de `platform/` | 0,5 dia ✅ |
-| **F3 — GUI smoke** | `tests/gui` sob Xvfb: monta `TimerFrame`, troca de modo visual, abre o dashboard | GUI coberta na CI | 0,5 dia |
-| **F4 — Empacotamento** | `build_release.py`, manifest, validação automática, release no GitHub | `dist/*.zip` portátil + release com SHA | 0,5 dia |
+| **F3 — GUI smoke** | `tests/gui` sob Xvfb: monta `TimerFrame` nos 3 modos, liga/pausa, status e `destroy` sem `after` pendurado; abre `StartFrame`/`PickerFrame` | GUI coberta na CI | 0,5 dia ✅ |
+| **F4 — Empacotamento** | `build_release.py`, manifest, validação automática, release no GitHub | `dist/*.zip` portátil + release com SHA | 0,5 dia ✅ |
 | **F5 — fora de escopo** | credenciais no Linux (SecretService + arquivo 0600), launcher `.desktop`, Wine/Proton | só se o app for rodar no Linux | — |
 
-Total: **~3 dias**. F0 e F1 são pré-requisito de tudo; F2 pode andar em paralelo com F3.
+Total: **~3 dias** — **todas as fases planejadas concluídas**.
 
 > Por que credenciais saíram do caminho crítico: com desenvolvimento Linux e app no Windows, o
 > `SecureStore` não tem consumidor hoje. Fica desenhado (§5) e implementado quando houver uso.
