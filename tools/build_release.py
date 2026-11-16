@@ -25,6 +25,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -121,16 +122,38 @@ def build_manifest(files: list[Path], version: str, root_name: str) -> str:
     return "\n".join(lines) + "\n"
 
 
+def zip_date_time() -> tuple:
+    """Data fixa para as entradas do ZIP (a do commit).
+
+    O ZIP guarda o mtime de cada arquivo: sem fixar, dois checkouts do mesmo
+    commit geram bytes diferentes e o hash deixa de servir como conferencia.
+    """
+    try:
+        moment = datetime.fromisoformat(git_commit_date())
+    except (TypeError, ValueError):
+        return (1980, 1, 1, 0, 0, 0)
+    return (moment.year, moment.month, moment.day,
+            moment.hour, moment.minute, moment.second)
+
+
+def _add_entry(archive: zipfile.ZipFile, arcname: str, data: bytes, when: tuple) -> None:
+    info = zipfile.ZipInfo(arcname, date_time=when)
+    info.compress_type = zipfile.ZIP_DEFLATED
+    info.external_attr = (0o644 & 0xFFFF) << 16
+    archive.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
+
+
 def write_zip(destination: Path, root_name: str, files: list[Path], manifest: str) -> None:
     destination.parent.mkdir(parents=True, exist_ok=True)
     if destination.exists():
         destination.unlink()
+    when = zip_date_time()
     with zipfile.ZipFile(destination, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
         for path in files:
             # Sempre "/", nunca o separador do sistema.
             arcname = f"{root_name}/{path.relative_to(ROOT).as_posix()}"
-            archive.write(path, arcname)
-        archive.writestr(f"{root_name}/MANIFEST.txt", manifest)
+            _add_entry(archive, arcname, path.read_bytes(), when)
+        _add_entry(archive, f"{root_name}/MANIFEST.txt", manifest.encode("utf-8"), when)
 
 
 def verify(destination: Path, root_name: str) -> None:
