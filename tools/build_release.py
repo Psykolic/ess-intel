@@ -25,7 +25,6 @@ import subprocess
 import sys
 import tempfile
 import zipfile
-from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -65,6 +64,19 @@ def git_sha() -> str:
         return "desconhecido"
 
 
+def git_commit_date() -> str:
+    """Data do commit, nao a do relogio.
+
+    Usar a hora do build faria dois empacotamentos do mesmo commit darem hashes
+    diferentes — e o tester que confere o sha256 veria divergencia sem motivo.
+    """
+    try:
+        return subprocess.run(["git", "-C", str(ROOT), "show", "-s", "--format=%cI", "HEAD"],
+                              capture_output=True, text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return "desconhecida"
+
+
 def collect_files() -> list[Path]:
     files = []
     for name in INCLUDE_FILES:
@@ -98,8 +110,7 @@ def build_manifest(files: list[Path], version: str, root_name: str) -> str:
     lines = [
         f"pacote: {root_name}",
         f"versao: {version}",
-        f"commit: {git_sha()}",
-        f"gerado: {datetime.now(timezone.utc):%Y-%m-%d %H:%M:%SZ}",
+        f"commit: {git_sha()} ({git_commit_date()})",
         f"python: {sys.version.split()[0]}",
         "",
         f"{'sha256':<64}  {'bytes':>8}  arquivo",
