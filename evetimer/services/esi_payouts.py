@@ -34,10 +34,9 @@ def character_id_for(name):
     return None
 
 
-def payout_times(client_id, character_id, force=False):
-    data = get_wallet_journal(client_id, character_id, force=force)
+def _payout_stamps(rows):
     stamps = []
-    for row in data.get("rows", []):
+    for row in rows:
         if not isinstance(row, dict) or row.get("ref_type") != PAYOUT_REF:
             continue
         ts = _parse_date(row.get("date"))
@@ -46,15 +45,25 @@ def payout_times(client_id, character_id, force=False):
     return stamps
 
 
+def payout_times(client_id, character_id, force=False):
+    data = get_wallet_journal(client_id, character_id, force=force)
+    return _payout_stamps(data.get("rows", []))
+
+
 def summarize(client_id, character_id, force=False):
     """Resumo da Wallet para o timer.
 
     ``cycle_seconds`` é a previsão para o próximo ciclo (1200 por padrão,
     900 apenas após dois ciclos de 15 min seguidos).
     """
-    times = payout_times(client_id, character_id, force=force)
+    data = get_wallet_journal(client_id, character_id, force=force)
+    times = _payout_stamps(data.get("rows", []))
     intervals = intervals_between(times)
     return {
+        # Idade do dado: o ESI declara quando gerou (Last-Modified) e quando
+        # vira o cache (Expires). O timer usa isso para nao parecer travado.
+        "data_at": data.get("last_modified"),
+        "refresh_at": data.get("expires"),
         "payouts": times,
         "count": len(times),
         "last": times[-1] if times else None,

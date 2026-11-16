@@ -31,6 +31,10 @@ Configurações novas, opcionais: `resume_cycle` (padrão `true`), `cycle_mode` 
 - **Sem deriva:** a contagem usa prazo monotônico absoluto e é reiniciada pela kill/payout, nunca por callback atrasado.
 - **Indicador de confiança** nos três modos visuais (detalhes ao passar o mouse): `WALLET` = payout confirmado pela Wallet; `ESTIMADO` = âncora só pelo Gamelog (ESI indisponível); `F6/PAY` = payout declarado pelo usuário; `CONFIRMANDO` = prazo vencido aguardando a Wallet; `RETOMADO` = ciclo restaurado do estado salvo; `AGUARDA` = aguardando a primeira kill; `INCERTO` = 20 minutos sem bounty novo; `SEM LOG` = Gamelog indisponível.
 - **Inatividade observada:** monitora bounties novos, sem afirmar que ausência de logs prova ausência de combate; após 20 minutos sem registros, alerta visualmente. **Nunca ajusta, pausa ou reinicia automaticamente o timer por esse aviso.**
+- **Idade do dado da Wallet no tooltip do selo:** o ESI declara quando gerou o dado
+  (`Last-Modified`) e quando o cache vira (`Expires`), e o tooltip mostra os dois —
+  `Wallet: dados de 04:34 UTC (38 min atrás) · ESI atualiza ~05:34 UTC`. É a resposta curta para
+  "a Wallet parou?": ela não para, o cache é que gira de hora em hora.
 - Dashboard com indicadores de ISK, ISK/hora, eventos de bounty e dano.
 - **Dashboard histórico (Fase 2):** janelas **24h** e **3d** agregam **todos** os Gamelogs dos últimos 3 dias (limite do histórico), com índice incremental (`log_index.json`): a primeira varredura lê ~26 MB em ~3 s e depois só reprocessa arquivos alterados (< 1 s). Sessões são separadas por lacunas de 30 min e o ISK/h usa o tempo efetivamente logado.
 - **Acumulado × pago:** painel que compara o bruto do Gamelog com o crédito líquido da Wallet ESI e mostra a razão em % (o modelo do app projeta 54%).

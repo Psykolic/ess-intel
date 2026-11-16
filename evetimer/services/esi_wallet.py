@@ -28,6 +28,20 @@ def _expiry(headers, now):
     return now + 3600
 
 
+def _last_modified(headers):
+    """Quando o ESI gerou o dado (epoch), ou ``None`` se o header faltar."""
+    raw = headers.get("Last-Modified")
+    if not raw:
+        return None
+    try:
+        dt = parsedate_to_datetime(raw)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.timestamp()
+    except (ValueError, TypeError):
+        return None
+
+
 def get_wallet_journal(client_id, character_id, page=1, force=False):
     """Returns cached page with metadata.
 
@@ -60,7 +74,9 @@ def get_wallet_journal(client_id, character_id, page=1, force=False):
         if err.code == 304 and cached:
             with _LOCK:
                 updated = {**cached, "expires": _expiry(err.headers, time.time()),
-                           "fetched": time.time()}
+                           "fetched": time.time(),
+                           "last_modified": (_last_modified(err.headers)
+                                             or cached.get("last_modified"))}
                 _CACHE[key] = updated
             return {**updated, "source": "not-modified"}
         if err.code in (401, 403):
@@ -75,6 +91,7 @@ def get_wallet_journal(client_id, character_id, page=1, force=False):
         saved = {"rows": rows, "etag": response.headers.get("ETag"),
                  "expires": _expiry(response.headers, time.time()),
                  "fetched": time.time(),
+                 "last_modified": _last_modified(response.headers),
                  "pages": int(response.headers.get("X-Pages", "1"))}
     with _LOCK:
         _CACHE[key] = saved

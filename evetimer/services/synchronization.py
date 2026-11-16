@@ -10,7 +10,7 @@ do Tkinter, do watcher e da Wallet a ela. O modo ``legacy`` preserva o
 comportamento anterior (âncora na primeira bounty nova, rollover de 20 min).
 """
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import math
 import os
 import queue
@@ -61,6 +61,20 @@ DECLARED_PAYOUT_TOLERANCE_S = 180
 # o intervalo é pequeno. Acima desta tolerância o relógio NÃO é movido (pode
 # ter havido pausa ou ciclo de 15 min no meio): o app só registra a divergência.
 WALLET_SYNC_TOLERANCE_S = 15
+
+
+def _wallet_age_line(data_at, refresh_at, now=None):
+    """Linha do tooltip com a idade do dado da Wallet (sempre em UTC)."""
+    if not data_at:
+        return None
+    now = time.time() if now is None else now
+    generated = datetime.fromtimestamp(data_at, timezone.utc)
+    age_min = max(0, int((now - data_at) // 60))
+    line = f"Wallet: dados de {generated:%H:%M} UTC ({age_min} min atrás)"
+    if refresh_at and refresh_at > now:
+        upcoming = datetime.fromtimestamp(refresh_at, timezone.utc)
+        line += f" · ESI atualiza ~{upcoming:%H:%M} UTC"
+    return line
 
 
 class TimerSyncMixin:
@@ -527,6 +541,8 @@ class TimerSyncMixin:
             self._request_wallet(force=True)
 
     def _on_wallet_snapshot(self, snapshot):
+        self._wallet_data_at = snapshot.get("data_at")
+        self._wallet_refresh_at = snapshot.get("refresh_at")
         last = snapshot.get("last")
         cycle = snapshot.get("cycle_seconds")
         if cycle in (TOTAL_SECONDS, IRREGULAR_SECONDS):
@@ -882,7 +898,10 @@ class TimerSyncMixin:
         else:
             base = self._confidence_state[1] if self._confidence_state else "Sem informação de sincronização."
         diag = getattr(self, "_clock_diag", None)
-        return f"{base}\n{diag}" if diag else base
+        wallet = _wallet_age_line(getattr(self, "_wallet_data_at", None),
+                                  getattr(self, "_wallet_refresh_at", None))
+        parts = [part for part in (base, diag, wallet) if part]
+        return "\n".join(parts)
 
     def _update_confidence_indicator(self):
         if not self.sync_info: return

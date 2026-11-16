@@ -423,6 +423,40 @@ class LogWriter(unittest.TestCase):
         self.assertIn("no console", console.getvalue())
 
 
+class WalletDataAge(unittest.TestCase):
+    """O tooltip mostra a idade do dado da Wallet (o ESI declara no header)."""
+
+    def test_line_carries_generation_time_age_and_next_update(self):
+        from evetimer.services.synchronization import _wallet_age_line
+        data_at = 1794718467.0
+        line = _wallet_age_line(data_at, data_at + 3600, now=data_at + 120)
+        self.assertIn("Wallet: dados de", line)
+        self.assertIn("UTC", line)
+        self.assertIn("2 min atrás", line)
+        self.assertIn("ESI atualiza ~", line)
+
+    def test_no_line_without_timestamp(self):
+        from evetimer.services.synchronization import _wallet_age_line
+        self.assertIsNone(_wallet_age_line(None, None))
+
+    def test_expired_cache_does_not_promise_an_update(self):
+        from evetimer.services.synchronization import _wallet_age_line
+        data_at = 1794718467.0
+        line = _wallet_age_line(data_at, data_at + 60, now=data_at + 600)
+        self.assertNotIn("atualiza", line)
+
+    def test_last_modified_header_is_parsed(self):
+        from evetimer.services.esi_wallet import _last_modified
+        stamp = _last_modified({"Last-Modified": "Sun, 15 Nov 2026 04:34:38 GMT"})
+        self.assertIsNotNone(stamp)
+        self.assertEqual(int(stamp) % 60, 38)
+
+    def test_missing_last_modified_is_none(self):
+        from evetimer.services.esi_wallet import _last_modified
+        self.assertIsNone(_last_modified({}))
+        self.assertIsNone(_last_modified({"Last-Modified": "nao e uma data"}))
+
+
 class TestIsolation(unittest.TestCase):
     """P3-6: a suíte roda fora do diretório real do usuário."""
 
