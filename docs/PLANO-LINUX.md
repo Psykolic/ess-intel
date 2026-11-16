@@ -32,8 +32,9 @@ ESI via SecretService + arquivo 0600 com aviso; CI no **runner self-hosted** `e5
 |---|---|---|
 | **F0** | **concluído** (16/11 02:5x UTC) | repo `Psykolic/ess-eve-timer` em `9514a1e`; runner `e52680v3-ess` online; CI verde nas duas pernas — Linux 3.12 (self-hosted, 11 s) e Windows 3.13 (hosted, 16 s) |
 | **F1** | **concluído** (16/11 03:1x UTC) | `b8ef095`: 139 testes OK em **3.10.22 / 3.12.3 / 3.13.18**; CI verde em 4 jobs (Linux 3.10/3.12/3.13 + Windows 3.13); `tools/refresh_fingerprints.py` com drift 0 |
-| F2 | próximo | fronteira `platform/` + `log.py` + `EVE_GAMELOG_DIR` |
-| F3–F4 | planejado | ver §10 |
+| **F2** | **concluído** (16/11 03:4x UTC) | `8f05a89`: `evetimer/platform/` (windows/linux/base), `evetimer/log.py`, `EVE_GAMELOG_DIR`; **144 testes** nas 3 versões; CI verde; app importa e acha os Gamelogs no Windows |
+| F3 | próximo | credenciais seguras + GUI smoke sob Xvfb |
+| F4 | planejado | empacotamento portátil + release |
 
 Entregue no F0: `Makefile` (`test`, `lint`, `gui`, `zip`, `venv`, `clean`), `pyproject.toml`,
 `.gitignore`, `ci.yml` (2 jobos), runner próprio com serviço `eveo-ess-runner.service`, deploy key
@@ -297,13 +298,17 @@ executável fica no Windows (ou sob Wine, com ressalvas). Não é requisito para
 
 | Fase | Escopo | Entrega verificável | Esforço |
 |---|---|---|---|
-| **F0 — Base** | repo git + GitHub, runner `ess` registrado, `.gitignore`, `Makefile`, `pyproject`, `ci.yml` | 139 testes rodando no Linux: **130 verdes + 9 documentadas** | 0,5 dia |
-| **F1 — Suíte portátil** | canonical dump, `refresh_fingerprints.py`, revisão dos 9 drifts, matriz 3.10/3.12/3.13 | **139 verdes nas 3 versões** | 1 dia |
-| **F2 — Fronteira de plataforma** | extrair `platform/` + `log.py`, override `EVE_GAMELOG_DIR`, teste de arquitetura | nenhum `ctypes`/`USERPROFILE` fora de `platform/` | 0,5 dia |
-| **F3 — Credenciais + GUI** | `SecureStore` (SecretService + arquivo 0600 opt-in), `tests/gui` sob Xvfb | ESI conecta no Linux com keyring; GUI smoke na CI | 1 dia |
+| **F0 — Base** | repo git + GitHub, runner `ess` registrado, `.gitignore`, `Makefile`, `pyproject`, `ci.yml` | 139 testes no Linux: 130 verdes + 9 documentadas | 0,5 dia ✅ |
+| **F1 — Suíte portátil** | serializador canônico, `refresh_fingerprints.py`, revisão dos 9 drifts, matriz 3.10/3.12/3.13 | **139 verdes nas 3 versões** | 1 dia ✅ |
+| **F2 — Fronteira de plataforma** | extrair `platform/` + `log.py`, override `EVE_GAMELOG_DIR`, teste de arquitetura | nenhum `ctypes`/`USERPROFILE` fora de `platform/` | 0,5 dia ✅ |
+| **F3 — GUI smoke** | `tests/gui` sob Xvfb: monta `TimerFrame`, troca de modo visual, abre o dashboard | GUI coberta na CI | 0,5 dia |
 | **F4 — Empacotamento** | `build_release.py`, manifest, validação automática, release no GitHub | `dist/*.zip` portátil + release com SHA | 0,5 dia |
+| **F5 — fora de escopo** | credenciais no Linux (SecretService + arquivo 0600), launcher `.desktop`, Wine/Proton | só se o app for rodar no Linux | — |
 
-Total: **~3,5 dias**. F0 e F1 são pré-requisito de tudo; F2 pode andar em paralelo com F3.
+Total: **~3 dias**. F0 e F1 são pré-requisito de tudo; F2 pode andar em paralelo com F3.
+
+> Por que credenciais saíram do caminho crítico: com desenvolvimento Linux e app no Windows, o
+> `SecureStore` não tem consumidor hoje. Fica desenhado (§5) e implementado quando houver uso.
 
 ### Fora de escopo agora (F5, se um dia for preciso)
 

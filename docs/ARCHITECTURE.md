@@ -7,11 +7,34 @@ Base: `main@34a3b9921a34ad11c561fb94788a258965548364`.
 | Diretório | Responsabilidade |
 |---|---|
 | `evetimer/core/` | Máquina de ciclo, retomada de sessão, horários UTC, confiança e cálculos de métricas, sem imports de UI ou serviços |
-| `evetimer/services/` | Gamelogs, relógio EVE, estado da sessão, calibração de relógio, payouts ESI, persistência de payouts, Fleet, análise de logs, alertas, integração Windows e coordenação da sincronização |
+| `evetimer/services/` | Gamelogs, relógio EVE, estado da sessão, calibração de relógio, payouts ESI, persistência de payouts, Fleet, análise de logs, alertas e coordenação da sincronização |
+| `evetimer/platform/` | **Fronteira com o sistema operacional**: descoberta dos Gamelogs, DPI e cantos arredondados. Único pacote que importa `ctypes`, `winreg` ou `USERPROFILE` |
+| `evetimer/log.py` | Escritor do `app.log` (`stdout`/`stderr` do `.pyw`) |
 | `evetimer/ui/` | Telas Tkinter, três visuais do timer, dashboard, diálogos e widgets |
 | `evetimer/config/` | Constantes, tema e armazenamento das configurações existentes |
-| `tests/` | Testes comportamentais e de integridade da migração |
+| `tests/` | Testes comportamentais, de integridade da migração e de fronteira de plataforma |
 | `EVETimer_Dashboard_Melhorado.py` | Entrada compatível com o comando anterior |
+
+## Fronteira de plataforma
+
+Tudo que depende do SO passa por `evetimer/platform/`:
+
+| Módulo | Responsabilidade |
+|---|---|
+| `platform/__init__.py` | API pública: `gamelog_dirs()`, `gamelog_dir()`, `apply_round_corners()`, `prepare_process()`, `NAME` |
+| `platform/base.py` | Utilidades sem SO: override `EVE_GAMELOG_DIR` e “primeiro caminho existente” |
+| `platform/windows.py` | `SHGetFolderPathW`, `USERPROFILE`/OneDrive, DPI (`shcore`) e DWM/região arredondada |
+| `platform/linux.py` | Caminho nativo; DPI e cantos arredondados são no-op |
+
+Duas garantias são testadas (`tests/test_architecture.py`):
+
+1. `ctypes`, `windll`, `winreg` e `USERPROFILE` não aparecem fora de `evetimer/platform/`;
+2. todo símbolo com *fingerprint* de migração tem **uma** definição no código — a coleta é por
+   nome, e nome duplicado esconderia um dos dois.
+
+`EVE_GAMELOG_DIR` é o override explícito: aponta a pasta de Gamelogs (fixtures em teste, prefixo
+Wine/Proton no futuro) sem precisar de detecção. Prefixos Wine/Proton não estão implementados — o
+app roda no Windows e o desenvolvimento no Linux usa fixtures (F5 do plano).
 
 `TimerFrame` combina `TimerCycleMixin` e `TimerSyncMixin`. O núcleo chama callbacks de renderização, agendamento e som implementados pelo controlador Tkinter; não cria janelas. A coordenação da sincronização ainda usa callbacks e estado do controlador, preservando o fluxo anterior. Não é uma reescrita para um novo motor independente.
 
@@ -30,7 +53,7 @@ A publicação contém dois commits: extração dos módulos de base e integraç
 - O prazo usa `time.monotonic()`. No modo `log_wallet`, o vencimento **não** rola cego: aguarda a confirmação da Wallet (`bounty_prizes`) e então ancora na primeira kill posterior ao payout.
 - Inatividade/confiança informam o usuário sem alterar a contagem.
 - Pausar/continuar, F8/F9/F12, alertas, três visuais, dashboard e Fleet mantêm seus métodos.
-- A pasta `~/.evetimer/` e a descoberta dos Gamelogs permanecem as mesmas; novos arquivos (`timer_state-<personagem>.json`, `log_index.json`) convivem com `config.json`/`payouts.json`, e o estado global antigo é migrado.
+- A pasta `~/.evetimer/` continua igual; a descoberta dos Gamelogs foi delegada a `evetimer/platform/` (mesmos caminhos, com `EVE_GAMELOG_DIR` como override). Novos arquivos (`timer_state-<personagem>.json`, `log_index.json`) convivem com `config.json`/`payouts.json`, e o estado global antigo é migrado.
 
 ## Adições da 8.1
 
