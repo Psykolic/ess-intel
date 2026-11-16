@@ -5,7 +5,7 @@ import os
 NAME = "windows"
 
 
-def prepare_process():
+def _prepare_process_impl():
     """DPI awareness — precisa ser chamado antes de criar a janela do Tk."""
     try:
         import ctypes
@@ -17,7 +17,7 @@ def prepare_process():
         pass
 
 
-def gamelog_dirs():
+def _gamelog_dirs_impl():
     """``Documents`` real (pode estar no OneDrive) + os caminhos usuais."""
     candidates = []
     try:
@@ -37,7 +37,7 @@ def gamelog_dirs():
     return candidates
 
 
-def apply_round_corners_impl(root, radius=12):
+def _apply_round_corners_impl(root, radius=12):
     """Barra de titulo escura (DWM 33) e, se indisponivel, regiao arredondada."""
     try:
         import ctypes

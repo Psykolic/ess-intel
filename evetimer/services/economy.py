@@ -12,7 +12,7 @@ ESS_RATE = Decimal("0.40")
 ESS_WITHDRAWAL_RATE = Decimal("0.70")
 
 
-def _isk(value):
+def _round_isk(value):
     return int(Decimal(str(value)).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
 
@@ -29,13 +29,13 @@ def calculate_ess_economy(bounty_gross, withdrawal_rate=ESS_WITHDRAWAL_RATE):
     ess = gross * ESS_RATE
     withdraw = ess * rate
     return {
-        "bounty_gross": _isk(gross),
-        "payout_gross": _isk(payout),
-        "payout_tax": _isk(tax),
-        "payout_net": _isk(payout - tax),
-        "ess_accrued": _isk(ess),
-        "ess_withdrawal": _isk(withdraw),
-        "ess_not_withdrawn": _isk(ess - withdraw),
+        "bounty_gross": _round_isk(gross),
+        "payout_gross": _round_isk(payout),
+        "payout_tax": _round_isk(tax),
+        "payout_net": _round_isk(payout - tax),
+        "ess_accrued": _round_isk(ess),
+        "ess_withdrawal": _round_isk(withdraw),
+        "ess_not_withdrawn": _round_isk(ess - withdraw),
         "payout_ratio": float(PAYOUT_RATE),
         "tax_ratio": float(PAYOUT_TAX_RATE),
         "ess_ratio": float(ESS_RATE),

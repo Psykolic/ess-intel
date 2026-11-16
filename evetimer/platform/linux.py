@@ -9,16 +9,16 @@ import os
 NAME = "linux"
 
 
-def prepare_process():
+def _prepare_process_impl():
     """Nada a fazer: o Tk cuida do escalonamento no Linux."""
 
 
-def gamelog_dirs():
+def _gamelog_dirs_impl():
     profile = os.path.expanduser("~")
     return [
         os.path.join(profile, "Documents", "EVE", "logs", "Gamelogs"),
     ]
 
 
-def apply_round_corners_impl(root, radius=12):
+def _apply_round_corners_impl(root, radius=12):
     """Sem equivalente portavel: o gerenciador de janelas decide."""

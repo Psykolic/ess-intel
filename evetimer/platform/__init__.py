@@ -23,7 +23,7 @@ NAME = _impl.NAME
 
 def prepare_process():
     """Ajustes de processo que precisam acontecer antes do Tk subir."""
-    _impl.prepare_process()
+    _impl._prepare_process_impl()
 
 
 def gamelog_dirs():
@@ -35,7 +35,7 @@ def gamelog_dirs():
     override = base.env_gamelog_dir()
     if override:
         return [override]
-    return _impl.gamelog_dirs()
+    return _impl._gamelog_dirs_impl()
 
 
 def gamelog_dir():
@@ -45,7 +45,7 @@ def gamelog_dir():
 
 def apply_round_corners(root, radius=12):
     """Cantos arredondados e barra de titulo escura (no-op fora do Windows)."""
-    _impl.apply_round_corners_impl(root, radius)
+    _impl._apply_round_corners_impl(root, radius)
 
 
 prepare_process()

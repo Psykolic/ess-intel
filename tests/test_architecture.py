@@ -9,11 +9,9 @@ Duas garantias que o resto da suite assume:
 """
 
 import ast
-import json
 import os
 import tempfile
 import unittest
-from collections import Counter
 from pathlib import Path
 from unittest.mock import patch
 
@@ -21,7 +19,6 @@ from evetimer import platform
 
 ROOT = Path(__file__).resolve().parents[1]
 PLATFORM_DIR = ROOT / "evetimer" / "platform"
-FINGERPRINTS = Path(__file__).with_name("migration_fingerprints.json")
 
 # Tudo que so faz sentido no SO de origem. Fora de ``evetimer/platform/``,
 # aparece em algum lugar que o Linux nao executa e o teste headless nao cobre.
@@ -64,17 +61,31 @@ class PlatformBoundary(unittest.TestCase):
         platform.apply_round_corners(FakeRoot(), 12)   # nao pode levantar
 
 
-class PinnedSymbolsAreUnique(unittest.TestCase):
-    def test_each_pinned_symbol_has_a_single_definition(self):
-        pinned = set(json.loads(FINGERPRINTS.read_text(encoding="utf-8")))
-        seen = Counter()
+class TopLevelNamesAreUnique(unittest.TestCase):
+    """A coleta do ``test_migration`` indexa por nome: duplicata esconde um dos
+    dois e o hash passa a depender da ordem do ``rglob``.
+
+    Exceção: ``platform/windows.py`` e ``platform/linux.py`` têm implementações
+    paralelas de propósito.
+    """
+
+    IMPL = {"windows.py", "linux.py"}
+
+    def test_no_duplicate_top_level_names(self):
+        seen = {}
         for path in python_files():
             for node in ast.parse(path.read_text(encoding="utf-8")).body:
                 if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
-                    seen[node.name] += 1
-        duplicated = sorted(name for name in pinned if seen[name] > 1)
-        self.assertEqual([], duplicated,
-                         "simbolo com fingerprint definido em mais de um lugar")
+                    seen.setdefault(node.name, set()).add(path)
+        offenders = {}
+        for name, paths in seen.items():
+            if len(paths) < 2:
+                continue
+            parallel = all(p.parent.name == "platform" and p.name in self.IMPL
+                           for p in paths)
+            if not parallel:
+                offenders[name] = sorted(p.relative_to(ROOT).as_posix() for p in paths)
+        self.assertEqual({}, offenders)
 
 
 if __name__ == "__main__":

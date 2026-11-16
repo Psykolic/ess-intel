@@ -13,7 +13,7 @@ ESS = "ess_escrow_transfer"
 ZERO = Decimal("0")
 
 
-def _isk(amount):
+def _exact_isk(amount):
     """Preserve the fractional ISK returned by ESI, without float rounding."""
     try:
         result = Decimal(str(amount))
@@ -40,7 +40,7 @@ def summarize_wallet(rows):
             if identity in unique:
                 continue
             unique.add(identity)
-        amount = _isk(row.get("amount"))
+        amount = _exact_isk(row.get("amount"))
         if amount is None:
             continue
         try:
