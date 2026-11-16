@@ -1,0 +1,55 @@
+# Changelog — ESS EVE Timer
+
+Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões em SemVer.
+Datas em UTC.
+
+## [Não lançado]
+
+### Adicionado
+- **Idade do dado da Wallet no painel da Fleet**: a consolidação mostra o carimbo mais antigo da
+  frota e o próximo giro de cache — `Wallet: dados de 03:14 UTC (75 min atrás) · ESI atualiza
+  ~04:44 UTC`. Usa `Last-Modified`/`Expires` que o ESI já envia, sem requisição extra.
+
+## [8.1.1] — 2026-11-16
+
+### Adicionado
+- **Idade do dado da Wallet no tooltip do selo de confiança** (`Last-Modified` e `Expires` do ESI):
+  a resposta curta para “a Wallet parou?”.
+- `CHANGELOG.md` (este arquivo).
+
+### Corrigido
+- `~/.evetimer/app.log`: cada linha passa a ter **um** prefixo de data/hora; no `.pyw` o prefixo
+  aparecia também no fim da linha, porque o `print()` grava a mensagem e a quebra em chamadas
+  separadas.
+
+### Alterado
+- Funções com o mesmo nome e semânticas diferentes foram separadas: `_round_isk` (arredonda) e
+  `_exact_isk` (preserva a fração). A coleta do `test_migration` indexa por nome.
+- `evetimer/platform/`: implementações viraram `_prepare_process_impl`, `_gamelog_dirs_impl` e
+  `_apply_round_corners_impl`; os nomes públicos vivem só no `__init__`.
+- Teste de arquitetura passa a exigir **nome único** para todo símbolo de topo (exceção explícita
+  para o par `windows.py`/`linux.py`).
+- 155 testes em Python 3.10/3.12/3.13; pacote reproduzível (mesmo commit → mesmo SHA-256).
+
+## [8.1.0] — 2026-11-16
+
+### Adicionado
+- **Ciclo ESS em loop**: ao vencer os 20 minutos com atividade (combate com NPC), o ciclo reinicia
+  na hora, ancorado na primeira kill após o prazo (selo `CICLO`).
+- **Sincronização de fase pela Wallet**: projeta a fase a partir da primeira kill após o payout e
+  ajusta o cronômetro quando a diferença é ≤ 15 s (`✓ ajuste … pela Wallet`).
+- **Retomada do ciclo por personagem** (`timer_state-<personagem>.json`), inclusive pausado.
+- **Dashboard histórico** com janela de 3 dias e índice incremental (`log_index.json`).
+- **Calibração do relógio** pelo cabeçalho `Date` do ESI e décimos de segundo nos últimos 10 s.
+- Sinal de sessão ativa por **combate com não-capsuleer** (o gatilho do log-off timer), com a linha
+  de bounty como reserva.
+
+### Corrigido
+- Trocar de personagem (ou abrir uma segunda instância) não apaga mais o ciclo salvo.
+- Renovação do token ESI serializada por personagem; `leeway` de 60 s na validação do JWT.
+- F6 seguido do mesmo payout passa a confirmar o selo `WALLET` sem mover o cronômetro.
+
+## [8.0.0] — anterior
+
+- Launcher `.pyw`, auditoria de duplicatas, remoção do código morto da era F11.
+- Base da extração modular (`core`, `services`, `ui`, `config`) e dos *fingerprints* de AST.

@@ -96,3 +96,26 @@ class FleetESITests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FleetWalletAge(unittest.TestCase):
+    """O painel usa o dado mais antigo da frota e o cache que vira primeiro."""
+
+    def test_summary_keeps_oldest_stamp_and_soonest_refresh(self):
+        from evetimer.services.esi_fleet_wallet import summarize_fleet_wallet
+        members = [{"character_id": 1}, {"character_id": 2}]
+        results = {
+            1: {"status": "disponível", "data_at": 2000.0, "refresh_at": 5000.0,
+                "summary": {"wallet_credit": 10, "payout_count": 1}},
+            2: {"status": "disponível", "data_at": 1000.0, "refresh_at": 4000.0,
+                "summary": {"wallet_credit": 20, "payout_count": 1}},
+        }
+        out = summarize_fleet_wallet(members, results)
+        self.assertEqual(out["data_at"], 1000.0)
+        self.assertEqual(out["refresh_at"], 4000.0)
+
+    def test_summary_without_stamps_stays_none(self):
+        from evetimer.services.esi_fleet_wallet import summarize_fleet_wallet
+        out = summarize_fleet_wallet([{"character_id": 1}], {1: {"status": "indisponível"}})
+        self.assertIsNone(out["data_at"])
+        self.assertIsNone(out["refresh_at"])

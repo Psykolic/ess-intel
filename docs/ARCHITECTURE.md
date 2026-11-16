@@ -54,7 +54,7 @@ A publicação contém dois commits: extração dos módulos de base e integraç
 - Inatividade/confiança informam o usuário sem alterar a contagem.
 - A idade do dado da Wallet vem dos cabeçalhos do ESI: `esi_wallet` expõe `last_modified` (do
   `Last-Modified`) e `expires`; `esi_payouts.summarize` repassa como `data_at`/`refresh_at`;
-  `synchronization._wallet_age_line` monta a linha do tooltip em UTC. Nada disso gera requisição
+  `core.metrics.wallet_age_line` monta a linha (tooltip do selo e painel da Fleet) em UTC. Nada disso gera requisição
   extra nem move o cronômetro.
 - Pausar/continuar, F8/F9/F12, alertas, três visuais, dashboard e Fleet mantêm seus métodos.
 - A pasta `~/.evetimer/` continua igual; a descoberta dos Gamelogs foi delegada a `evetimer/platform/` (mesmos caminhos, com `EVE_GAMELOG_DIR` como override). Novos arquivos (`timer_state-<personagem>.json`, `log_index.json`) convivem com `config.json`/`payouts.json`, e o estado global antigo é migrado.

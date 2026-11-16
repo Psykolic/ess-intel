@@ -37,6 +37,7 @@ INCLUDE_FILES = (
     "EVETimer_Dashboard_Melhorado.py",
     "EVETimer_Dashboard_Melhorado.pyw",
     "README.md",
+    "CHANGELOG.md",
     "TESTE.md",
     "requirements-esi.txt",
 )

@@ -41,7 +41,7 @@ def fetch_member_wallet(client_id, character_id, since=None, max_pages=MAX_PAGES
         raise ValueError("Character ID/Client ID inválido para ESI.")
     if not isinstance(max_pages, int) or max_pages < 1 or max_pages > MAX_PAGES:
         raise ValueError("max_pages deve estar entre 1 e 3.")
-    rows, sources, expires = [], [], []
+    rows, sources, expires, generated = [], [], [], []
     total_pages, error = 1, None
     for page in range(1, max_pages + 1):
         if page > total_pages:
@@ -52,13 +52,15 @@ def fetch_member_wallet(client_id, character_id, since=None, max_pages=MAX_PAGES
             rows.extend(response["rows"])
             sources.append(response.get("source", "esi"))
             expires.append(response.get("expires"))
+            generated.append(response.get("last_modified"))
         except Exception as exc:
             error = str(exc) or type(exc).__name__
             break
     if not sources:
         return {"character_id": cid, "status": "indisponível",
                 "error": error or "ESI sem resposta", "summary": None,
-                "pages_read": 0, "pages_total": None}
+                "pages_read": 0, "pages_total": None, "data_at": None,
+                "refresh_at": None}
     selected = [row for row in rows if _in_window(row, since)]
     summary = summarize_wallet(selected)
     partial = error is not None or len(sources) < total_pages
@@ -67,7 +69,9 @@ def fetch_member_wallet(client_id, character_id, since=None, max_pages=MAX_PAGES
             "error": error,
             "summary": summary, "pages_read": len(sources),
             "pages_total": total_pages, "sources": sources,
-            "expires": min((x for x in expires if x is not None), default=None)}
+            "expires": min((x for x in expires if x is not None), default=None),
+            "data_at": max((x for x in generated if x is not None), default=None),
+            "refresh_at": min((x for x in expires if x is not None), default=None)}
 
 
 def collect_fleet_wallet(client_id, members, since=None, fetcher=fetch_member_wallet):
@@ -101,6 +105,7 @@ def summarize_fleet_wallet(members, results):
     ids = {m["character_id"] for m in members if "character_id" in m}
     observed = ZERO
     counted, partial, unavailable, payouts = 0, 0, 0, 0
+    stamps, refreshes = [], []
     for cid in ids:
         info = results.get(cid, {})
         if info.get("status") == "indisponível" or not info.get("summary"):
@@ -110,8 +115,15 @@ def summarize_fleet_wallet(members, results):
         observed += summary["wallet_credit"]
         counted += 1
         payouts += summary["payout_count"]
+        if info.get("data_at"):
+            stamps.append(info["data_at"])
+        if info.get("refresh_at"):
+            refreshes.append(info["refresh_at"])
         if info.get("status") == "parcial":
             partial += 1
     return {"wallet_credit": observed, "members": len(ids), "available": counted,
             "partial": partial, "unavailable": unavailable, "payouts": payouts,
-            "complete": unavailable == 0 and partial == 0 and len(ids) == counted}
+            "complete": unavailable == 0 and partial == 0 and len(ids) == counted,
+            # Dado mais antigo da frota: nao promete frescor que parte dela nao tem.
+            "data_at": min(stamps) if stamps else None,
+            "refresh_at": min(refreshes) if refreshes else None}

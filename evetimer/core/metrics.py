@@ -1,6 +1,27 @@
 """EVE Timer: core.metrics."""
 
+from datetime import datetime, timezone
+import time
+
 from evetimer.config.constants import BURST_GAP_S, BURST_MIN_WAVES, BURST_WAVE_GAP_S, BURST_WINDOW_S
+
+
+def wallet_age_line(data_at, refresh_at, now=None):
+    """Idade do dado da Wallet (sempre em UTC), ou ``None`` sem carimbo.
+
+    O ESI declara quando gerou o dado (``Last-Modified``) e quando o cache vira
+    (``Expires``). Mostrar os dois responde "a Wallet parou?" sem request extra.
+    """
+    if not data_at:
+        return None
+    now = time.time() if now is None else now
+    generated = datetime.fromtimestamp(data_at, timezone.utc)
+    age_min = max(0, int((now - data_at) // 60))
+    line = f"Wallet: dados de {generated:%H:%M} UTC ({age_min} min atrás)"
+    if refresh_at and refresh_at > now:
+        upcoming = datetime.fromtimestamp(refresh_at, timezone.utc)
+        line += f" · ESI atualiza ~{upcoming:%H:%M} UTC"
+    return line
 
 
 def _fmt_isk(v):

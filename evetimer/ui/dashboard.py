@@ -8,7 +8,8 @@ from tkinter import ttk
 from evetimer.config.constants import WINDOW_OPTIONS
 from evetimer.config.storage import _load_config, update_config
 from evetimer.config.theme import TEMA
-from evetimer.core.metrics import _aggregate_fleet, _fmt_duration, _fmt_isk
+from evetimer.core.metrics import (_aggregate_fleet, _fmt_duration, _fmt_isk,
+                                   wallet_age_line)
 from evetimer.core.timekeeping import _utc_now
 from evetimer.services.analytics import build_dashboard
 from evetimer.services.economy import calculate_ess_economy
@@ -388,6 +389,9 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
         ])
         if not observed["complete"]:
             detail_line(detail_body, "Abrangência", "Parcial · não é total completo", TEMA["fg_warn"])
+        age = wallet_age_line(observed.get("data_at"), observed.get("refresh_at"))
+        if age:
+            detail_line(detail_body, "Idade do dado", age, TEMA["fg_hint"])
         if observed["wallet_credit"] and valid_stats:
             accrued = float(agg["total_isk"])
             paid = float(observed["wallet_credit"])
