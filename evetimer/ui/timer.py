@@ -382,6 +382,9 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
             if j is not None:
                 try: self.after_cancel(j)
                 except tk.TclError: pass
+        # Nenhum id pendurado: o smoke de GUI (tests/gui) verifica a invariante.
+        self._flash_job = self._diag_job = self._state_job = None
+        self._cal_job = self._wallet_job = self._payout_job = None
         for seq in ("<F4>", "<F6>", "<F8>", "<F9>",
                     "<F12>", "<Escape>"):
             try: self.master.unbind(seq)

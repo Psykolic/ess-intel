@@ -3,8 +3,8 @@ PY ?= python3
 .PHONY: help test gui lint check zip venv clean
 
 help:
-	@echo "make test   - suite de unidade (headless)"
-	@echo "make gui    - smoke de Tkinter sob Xvfb (F3)"
+	@echo "make test   - suite de unidade (headless, inclui GUI como skip)"
+	@echo "make gui    - smoke de GUI sob Xvfb (ESS_GUI=1)"
 	@echo "make lint   - byte-compile de tudo"
 	@echo "make check  - lint + test + gui (o que a CI chama)"
 	@echo "make venv   - cria .venv com os extras opcionais"
@@ -14,11 +14,11 @@ test:
 	$(PY) -B -m unittest discover -s tests -q
 
 gui:
-	@if [ -d tests/gui ]; then \
-		xvfb-run -a $(PY) -B -m unittest discover -s tests/gui -q; \
-	else \
-		echo "tests/gui ainda nao existe (chega no F3)"; \
+	@if [ ! -d tests/gui ]; then \
+		echo "tests/gui nao existe"; exit 1; \
 	fi
+	@command -v xvfb-run >/dev/null 2>&1 || { echo "xvfb-run ausente (apt install xvfb)"; exit 1; }
+	ESS_GUI=1 xvfb-run -a $(PY) -B -m unittest discover -s tests/gui -t . -q
 
 lint:
 	$(PY) -B -m compileall -q evetimer tests EVETimer_Dashboard_Melhorado.py

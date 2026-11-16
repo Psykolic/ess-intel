@@ -37,6 +37,10 @@ jobs:
       - name: Fingerprints de migracao
         run: python${{ matrix.python }} tools/refresh_fingerprints.py
 
+      - name: GUI sob Xvfb (3.12)
+        if: matrix.python == '3.12'
+        run: ESS_GUI=1 xvfb-run -a python${{ matrix.python }} -B -m unittest discover -s tests/gui -t . -q
+
   windows:
     name: Windows (Python ${{ matrix.python }})
     # O app roda no Windows: esta perna e a garantia de que o alvo real nao quebra.

@@ -33,8 +33,8 @@ ESI via SecretService + arquivo 0600 com aviso; CI no **runner self-hosted** `e5
 | **F0** | **concluído** (16/11 02:5x UTC) | repo `Psykolic/ess-eve-timer` em `9514a1e`; runner `e52680v3-ess` online; CI verde nas duas pernas — Linux 3.12 (self-hosted, 11 s) e Windows 3.13 (hosted, 16 s) |
 | **F1** | **concluído** (16/11 03:1x UTC) | `b8ef095`: 139 testes OK em **3.10.22 / 3.12.3 / 3.13.18**; CI verde em 4 jobs (Linux 3.10/3.12/3.13 + Windows 3.13); `tools/refresh_fingerprints.py` com drift 0 |
 | **F2** | **concluído** (16/11 03:4x UTC) | `8f05a89`: `evetimer/platform/` (windows/linux/base), `evetimer/log.py`, `EVE_GAMELOG_DIR`; **144 testes** nas 3 versões; CI verde; app importa e acha os Gamelogs no Windows |
-| F3 | próximo | credenciais seguras + GUI smoke sob Xvfb |
-| F4 | planejado | empacotamento portátil + release |
+| **F3** | **concluído** (16/11 03:5x UTC) | `tests/gui/` sob Xvfb: 6 testes (3 modos visuais, liga/pausa, status, destroy sem `after` pendurado, StartFrame, PickerFrame); **150 testes** (6 pulados sem `ESS_GUI=1`); `make gui` verde |
+| F4 | próximo | empacotamento portátil + release |
 
 Entregue no F0: `Makefile` (`test`, `lint`, `gui`, `zip`, `venv`, `clean`), `pyproject.toml`,
 `.gitignore`, `ci.yml` (2 jobos), runner próprio com serviço `eveo-ess-runner.service`, deploy key
@@ -245,7 +245,7 @@ make zip         # pacote com "/" + SHA256
 |---|---|---|
 | Unidade | 139 testes, headless | mesma base + canonical dump no `test_migration` |
 | Integridade de migração | **desligada no 3.13**, quebrada no 3.12 | serializador canônico próprio + fingerprints revisados; roda em 3.10/3.12/3.13 |
-| GUI | inexistente | `tests/gui/` com Tk sob Xvfb: monta `TimerFrame`, troca de modo visual, abre dashboard |
+| GUI | inexistente | `tests/gui/` com Tk sob Xvfb: monta `TimerFrame` nos 3 modos, liga/pausa, status e `destroy` sem `after` pendurado; abre `StartFrame`/`PickerFrame` |
 | Plataforma | inexistente | testes por implementação com *fixtures* de diretórios falsos (sem depender de Wine) |
 | Arquitetura | inexistente | falha se `ctypes`/`winreg`/`USERPROFILE` aparecer fora de `platform/` |
 | Matriz de versões | só 3.13 | 3.10, 3.12, 3.13 na CI (foi a falta disso que escondeu as 9 falhas) |
