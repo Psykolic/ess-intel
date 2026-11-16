@@ -34,7 +34,7 @@ ESI via SecretService + arquivo 0600 com aviso; CI no **runner self-hosted** `e5
 | **F1** | **concluído** (16/11 03:1x UTC) | `b8ef095`: 139 testes OK em **3.10.22 / 3.12.3 / 3.13.18**; CI verde em 4 jobs (Linux 3.10/3.12/3.13 + Windows 3.13); `tools/refresh_fingerprints.py` com drift 0 |
 | **F2** | **concluído** (16/11 03:4x UTC) | `8f05a89`: `evetimer/platform/` (windows/linux/base), `evetimer/log.py`, `EVE_GAMELOG_DIR`; **144 testes** nas 3 versões; CI verde; app importa e acha os Gamelogs no Windows |
 | **F3** | **concluído** (16/11 03:5x UTC) | `tests/gui/` sob Xvfb: 6 testes (3 modos visuais, liga/pausa, status, destroy sem `after` pendurado, StartFrame, PickerFrame); **150 testes** (6 pulados sem `ESS_GUI=1`); `make gui` verde |
-| **F4** | **concluído** (16/11 04:0x UTC) | `1be00c0`: `tools/build_release.py` com `/` no lugar de `\`, `MANIFEST.txt`, validação extraindo e rodando a suíte; CI guarda o artefato; `release.yml` publica por tag. Build reproduzível por commit (`0a1bd18…` em dois builds) |
+| **F4** | **concluído** (16/11 04:0x UTC) | `d953e67`: `tools/build_release.py` com `/` no lugar de `\`, `MANIFEST.txt`, validação extraindo e rodando a suíte; CI guarda o artefato; `release.yml` publica por tag. Entradas com **data fixa** → o mesmo commit gera o mesmo SHA em qualquer árvore (`3067984d…` na CI e no host). Release **v8.1.0 publicada** |
 
 Entregue no F0: `Makefile` (`test`, `lint`, `gui`, `zip`, `venv`, `clean`), `pyproject.toml`,
 `.gitignore`, `ci.yml` (2 jobos), runner próprio com serviço `eveo-ess-runner.service`, deploy key
@@ -288,7 +288,11 @@ não é o único caminho para validar.
 | `__pycache__` | excluído manualmente | excluído **e verificado** |
 | Integridade | SHA256 informado no chat | `MANIFEST.txt` por arquivo + SHA do ZIP no corpo da release |
 | Validação | extrair e rodar a suíte à mão | automática: extrai, `compileall` e roda os 150 testes |
-| Repro | — | mesmo commit → mesmo SHA (data do commit no manifest) |
+| Repro | — | mesmo commit → mesmo SHA: todas as entradas do ZIP usam a data do commit, então árvores diferentes geram bytes iguais |
+
+> A release **v8.1.0** foi publicada antes desta correção (asset `5a246cf1…`); o conteúdo é o
+> mesmo, mas o arquivo ainda carrega os mtimes do checkout. Da tag seguinte em diante o hash é
+> estável e reconferível por qualquer pessoa.
 
 **Sobre `.exe`:** PyInstaller **não** faz *cross-build*. Se algum dia for necessário, o build do
 executável fica no Windows (ou sob Wine, com ressalvas). Não é requisito para esta migração.
