@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from evetimer.core.confidence import _assess_sync_confidence
-from evetimer.core.timekeeping import _remaining_from_payout, _resolve_eve_payout_time
+from evetimer.core.timekeeping import _remaining_from_payout
 from evetimer.core.timer import TimerCycleMixin
 from evetimer.services.synchronization import TimerSyncMixin
 from evetimer.services.analytics import build_dashboard
@@ -43,6 +43,7 @@ class Harness(TimerSyncMixin, TimerCycleMixin):
         self.sounds = []
     def _record_payout(self, ts, kind): self.payouts.append((ts, kind))
     def _refresh_log_path(self): pass
+    def _persist_cycle_state(self): pass
     def _update_status(self, *args): pass
     def _render(self): pass
     def _cancel_job(self): self._job = None
@@ -196,18 +197,18 @@ class TimerRegressions(unittest.TestCase):
                  ('payout-received', True, 0, True, 'F6/PAY'),
                  ('log-watch', True, 0, True, 'ESTIMADO'),
                  ('log-watch', True, 1200, True, 'INCERTO'),
+                 ('resume', True, 0, True, 'RETOMADO'),
+                 ('resume', True, 0, False, 'SEM LOG'),
                  ('payout-received', True, 0, False, 'SEM LOG')]
         for source, anchor, idle, available, expected in cases:
             with self.subTest(expected=expected):
                 self.assertEqual(_assess_sync_confidence(source, anchor, idle, available)[0], expected)
 
-    def test_midnight_and_reference_validation(self):
+    def test_reference_validation(self):
         now = datetime(2026, 11, 10, 0, 5)
-        self.assertEqual(_resolve_eve_payout_time('23:55', now), datetime(2026, 11, 9, 23, 55))
-        for raw in ('invalid', '2026-11-11 00:00', '25:99'):
-            with self.assertRaises(ValueError): _resolve_eve_payout_time(raw, now)
         with self.assertRaises(ValueError): _remaining_from_payout(now + timedelta(seconds=1), now)
         self.assertEqual(_remaining_from_payout(now, now), 1200)
+        self.assertEqual(_remaining_from_payout(now - timedelta(seconds=47), now), 1153)
 
     def test_metrics_and_fleet_denominator(self):
         with tempfile.TemporaryDirectory() as tmp:

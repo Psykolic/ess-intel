@@ -1,7 +1,7 @@
 """EVE Timer: services.fleet."""
 
 import os
-from evetimer.config.storage import _load_config, _save_config
+from evetimer.config.storage import _load_config, update_config
 from evetimer.services.gamelogs import find_latest_log, read_listener_name
 from evetimer.services.esi_auth import list_characters
 
@@ -14,7 +14,7 @@ def _get_saved_fleet():
 
 
 def _save_fleet_names(names):
-    cfg = _load_config(); cfg['fleet_names'] = list(names); _save_config(cfg)
+    update_config(fleet_names=list(names))
 
 
 def _resolve_member(name, log_file=None):

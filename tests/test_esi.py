@@ -33,14 +33,20 @@ class TestESI(unittest.TestCase):
             def set_password(self, service, key, value): stored[key] = value
             def get_password(self, service, key): return stored.get(key)
             def delete_password(self, service, key): stored.pop(key)
+        written = {}
+        def fake_mutate(mutator):
+            cfg = {}
+            result = mutator(cfg)
+            if isinstance(result, dict): cfg = result
+            written.update(cfg)
+            return dict(cfg)
         with patch.object(a, "_keyring", return_value=Vault()), \
-             patch.object(a, "_load_config", return_value={}), \
-             patch.object(a, "_save_config") as save:
+             patch.object(a, "mutate_config", side_effect=fake_mutate):
             a.store_character({"character_id": 17, "name": "Ratter"}, {
                 "access_token": "fake-token", "refresh_token": "fake-refresh", "expires_at": 100})
-            cfg = save.call_args.args[0]
-            self.assertEqual(cfg["esi_characters"], [{"character_id": 17, "name": "Ratter"}])
-            self.assertNotIn("fake-token", str(cfg))
+            self.assertEqual(written["esi_characters"],
+                             [{"character_id": 17, "name": "Ratter"}])
+            self.assertNotIn("fake-token", str(written))
             self.assertEqual(a.load_credentials(17)["refresh_token"], "fake-refresh")
 
     def test_refresh_identity_and_rotation(self):
@@ -58,7 +64,9 @@ class TestESI(unittest.TestCase):
              patch.object(a, "save_credentials") as save:
             with self.assertRaises(ValueError):
                 a.refresh_access_token("client", 77)
-            save.assert_not_called()
+            # O token rotacionado é preservado mesmo quando a identidade não
+            # confere; a chamada continua falhando e o usuário é avisado.
+            self.assertEqual(save.call_args.args[1]["refresh_token"], "rotated")
 
     def test_wallet_cache_expires_and_etag_conditional(self):
         class Response:

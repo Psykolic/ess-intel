@@ -5,7 +5,7 @@ import time
 import tkinter as tk
 from tkinter import messagebox
 
-from evetimer.config.storage import _load_config, _save_config
+from evetimer.config.storage import _load_config, update_config
 from evetimer.config.theme import TEMA
 from evetimer.services.esi_auth import (
     browser_login, disconnect_character, list_characters,
@@ -115,9 +115,7 @@ def show_esi_accounts(parent, current_character=None, on_changed=None):
         if not client_id:
             status.set("Informe o Client ID registrado no portal CCP.")
             return
-        conf = _load_config()
-        conf["esi_client_id"] = client_id
-        _save_config(conf)
+        update_config(esi_client_id=client_id)
         status.set("Navegador EVE SSO aberto; conclua a autorização.")
         def completed(identity):
             accounts[0] = refresh_list()

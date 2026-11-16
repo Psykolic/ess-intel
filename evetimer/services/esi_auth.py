@@ -14,7 +14,7 @@ import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from evetimer.config.storage import _load_config, _save_config
+from evetimer.config.storage import _load_config, mutate_config
 
 SCOPE = "esi-wallet.read_character_wallet.v1"
 AUTH_URL = "https://login.eveonline.com/v2/oauth/authorize"
@@ -60,6 +60,10 @@ def verify_access_token(access_token, client_id):
     claims = jwt.decode(access_token, signing_key.key, algorithms=["RS256", "ES256"],
                         audience=client_id,
                         issuer=["login.eveonline.com", "https://login.eveonline.com", "https://login.eveonline.com/"],
+                        # Relógios de desktop podem estar alguns segundos atrás do
+                        # ESI; sem folga, o token recém-emitido falha como "iat"
+                        # no futuro (ImmatureSignatureError) e o login é perdido.
+                        leeway=60,
                         options={"require": ["exp", "iss", "sub", "aud"]})
     if "EVE Online" not in claims.get("aud", []):
         raise ValueError("Audience EVE Online ausente.")
@@ -125,19 +129,23 @@ def store_character(identity, credentials):
     # Credentials are stored first. Public ID/name metadata only in config.json.
     cid = identity["character_id"]
     save_credentials(cid, credentials)
-    cfg = _load_config()
-    entries = [x for x in cfg.get("esi_characters", [])
-               if isinstance(x, dict) and x.get("character_id") != cid]
-    entries.append({"character_id": cid, "name": identity["name"]})
-    cfg["esi_characters"] = sorted(entries, key=lambda x: x["name"].lower())
-    _save_config(cfg)
+    def _merge(cfg):
+        entries = [x for x in cfg.get("esi_characters", [])
+                   if isinstance(x, dict) and x.get("character_id") != cid]
+        entries.append({"character_id": cid, "name": identity["name"]})
+        cfg["esi_characters"] = sorted(entries, key=lambda x: x["name"].lower())
+    mutate_config(_merge)
 
 
 def disconnect_character(character_id):
     remove_credentials(character_id)
-    cfg = _load_config()
-    cfg["esi_characters"] = [x for x in list_characters() if x["character_id"] != character_id]
-    _save_config(cfg)
+    def _drop(cfg):
+        cfg["esi_characters"] = [
+            x for x in cfg.get("esi_characters", [])
+            if isinstance(x, dict)
+            and isinstance(x.get("character_id"), int) and x.get("name")
+            and x["character_id"] != character_id]
+    mutate_config(_drop)
 
 
 def _token_bundle(token_response, old=None):
@@ -149,7 +157,29 @@ def _token_bundle(token_response, old=None):
             "expires_at": time.time() + int(token_response["expires_in"])}
 
 
+# O SSO rotaciona o refresh token: duas renovações simultâneas (timer e
+# dashboard, por exemplo) usariam o mesmo token e a segunda falharia com
+# invalid_grant. Uma trava por personagem serializa a renovação; a segunda
+# thread reaproveita o token recém-gravado.
+_REFRESH_LOCKS = {}
+_REFRESH_LOCKS_GUARD = threading.Lock()
+
+
+def _refresh_lock(character_id):
+    key = int(character_id)
+    with _REFRESH_LOCKS_GUARD:
+        lock = _REFRESH_LOCKS.get(key)
+        if lock is None:
+            lock = threading.Lock(); _REFRESH_LOCKS[key] = lock
+        return lock
+
+
 def refresh_access_token(client_id, character_id):
+    with _refresh_lock(character_id):
+        return _refresh_access_token_locked(client_id, character_id)
+
+
+def _refresh_access_token_locked(client_id, character_id):
     old = load_credentials(character_id)
     if not old:
         raise RuntimeError("Personagem sem credenciais seguras; conecte-o novamente.")
@@ -157,11 +187,13 @@ def refresh_access_token(client_id, character_id):
         return old["access_token"]
     response = _request_json(TOKEN_URL, form={"grant_type": "refresh_token",
                        "refresh_token": old["refresh_token"], "client_id": client_id})
-    identity = verify_access_token(response["access_token"], client_id)
+    bundle = _token_bundle(response, old)
+    # O SSO pode rotacionar o refresh token. Persistir antes de validar evita
+    # perder a credencial se a verificação falhar (ex.: diferença de relógio).
+    save_credentials(character_id, bundle)
+    identity = verify_access_token(bundle["access_token"], client_id)
     if identity["character_id"] != int(character_id):
         raise ValueError("Identidade do refresh token diverge do personagem autorizado.")
-    bundle = _token_bundle(response, old)
-    save_credentials(character_id, bundle)  # preserve rotated refresh token
     return bundle["access_token"]
 
 

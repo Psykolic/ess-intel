@@ -3,7 +3,8 @@
 import glob
 import os
 import sys
-from evetimer.config.constants import BURST_GAP_S, BURST_MIN_WAVES, BURST_WAVE_GAP_S, BURST_WINDOW_S, SESSION_GAP_SECONDS, STALE_SESSION_SECONDS, _BOUNTY_RE, _MAX_LOG_WINDOW
+from evetimer.config.constants import BURST_GAP_S, BURST_MIN_WAVES, BURST_WAVE_GAP_S, BURST_WINDOW_S, SESSION_GAP_SECONDS, STALE_SESSION_SECONDS, _BOUNTY_RE, _DEALT_RE, _MAX_LOG_WINDOW, _TAKEN_RE
+from evetimer.core.metrics import _is_npc
 from evetimer.core.timekeeping import _extract_ts
 from evetimer.services.clock import _estimate_now
 
@@ -87,6 +88,25 @@ def find_session_anchor(log_file):
     return run[0]
 
 
+def first_bounty_after(log_file, since):
+    """Primeira kill (linha de bounty) estritamente posterior a ``since``.
+
+    É a âncora do ciclo no modelo ESS: o payout ocorre 20 min após a
+    primeira kill, e só a Wallet confirma o pagamento.
+    """
+    if not log_file or since is None: return None
+    try:
+        with open(log_file, "r", encoding="utf-8", errors="ignore") as f:
+            for line in f:
+                if not _BOUNTY_RE.search(line): continue
+                ts = _extract_ts(line)
+                if ts is not None and ts > since:
+                    return ts
+    except OSError:
+        return None
+    return None
+
+
 def _count_burst_waves(ts_list, window_s=BURST_WINDOW_S,
                        min_waves=BURST_MIN_WAVES, gap_s=BURST_GAP_S,
                        wave_gap_s=BURST_WAVE_GAP_S):
@@ -119,6 +139,18 @@ def _count_burst_waves(ts_list, window_s=BURST_WINDOW_S,
 def _safe_mtime(path):
     try: return os.path.getmtime(path)
     except OSError: return 0.0
+
+
+def npc_combat_target(line):
+    """Alvo NPC (não-capsuleer) de uma linha ``(combat)``, ou ``None``.
+
+    É o gatilho que o cliente usa para a causa "Combat with a non-capsuleer"
+    do log-off timer. O Gamelog não grava a flag em si, só o combate.
+    """
+    match = _DEALT_RE.search(line) or _TAKEN_RE.search(line)
+    if not match: return None
+    target = match.group(2).strip()
+    return target if _is_npc(target) else None
 
 
 def find_latest_log(name, current=None, limit=40):

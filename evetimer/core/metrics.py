@@ -57,7 +57,8 @@ def _aggregate_fleet(stats_list):
         'damage_taken': sum(int(s.get('damage_taken', 0) or 0) for s in valid),
         'hits_dealt': sum(int(s.get('hits_dealt', 0) or 0) for s in valid),
         'hits_taken': sum(int(s.get('hits_taken', 0) or 0) for s in valid),
-        'kills': sum(len(s.get('bounty_events', [])) for s in valid),
+        'kills': sum(int(s.get('kill_events', len(s.get('bounty_events') or [])) or 0)
+                     for s in valid),
     }
     agg['isk_per_min'] = agg['isk_per_hour'] = 0.0
     durations = [s.get('duration_s', 0) for s in valid if (s.get('duration_s') or 0) > 0]

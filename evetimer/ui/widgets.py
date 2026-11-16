@@ -4,8 +4,7 @@ from datetime import datetime, timedelta, timezone
 import tkinter as tk
 from evetimer.config.theme import TEMA
 from evetimer.core.metrics import _fmt_isk
-from evetimer.core.timekeeping import _resolve_eve_payout_time, _utc_now, parse_eve_time
-from evetimer.services.clock import _sane_now_eve
+from evetimer.core.timekeeping import _utc_now
 
 
 def _compact_number(value):
@@ -210,12 +209,17 @@ class _HeatmapChart(tk.Frame):
         global_max = 0
         for s in self._stats:
             counts = [0] * num_buckets
-            for ts in s.get("bounty_timestamps", []):
+            for ts in s.get("bounty_timestamps") or ():
                 if ts < self._start or ts > self._end:
                     continue
                 idx = int((ts - self._start).total_seconds() / bucket_s)
                 if 0 <= idx < num_buckets:
                     counts[idx] += 1
+            # O histórico entrega buckets horários em vez de cada timestamp.
+            for moment, kills in (s.get("hour_kills") or {}).items():
+                idx = int((moment - self._start).total_seconds() / bucket_s)
+                if 0 <= idx < num_buckets:
+                    counts[idx] += kills
             matrix.append(counts)
             if counts:
                 m = max(counts)
@@ -292,71 +296,6 @@ def _make_gear_btn(parent, bg, on_click, small=False):
     return g
 
 
-class EveTimeDialog(tk.Toplevel):
-    def __init__(self, parent, on_ok, header=None, action_label="Sincronizar",
-                 reference_now=None):
-        super().__init__(parent)
-        self.on_ok = on_ok
-        self.reference_now = reference_now
-        self.title("EVE Timer · horário EVE")
-        self.configure(bg=TEMA["bg"])
-        self.resizable(False, False)
-        self.attributes("-topmost", True)
-        parent.update_idletasks()
-        pw, ph = parent.winfo_width(), parent.winfo_height()
-        px, py = parent.winfo_x(), parent.winfo_y()
-        w, h = 300, 180
-        self.geometry(f"{w}x{h}+{px + (pw - w) // 2}+{py + (ph - h) // 2}")
-        body = tk.Frame(self, bg=TEMA["bg"])
-        body.pack(fill="both", expand=True, padx=16, pady=12)
-        tk.Label(body, text=header or "Último payout — horário EVE (UTC)",
-                 font=("Segoe UI", 9, "bold"),
-                 fg=TEMA["fg_text"], bg=TEMA["bg"]).pack(anchor="w")
-        tk.Label(body, text="Ex: 16:55 · 16:55:30 · 2024.11.08 16:55:00",
-                 font=("Segoe UI", 7), fg=TEMA["fg_hint"],
-                 bg=TEMA["bg"]).pack(anchor="w", pady=(2, 8))
-        self.entry = tk.Entry(body, font=("Consolas", 14),
-                              bg=TEMA["bg_header"], fg=TEMA["fg_text"],
-                              insertbackground=TEMA["fg_text"],
-                              relief="flat", justify="center")
-        self.entry.pack(fill="x", ipady=6)
-        self.entry.insert(0, (self.reference_now or _utc_now()).strftime("%H:%M:%S"))
-        self.entry.focus_set(); self.entry.select_range(0, "end")
-        self.entry.bind("<Return>", lambda _e: self._confirm())
-        self.error = tk.Label(body, text="", font=("Segoe UI", 7),
-                              fg=TEMA["fg_error"], bg=TEMA["bg"])
-        self.error.pack(anchor="w", pady=(4, 0))
-        btns = tk.Frame(body, bg=TEMA["bg"]); btns.pack(fill="x", pady=(8, 0))
-        tk.Button(btns, text="Cancelar", command=self.destroy,
-                  bg=TEMA["btn_reset"], fg="#ffffff",
-                  activebackground=TEMA["btn_reset_h"], activeforeground="#ffffff",
-                  relief="flat", bd=0, font=("Segoe UI", 9),
-                  padx=14, pady=4, cursor="hand2").pack(side="right", padx=(4, 0))
-        tk.Button(btns, text=action_label, command=self._confirm,
-                  bg=TEMA["btn_sync"], fg="#ffffff",
-                  activebackground=TEMA["btn_sync_h"], activeforeground="#ffffff",
-                  relief="flat", bd=0, font=("Segoe UI", 9, "bold"),
-                  padx=14, pady=4, cursor="hand2").pack(side="right")
-        self.bind("<Escape>", lambda _e: self.destroy())
-        self.grab_set(); self.lift(); self.focus_force()
-
-    def _confirm(self):
-        raw = self.entry.get().strip()
-        if self.reference_now is not None:
-            # F11: horário UTC usado apenas como âncora de sincronização.
-            # Reobtém o relógio ao confirmar (o diálogo pode ficar aberto).
-            now_eve = _sane_now_eve(self.reference_log_path)[0] if getattr(
-                self, "reference_log_path", None) else _utc_now()
-            try:
-                ts = _resolve_eve_payout_time(raw, now_eve)
-            except ValueError as exc:
-                self.error.config(text=str(exc)); return
-        else:
-            ts = parse_eve_time(raw)
-            if ts is None:
-                self.error.config(text="Formato inválido."); return
-        self.destroy(); self.on_ok(ts)
-
 
 class _ScrollFrame(tk.Frame):
     def __init__(self, parent, bg):
@@ -381,6 +320,18 @@ class _ScrollFrame(tk.Frame):
         delta = -1 if e.delta > 0 else 1
         self.canvas.yview_scroll(delta, "units")
 
+
+
+def _bin_label(seconds):
+    """Rótulo humano para o tamanho de uma coluna do gráfico."""
+    seconds = int(seconds or 0)
+    if seconds >= 86400:
+        days = seconds // 86400
+        return f"{days} dia" + ("s" if days > 1 else "")
+    if seconds >= 3600:
+        hours = seconds // 3600
+        return f"{hours} h"
+    return f"{max(1, seconds // 60)} min"
 
 
 class _TimelineChart(tk.Frame):
@@ -417,13 +368,18 @@ class _TimelineChart(tk.Frame):
                 count = min(49, int(duration / self._bin_seconds) + 1)
                 values = [0] * count
                 for member in stats_list:
-                    for moment, amount in member.get("bounty_isk_per_minute", {}).items():
+                    for moment, amount in (member.get("bounty_isk_per_minute") or {}).items():
+                        idx = int((moment - start).total_seconds() // self._bin_seconds)
+                        if 0 <= idx < count:
+                            values[idx] += amount
+                    # Histórico: ISK agregado por hora em vez de por minuto.
+                    for moment, amount in (member.get("hour_isk") or {}).items():
                         idx = int((moment - start).total_seconds() // self._bin_seconds)
                         if 0 <= idx < count:
                             values[idx] += amount
                 self._bins = values
         self.subtitle.config(text=(
-            f"ISK registrado por intervalo • {self._bin_seconds // 60} min por coluna • UTC"
+            f"ISK registrado por intervalo • {_bin_label(self._bin_seconds)} por coluna • UTC"
             if self._bins else "Nenhum bounty no período selecionado"))
         self._redraw()
 

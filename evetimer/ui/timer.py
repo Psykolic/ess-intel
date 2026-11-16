@@ -1,15 +1,18 @@
 """EVE Timer: ui.timer."""
 
 import math
+import queue
+import threading
 import time
 import tkinter as tk
 from evetimer.services.alerts import beep
 from evetimer.config.constants import TOTAL_SECONDS, WIN_TIMER_COMPACT_H, WIN_TIMER_COMPACT_W, WIN_TIMER_H, WIN_TIMER_ULTRA_H, WIN_TIMER_ULTRA_W, WIN_TIMER_W
-from evetimer.config.storage import _load_config, _save_config
+from evetimer.config.storage import _load_config, _log, update_config
 from evetimer.config.theme import TEMA
-from evetimer.core.timekeeping import _utc_now
-from evetimer.core.timer import TimerCycleMixin
-from evetimer.services.clock import _estimate_now, _sane_now_eve
+from evetimer.core.cycle import IDLE
+from evetimer.core.timer import TimerCycleMixin, format_remaining
+from evetimer.services.clock import _estimate_now, _utc_now_corrected
+from evetimer.services.clock_sync import measure_esi_clock_offset
 from evetimer.services.platform import apply_round_corners
 from evetimer.services.synchronization import TimerSyncMixin
 from evetimer.ui.dashboard import show_dashboard_dialog
@@ -28,17 +31,42 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
         self._first_anchor = None; self._latest_anchor_source = None
         self._deadline = None; self._paused_left = None
         self._job = None; self._flash_job = None; self._diag_job = None
+        self._state_job = None; self._cal_job = None
+        self._cycle_phase = IDLE
+        self._anchor_utc = None
+        self._wallet_last = None
+        self._wallet_cycle = TOTAL_SECONDS
+        self._wallet_queue = queue.Queue()
+        self._wallet_job = None
+        self._wallet_poll_job = None
+        self._payout_job = None
+        self._wallet_inflight = False
+        self._wallet_seq = 0
+        self._wallet_failures = 0
+        self._wallet_error = None
+        self._wallet_pending = False
+        self._pending_kill = None
+        self._wallet_retry_started = None
         self._watch_job = None; self._watch_offset = 0; self._watch_buffer = b""
         self._watch_recent_bounties = []; self._last_burst_ts = None
         self._watch_interval_ms = 3000
         self._watch_since_mono = time.monotonic()
         self._last_bounty_mono = None
+        self._last_combat_mono = None
         self._log_observation_ok = True
         self._confidence_state = None
+        self._status_text = None
+        self._status_color = None
+        self._status_at = 0.0
+        self._clock_diag = None
+        self._diag_pill = False
         self.confidence_label = None
         cfg = _load_config()
         self.visual_mode = cfg.get("visual_mode", "full")
         if self.visual_mode not in ("full", "compact", "ultra"): self.visual_mode = "full"
+        self._cycle_mode = cfg.get("cycle_mode", "log_wallet")
+        if self._cycle_mode not in ("log_wallet", "legacy"):
+            self._cycle_mode = "log_wallet"
         self._visual_var = tk.StringVar(value=self.visual_mode)
         self.live_label = None; self.title_label = None; self.label = None
         self.confidence_label = None
@@ -56,11 +84,20 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
         root.bind("<F9>",  lambda _e: self.toggle())
         root.bind("<F12>", lambda _e: self._register_irregular_payout())
         root.bind("<Escape>", lambda _e: root.destroy())
+        restored = self._restore_cycle()
         if self.sync_info:
             # Automatic start is deliberately armed only for NEW bounty lines.
             # Historic log/payout/burst timestamps must not move the clock.
-            self._update_status("aguardando primeiro bounty novo · F6 confirma payout", TEMA["fg_hint"])
+            if not restored:
+                hint = ("aguardando primeira kill · Wallet confirma o payout"
+                        if self._cycle_mode == "log_wallet"
+                        else "aguardando primeiro bounty novo · F6 confirma payout")
+                self._update_status(hint, TEMA["fg_hint"])
             self._start_log_watch()
+            if self._cycle_mode == "log_wallet":
+                self._request_wallet(force=True)
+                self._start_wallet_poll()
+        self._state_job = self.after(15000, self._save_state_tick)
         self.after(80, lambda: apply_round_corners(root, 12))
         self.after(100, root.lift)
         if self.sync_info and self.log_path:
@@ -78,10 +115,20 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
         if mode == 'pc':
             self._diag_job = self.after(3000, self._update_time_diag); return
         try:
-            delta = (_estimate_now(self.log_path) - _utc_now()).total_seconds()
-            if abs(delta) >= 5:
-                cor = TEMA["fg_alerta"] if abs(delta) < 60 else TEMA["btn_danger"]
-                self.status_label.config(text=f"⚠ Δ {delta:+.0f}s · log vs PC", fg=cor)
+            delta = (_estimate_now(self.log_path) - _utc_now_corrected()).total_seconds()
+            warn = abs(delta) >= 5
+            # Fica sempre no tooltip do selo/cronômetro, mesmo quando a pill
+            # está mostrando um evento do ciclo.
+            self._clock_diag = f"Δ {delta:+.0f}s log vs PC" if warn else None
+            if warn:
+                recent = time.monotonic() - getattr(self, "_status_at", 0.0)
+                if not self._diag_pill and recent > 10:
+                    self._diag_pill = True
+                    cor = TEMA["fg_alerta"] if abs(delta) < 60 else TEMA["btn_danger"]
+                    self._paint_status(f"⚠ {self._clock_diag}", cor)
+            elif self._diag_pill:
+                self._diag_pill = False
+                self._paint_status(self._status_text, self._status_color)
         except tk.TclError: return
         except Exception: pass
         self._diag_job = self.after(3000, self._update_time_diag)
@@ -110,6 +157,10 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
             else: self._restyle(self.start_btn, "▶", TEMA["btn_start"], TEMA["btn_start_h"])
         self._render()
         self._update_confidence_indicator()
+        if getattr(self, "_status_text", None):
+            # Trocar de visual reconstrói os widgets: devolve o último status
+            # em vez de voltar ao texto genérico inicial.
+            self._update_status(self._status_text, getattr(self, "_status_color", None))
         self.after(60, lambda: apply_round_corners(self.master, 12))
 
     def _build_header(self, height):
@@ -188,14 +239,41 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
         _make_gear_btn(header, TEMA["bg_header"], self._show_menu, True)
         self._build_accent_line()
         body = tk.Frame(self, bg=TEMA["bg"])
-        body.pack(fill="both", expand=True, padx=(4, 4), pady=(0, 1))
+        body.pack(fill="both", expand=True, padx=(5, 5), pady=(0, 1))
+
+        # Esquerda: iniciar/parar.
+        self.start_btn = self._mk_btn(
+            body, "▶", self.toggle, TEMA["btn_start"], TEMA["btn_start_h"],
+            6, 2, 1)
+        self.start_btn.pack(side="left", padx=(0, 3))
+
+        # Direita: ISK e 15m.
+        right = tk.Frame(body, bg=TEMA["bg"])
+        right.pack(side="right")
+        self.time_btn = None
+        if self.sync_info:
+            self.now_btn = self._mk_btn(
+                right, "ISK", self._new_cycle_payout,
+                TEMA["btn_reset"], TEMA["btn_reset_h"], 6, 3, 1)
+            self.now_btn.pack(side="left", padx=(0, 2))
+        else:
+            self.now_btn = None
+        self.irregular_btn = self._mk_btn(
+            right, "15m", self._register_irregular_payout,
+            TEMA["btn_reset"], TEMA["btn_reset_h"], 6, 3, 1)
+        self.irregular_btn.pack(side="left")
+
+        # Centro: cronômetro realmente centralizado na janela.
         self.label = tk.Label(body, text="20:00", font=("Consolas", 16, "bold"),
-                              fg=TEMA["fg_normal"], bg=TEMA["bg"])
-        self.label.pack(side="left", padx=(2, 4))
+                              fg=TEMA["fg_normal"], bg=TEMA["bg"],
+                              anchor="center")
+        self.label.place(relx=0.5, rely=0.5, anchor="center")
         _bind_drag(self.label, self.master)
         self.label.bind("<Double-Button-1>", lambda _e: self.toggle())
         self.label.bind("<Button-3>", self._show_menu)
-        self._create_control_buttons(body, 6, 0, 1)
+        # O modo ultra não tem pill de status: o tooltip do cronômetro é onde
+        # o usuário lê "payout confirmado", calibração, burst etc.
+        _DashboardTooltip(self.label, self._status_details)
 
     def _build_progress_bar(self, height, pad_x):
         wrapper = tk.Frame(self, bg=TEMA["bg"])
@@ -221,6 +299,10 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
     def _initial_status_text(self):
         if self.sync_info:
             if self._first_anchor is None: return "aguardando bounty"
+            if self._latest_anchor_source == "wallet": return "wallet"
+            if self._latest_anchor_source == "wallet-wait": return "confirmando"
+            if self._latest_anchor_source == "resume": return "retomado"
+            if self._latest_anchor_source == "rollover": return "ciclo"
             if self._latest_anchor_source == "payout-burst": return "⚠ burst"
             return "sincronizado"
         return "correndo" if self.running else "pronto"
@@ -228,6 +310,10 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
     def _initial_status_color(self):
         if self.sync_info:
             if self._first_anchor is None: return TEMA["fg_hint"]
+            if self._latest_anchor_source == "wallet": return TEMA["fg_live"]
+            if self._latest_anchor_source == "wallet-wait": return TEMA["accent_alert"]
+            if self._latest_anchor_source == "resume": return TEMA["fg_sync"]
+            if self._latest_anchor_source == "rollover": return TEMA["fg_sync"]
             if self._latest_anchor_source == "payout-burst": return TEMA["accent_alert"]
             return TEMA["fg_live"]
         return TEMA["fg_live"] if self.running else TEMA["fg_hint"]
@@ -272,7 +358,8 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
                       command=self._register_irregular_payout)
         if self.sync_info:
             m.add_separator()
-            m.add_command(label="  🔍 Detectar pelo log", command=self._detect_from_log)
+        m.add_command(label="  ⏱ Calibrar relógio (ESI)", command=self._calibrate_clock)
+        m.add_command(label="  🔄 Sincronizar agora (Wallet)", command=self._sync_wallet_now)
         m.add_separator()
         m.add_command(label="  ◀ Voltar ao menu", command=self._back)
         try: m.tk_popup(event.x_root, event.y_root)
@@ -281,12 +368,16 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
     def _set_visual(self, mode):
         if mode not in ("full", "compact", "ultra") or mode == self.visual_mode: return
         self.visual_mode = mode
-        cfg = _load_config(); cfg["visual_mode"] = mode; _save_config(cfg)
+        update_config(visual_mode=mode)
         self._build_ui()
 
     def destroy(self):
         self._stop_log_watch()
-        for j in (self._flash_job, self._job, self._diag_job):
+        self._stop_wallet_poll()
+        self._persist_cycle_state()
+        for j in (self._flash_job, self._job, self._diag_job,
+                  self._state_job, self._cal_job, self._wallet_job,
+                  self._payout_job, self._wallet_poll_job):
             if j is not None:
                 try: self.after_cancel(j)
                 except tk.TclError: pass
@@ -315,9 +406,13 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
 
     def _render(self):
         if self.label is None: return
-        m, s = divmod(self.remaining, 60)
+        exact = None
+        if self.running and self._deadline is not None:
+            exact = self._deadline - time.monotonic()
+        tenths = exact is not None and 0 < exact <= 10
+        shown = exact if tenths else self.remaining
         color = _timer_color(self.remaining)
-        try: self.label.config(text=f"{m:02d}:{s:02d}", fg=color)
+        try: self.label.config(text=format_remaining(shown, tenths=tenths), fg=color)
         except tk.TclError: return
         if self.progress is not None:
             try:
@@ -342,10 +437,27 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
         _DashboardTooltip(self.confidence_label, self._confidence_details)
         _bind_drag(self.confidence_label, self.master)
 
-    def _update_status(self, text, color=None):
+    def _paint_status(self, text, color=None):
         if self.status_label is not None:
             try: self.status_label.config(text=text, fg=color or TEMA["fg_status"])
             except tk.TclError: pass
+
+    def _update_status(self, text, color=None):
+        # Guardado mesmo sem pill (modo ultra): o tooltip do cronômetro mostra
+        # o último status, que é a única saída de texto nesse modo.
+        self._status_text = text
+        self._status_color = color
+        self._status_at = time.monotonic()
+        self._diag_pill = False   # evento do ciclo tem prioridade sobre o Δ
+        self._paint_status(text, color)
+
+    def _status_details(self):
+        text = getattr(self, "_status_text", None)
+        if not text:
+            text = (self._confidence_details() if self.sync_info
+                    else "Sem status: o cronômetro não tem observação automática.")
+        diag = getattr(self, "_clock_diag", None)
+        return f"{text}\n{diag}" if diag else text
 
     def _flash(self, step=0):
         if self.label is None: return
@@ -370,10 +482,57 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
         if not self.running or self._deadline is None: return
         sl = self._deadline - time.monotonic()
         if sl <= 0: d = 1
+        elif sl <= 10:
+            # Nos últimos 10 s a tela mostra décimos: acorda a cada 100 ms.
+            d = max(1, min(100, math.ceil((sl * 10 - math.floor(sl * 10)) * 100)))
         else:
             ds = max(1, math.ceil(sl))
             d = max(1, min(1000, math.ceil((sl - (ds - 1)) * 1000)))
         self._job = self.after(d, self._tick)
+
+    def _save_state_tick(self):
+        self._state_job = None
+        try:
+            self._persist_cycle_state()
+            self._state_job = self.after(15000, self._save_state_tick)
+        except tk.TclError:
+            pass
+
+    def _calibrate_clock(self):
+        if self._cal_job is not None: return
+        self._update_status("calibrando relógio via ESI…", TEMA["fg_hint"])
+        result = {}
+        def worker():
+            try: result["value"] = measure_esi_clock_offset()
+            except Exception as exc: result["error"] = str(exc)
+        threading.Thread(target=worker, daemon=True).start()
+        def poll():
+            if not result:
+                try: self._cal_job = self.after(120, poll)
+                except tk.TclError: self._cal_job = None
+                return
+            self._cal_job = None
+            if "error" in result:
+                _log(f"[clock] calibração falhou: {result['error']}")
+                self._update_status("calibração indisponível · relógio do Gamelog mantido",
+                                    TEMA["fg_alerta"])
+                return
+            offset, rtt = result["value"]
+            # O cabeçalho Date tem resolução de 1 s: correções menores que 1 s
+            # são ruído de medição e não devem piorar um PC já sincronizado.
+            applied = offset if abs(offset) >= 1.0 else 0.0
+            update_config(clock_offset_s=round(applied, 3))
+            _log(f"[clock] offset={offset:+.3f}s aplicado={applied:+.3f}s "
+                 f"rtt={rtt * 1000:.0f}ms")
+            if applied:
+                self._update_status(
+                    f"relógio calibrado · Δ {offset:+.1f}s · RTT {rtt * 1000:.0f}ms",
+                    TEMA["fg_sync"])
+            else:
+                self._update_status(
+                    f"relógio já sincronizado · Δ {offset:+.2f}s (sem correção)",
+                    TEMA["fg_live"])
+        self._cal_job = self.after(120, poll)
 
 
     def _beep(self, count):

@@ -5,6 +5,19 @@ import time
 from evetimer.config.constants import ALERT_AT, TOTAL_SECONDS
 
 
+def format_remaining(seconds, tenths=False):
+    """Formata a contagem como ``MM:SS`` ou ``MM:SS.d`` (décimos, arredondando
+    para cima para nunca mostrar menos tempo do que o real)."""
+    value = max(0.0, float(seconds))
+    if tenths:
+        value = math.ceil(value * 10) / 10.0
+        minutes, rest = divmod(value, 60.0)
+        return f"{int(minutes):02d}:{rest:04.1f}"
+    total = int(math.ceil(value))
+    minutes, secs = divmod(total, 60)
+    return f"{minutes:02d}:{secs:02d}"
+
+
 class TimerCycleMixin:
     """Monotonic cycle transitions; rendering/scheduling are controller callbacks."""
     def start(self):

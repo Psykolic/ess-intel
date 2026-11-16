@@ -29,9 +29,12 @@ def _expiry(headers, now):
 
 
 def get_wallet_journal(client_id, character_id, page=1, force=False):
-    """Returns cached page with metadata. No polling before Expires.
+    """Returns cached page with metadata.
 
-    'force' performs a conditional request ONLY after expiration.
+    Without ``force`` the cached page is served until ``Expires``. With
+    ``force`` the request is revalidated with ``If-None-Match`` (the ESI
+    answers 304 and nothing is re-sent), so the caller still honours the
+    cache while getting fresh data as soon as it expires.
     """
     cid = int(character_id)
     page = int(page)
@@ -41,7 +44,7 @@ def get_wallet_journal(client_id, character_id, page=1, force=False):
     now = time.time()
     with _LOCK:
         cached = _CACHE.get(key)
-        if cached and now < cached["expires"]:
+        if cached and now < cached["expires"] and not force:
             return {**cached, "source": "cache"}
     token = refresh_access_token(client_id, cid)
     headers = {"Authorization": "Bearer " + token,

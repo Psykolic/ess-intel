@@ -16,6 +16,12 @@ SESSION_GAP_SECONDS = TOTAL_SECONDS + 300
 STALE_SESSION_SECONDS = TOTAL_SECONDS + 60
 
 
+# Inatividade que marca o fim da sessão de ratting: com kills mais recentes que
+# isto, o ciclo seguinte começa na hora (loop); sem, o timer espera a Wallet
+# confirmar o payout e para em "aguardando primeira kill".
+SESSION_ACTIVE_SECONDS = 180
+
+
 _MAX_LOG_WINDOW = 64 * 1024 * 1024
 
 
@@ -73,5 +79,14 @@ _NAMED_OFFICERS = ('Dread Guristas', 'Shadow Serpentis', 'Dark Blood',
                    'True Sansha', 'Domination', 'Dread Pith', 'Guristas Dreadnought')
 
 
-WINDOW_OPTIONS = [(1, "1h"), (6, "6h"), (24, "24h"), (72, "3d"), (0, "Sessão")]
+WINDOW_OPTIONS = [(1, "1h"), (6, "6h"), (24, "24h"), (0, "Sessão"), (72, "3d")]
+
+# Janelas que usam o índice histórico (todos os Gamelogs) em vez de ler apenas
+# o arquivo mais recente do personagem.
+HISTORY_MIN_HOURS = 24
+
+# Limite do histórico: o índice considera apenas os Gamelogs dos últimos 3
+# dias (246 arquivos / 26 MB em vez de 1.084 / 328 MB). Os arquivos do jogo no
+# disco não são apagados — só deixam de ser indexados.
+HISTORY_MAX_HOURS = 72
 

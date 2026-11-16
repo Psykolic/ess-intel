@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ess-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux (Python ${{ matrix.python }})
+    # Runner self-hosted no e52680v3, independente do runner do EVE-O.
+    runs-on: [self-hosted, Linux, X64, ess-build-linux]
+    strategy:
+      fail-fast: false
+      matrix:
+        # TODO(F1): adicionar "3.10" e "3.13" quando os interpretadores
+        # estiverem instalados no runner. A matriz e o que pega drift de ast.dump.
+        python: ["3.12"]
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Versao do interpretador
+        run: python${{ matrix.python }} -V
+
+      - name: Byte-compile
+        run: python${{ matrix.python }} -B -m compileall -q evetimer tests EVETimer_Dashboard_Melhorado.py
+
+      - name: Suite de testes
+        run: python${{ matrix.python }} -B -m unittest discover -s tests -q
+
+  windows:
+    name: Windows (Python ${{ matrix.python }})
+    # O app roda no Windows: esta perna e a garantia de que o alvo real nao quebra.
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.13"]
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Byte-compile
+        run: python -m compileall -q evetimer tests EVETimer_Dashboard_Melhorado.py
+
+      - name: Suite de testes
+        run: python -m unittest discover -s tests -q

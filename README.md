@@ -2,19 +2,38 @@
 
 Aplicativo desktop em Python/Tkinter para acompanhar ciclos de ratting e a atividade de bounty no **EVE Online**, com cronômetro, integração com Gamelogs e dashboard visual de personagens/Fleet.
 
+## Novidades da versão 8.1
+
+- **Ciclo ESS com dois sinais:** o Gamelog ancora na **primeira kill** do ciclo e a Wallet ESI confirma o payout real (`bounty_prizes`). **Durante a sessão de ratting o ciclo roda em loop:** ao vencer, o próximo 20:00 começa na hora, ancorado na primeira kill após o prazo (selo `CICLO`), e a Wallet apenas refina a âncora quando responde (`WALLET`). O sinal de "sessão ativa" é o **combate com não-capsuleer** (o mesmo gatilho que o cliente usa no log-off timer, detectado nas linhas `(combat)` com alvo NPC), com a linha de bounty como reserva. Se você parar de matar, o timer aguarda a confirmação (`CONFIRMANDO`) e então para em **aguardando primeira kill** — sem girar 20 minutos sozinho. Ciclos de 15 min são detectados automaticamente (inclusive consecutivos).
+- **Retomada do ciclo:** ao reabrir o aplicativo, o cronômetro retoma a mesma fase a partir do prazo salvo em `~/.evetimer/timer_state-<personagem>.json`, inclusive quando estava pausado. Cada personagem tem o seu próprio arquivo: trocar de personagem, ou abrir uma segunda instância, não apaga o ciclo salvo da outra. O selo mostra `RETOMADO`; pressione F6 para reancorar no payout real.
+- **Calibração opcional do relógio:** o menu do timer ganhou **⏱ Calibrar relógio (ESI)**, que mede o desvio do relógio do PC pelo cabeçalho HTTP `Date` e o corrige (limite de ±5 min). Correções menores que 1 s são ignoradas por serem ruído da resolução do cabeçalho. Em modo automático, o relógio do Gamelog continua tendo prioridade.
+- **Décimos de segundo:** nos últimos 10 segundos a contagem mostra décimos (`00:09.4`) e atualiza a cada 100 ms.
+- **Gravação atômica:** `config.json`, `payouts.json` e o estado do ciclo são gravados em arquivo temporário + `os.replace`, sem risco de truncamento em queda.
+- **Limpeza:** removidos o diálogo morto do antigo F11, o item de menu "Detectar pelo log" e ramos inalcançáveis. A configuração passou a ser cacheada por assinatura, sem leitura de disco a cada 3 s.
+- **Correção de autenticação ESI:** a validação do token agora tolera 60 s de diferença de relógio e o refresh token é gravado **antes** da validação. Isso evita `ImmatureSignatureError` em PCs alguns segundos atrasados e preserva a credencial mesmo se a validação falhar.
+- **Auditoria (correções):** renovação do token ESI serializada por personagem (duas telas não usam mais o mesmo refresh token ao mesmo tempo), estado de ciclo por personagem (uma instância em espera não apaga o ciclo da outra), retomada no modo `legacy` não restaura mais uma confirmação de Wallet pendente, e o modo ultra compacto mostra o último status no tooltip do cronômetro.
+- **Endurecimento:** o F6 seguido do mesmo payout na Wallet agora confirma o selo `WALLET` sem mover o cronômetro; a consulta à Wallet tem cadência proporcional à proximidade da virada (1 min perto do prazo, 2 min no ciclo, 5 min parado) e desiste de uma requisição sem resposta em 45 s; o aviso `Δ log × PC` não apaga mais a mensagem do ciclo (fica no selo/tooltip); gravações de configuração são serializadas; a suíte de testes não grava mais em `~/.evetimer`.
+- **Fase 2 — dashboard histórico:** janelas **1h · 6h · 24h · Sessão · 3d** sobre **todos** os Gamelogs, com índice incremental, sessões por lacuna de 30 min e painel **Acumulado (log) × Pago (Wallet)**. O histórico é limitado a **3 dias** (`HISTORY_MAX_HOURS`): 246 arquivos / 26 MB em vez de 1.084 / 328 MB, e os arquivos fora da janela são podados do índice — nada é apagado do disco.
+- **Sincronização pela Wallet em sessão ativa:** a cada payout novo (mesmo com o atraso de ~1 h do cache do ESI), o app projeta a fase a partir da primeira kill após o payout e compara com o cronômetro. Se a diferença for ≤ 15 s, aplica o ajuste fino (`✓ ajuste de +4,0s pela Wallet`); acima disso mantém o relógio e avisa (`⚠ Wallet diverge …`).
+- **Log do aplicativo:** cada linha de `~/.evetimer/app.log` agora tem **um** prefixo de data/hora. No `.pyw` (sem console) o prefixo aparecia também no fim da linha — `[hora] mensagem[hora] ` — porque o `print()` grava a mensagem e a quebra de linha em chamadas separadas. Arquivos de log antigos continuam legíveis; as linhas novas saem limpas.
+
+Configurações novas, opcionais: `resume_cycle` (padrão `true`), `cycle_mode` (`log_wallet` por padrão; use `legacy` para o comportamento antigo) e `clock_offset_s` em segundos (ajustado pela calibração).
+
 ## Recursos
 
 - **Cronômetro de 20 minutos**, com operação manual e monitoramento automático por registros de bounty.
-- **Três modos visuais:** completo, compacto e ultra compacto.
-- **F6 — Novo ciclo / Payout recebido:** registra o payout no histórico, reinicia 20:00 e inicia o cronômetro.
+- **Três modos visuais:** completo, compacto e ultra compacto. No ultra, o cronômetro fica centralizado entre `[▶]` (esquerda) e `[ISK] [15m]` (direita); como não há barra de status, o último aviso (payout confirmado, calibração, burst) aparece no tooltip do cronômetro.
+- **F6 — Payout recebido:** registra o payout no histórico. Com atividade recente, inicia 20:00 imediatamente; sem atividade, fica **aguardando a primeira kill** do próximo ciclo.
 - **F10 — Reiniciar ciclo** foi removido; agora o reinício associado ao payout é feito pelo F6.
 - **Alertas** de proximidade do encerramento do ciclo.
 - Leitura dos **Gamelogs locais** do EVE Online e seleção de personagens.
-- **Sincronização estável:** no modo automático, somente o primeiro bounty **novo** inicia o ciclo; bounties posteriores e bursts não reposicionam o cronômetro. F6/F12 permitem ajustar explicitamente o ciclo.
-- **Ciclos contínuos sem deriva acumulada:** os períodos seguintes são calculados pelo prazo monotônico absoluto. O fim previsto de um ciclo não registra payout automaticamente (apenas comandos explícitos o fazem).
-- **Indicador de confiança** nos três modos visuais (detalhes ao passar o mouse): `F6/PAY` = payout declarado pelo usuário; `ESTIMADO` = primeiro bounty detectado; `AGUARDA` = sem referência; `INCERTO` = 20 minutos sem bounty novo observado; `SEM LOG` = Gamelog indisponível.
+- **Sincronização do ciclo:** a primeira kill ancora o ciclo; kills seguintes não o reposicionam. Com você matando, o ciclo **reinicia sozinho a cada vencimento** (loop da sessão, selo `CICLO`); a Wallet corrige a âncora quando confirma o payout. Sem atividade, o timer espera a próxima kill em vez de contar sozinho. F6/F12 são overrides manuais.
+- **Sem deriva:** a contagem usa prazo monotônico absoluto e é reiniciada pela kill/payout, nunca por callback atrasado.
+- **Indicador de confiança** nos três modos visuais (detalhes ao passar o mouse): `WALLET` = payout confirmado pela Wallet; `ESTIMADO` = âncora só pelo Gamelog (ESI indisponível); `F6/PAY` = payout declarado pelo usuário; `CONFIRMANDO` = prazo vencido aguardando a Wallet; `RETOMADO` = ciclo restaurado do estado salvo; `AGUARDA` = aguardando a primeira kill; `INCERTO` = 20 minutos sem bounty novo; `SEM LOG` = Gamelog indisponível.
 - **Inatividade observada:** monitora bounties novos, sem afirmar que ausência de logs prova ausência de combate; após 20 minutos sem registros, alerta visualmente. **Nunca ajusta, pausa ou reinicia automaticamente o timer por esse aviso.**
 - Dashboard com indicadores de ISK, ISK/hora, eventos de bounty e dano.
+- **Dashboard histórico (Fase 2):** janelas **24h** e **3d** agregam **todos** os Gamelogs dos últimos 3 dias (limite do histórico), com índice incremental (`log_index.json`): a primeira varredura lê ~26 MB em ~3 s e depois só reprocessa arquivos alterados (< 1 s). Sessões são separadas por lacunas de 30 min e o ISK/h usa o tempo efetivamente logado.
+- **Acumulado × pago:** painel que compara o bruto do Gamelog com o crédito líquido da Wallet ESI e mostra a razão em % (o modelo do app projeta 54%).
 - Gráficos, **heatmap de atividade**, ranking da Fleet e detalhamento por abas.
 - Filtros de períodos, seleção de personagens, acompanhamento de payouts e atualização do dashboard.
 
@@ -44,6 +63,11 @@ e informe o *Client ID* na tela. **Não cole Client Secret nem tokens no reposit
 Credenciais são armazenadas no Windows Credential Manager; o aplicativo recusa
 um backend de armazenamento inseguro. Esta etapa não altera o timer.
 
+As credenciais ficam no **Gerenciador de Credenciais do Windows** (serviço
+`Ess Software EVE Timer ESI`), fora da pasta do aplicativo. Ao atualizar de
+versão ou mover a pasta, os personagens continuam conectados e os tokens são
+renovados automaticamente: **não é necessário fazer login de novo**.
+
 [Guia de configuração, cache e segurança da ESI](docs/ESI.md).
 
 ## Como executar
@@ -61,9 +85,9 @@ um backend de armazenamento inseguro. Esta etapa não altera o timer.
 ## Uso básico
 
 1. Abra o aplicativo e selecione o personagem identificado nos Gamelogs.
-2. Para usar o **modo manual**, informe o horário desejado e controle o cronômetro pela interface.
-3. Ao receber um payout, pressione **F6** para registrar e iniciar o próximo ciclo. O F11 foi descontinuado porque a Wallet não informa os segundos.
-4. Para a detecção **automática**, utilize o personagem associado a um Gamelog com registros de bounty e acompanhe o timer.
+2. A partir daí, o timer fica em **aguardando primeira kill**. A primeira kill do ciclo inicia a contagem de 20:00.
+3. Ao receber o payout, **F6** registra a confirmação. Se você estiver ratando, o próximo ciclo começa imediatamente; se estiver parado, o timer espera a primeira kill seguinte.
+4. A Wallet confirma cada payout automaticamente (`WALLET`). Se preferir o comportamento antigo, use `cycle_mode: "legacy"` no `config.json`.
 5. Abra o **Dashboard** para analisar ISK, dano, eventos e a atividade da Fleet.
 6. Alterne entre os modos **Completo**, **Compacto** e **Ultra compacto** conforme sua preferência.
 
@@ -144,7 +168,21 @@ No Dashboard, altere **Simulação saque ESS (%)** entre 0 e 100 e clique em
 Essa configuração afeta apenas os valores simulados no resumo da Fleet e no
 detalhamento individual. Bounty, payout, imposto e ESS estimado permanecem
 inalterados. **A simulação não representa saldo real nem payout confirmado.**
-\n## F11 descontinuado\n\nA Wallet in-game exibe o payout com precisão de minuto. F11 foi removido dos atalhos, botões e menus; o software não supõe que o payout ocorreu no segundo zero. O primeiro bounty novo inicia uma estimativa. F6 marca o payout no instante em que o jogador confirma. F7 também foi removido, pois depende de horário digitado sem precisão de segundos. A ESI permanece somente leitura e não reajusta o cronômetro.\n\n## Atalhos e ciclo excepcional\n\n- **F6:** confirma payout e reinicia ciclo padrão em 20 minutos.\n- **F7 e F11:** descontinuados; não há entrada manual de horário na interface.\n- **F8:** inicia ou retoma a contagem parada.\n- **F9:** pausa/retoma.\n- **F12:** declara um payout irregular e inicia **um único ciclo excepcional de 15 minutos** (15:00 real). Ao encerrar, a previsão seguinte passa a ciclos contínuos de **20 minutos**, usando o prazo monotônico sem deriva. O fim previsto não cria registro de payout. F6 volta imediatamente ao ciclo padrão.\n
+## F11 descontinuado
+
+A Wallet in-game exibe o payout com precisão de minuto; por isso o F11 (horário digitado) foi removido. O timer não supõe que o payout ocorreu no segundo zero.
+
+## Atalhos e ciclo excepcional
+
+- **F6:** confirma o payout. Com atividade recente, inicia 20:00; sem atividade, aguarda a primeira kill do próximo ciclo.
+- **F7 e F11:** descontinuados; não há entrada manual de horário.
+- **F8:** inicia ou retoma a contagem parada.
+- **F9:** pausa/retoma.
+- **F12:** declara um ciclo excepcional de 15 minutos (override manual). A Wallet também detecta ciclos de 15 min automaticamente, inclusive consecutivos.
+
+## ESI no cronômetro (8.1)
+
+A Wallet deixou de ser apenas observacional: os lançamentos ``bounty_prizes`` confirmam o payout e ancoram o próximo ciclo. F6 e F12 continuam como overrides manuais. Se a ESI estiver indisponível, o timer cai para o modo estimado (20 min) sem travar.
 ## Wallet ESI: conciliação de pagamentos observados
 
 Abra **Dashboard → Contas ESI**, conecte um personagem pelo EVE SSO e clique em

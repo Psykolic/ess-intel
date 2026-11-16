@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 import json
 import os
 from evetimer.config.constants import BURST_DEDUP_S, PAYOUTS_MAX
-from evetimer.config.storage import _PAYOUTS_PATH, _load_config, _log
+from evetimer.config.storage import _PAYOUTS_PATH, _atomic_write_json, _load_config, _log
 from evetimer.core.timekeeping import _utc_now
 
 
@@ -31,10 +31,7 @@ def _load_payouts():
 
 def _save_payouts(payouts):
     if not _PAYOUTS_PATH: return
-    try:
-        with open(_PAYOUTS_PATH, "w", encoding="utf-8") as f:
-            json.dump({"payouts": payouts[-PAYOUTS_MAX:]}, f)
-    except Exception: pass
+    _atomic_write_json(_PAYOUTS_PATH, {"payouts": payouts[-PAYOUTS_MAX:]})
 
 
 def _register_payout(ts, kind, char=None):

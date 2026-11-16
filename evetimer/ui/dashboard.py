@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 import tkinter as tk
 from tkinter import ttk
 from evetimer.config.constants import WINDOW_OPTIONS
-from evetimer.config.storage import _load_config, _save_config
+from evetimer.config.storage import _load_config, update_config
 from evetimer.config.theme import TEMA
 from evetimer.core.metrics import _aggregate_fleet, _fmt_duration, _fmt_isk
 from evetimer.core.timekeeping import _utc_now
@@ -14,14 +14,16 @@ from evetimer.services.analytics import build_dashboard
 from evetimer.services.economy import calculate_ess_economy
 from evetimer.services.fleet import esi_fleet_members
 from evetimer.services.esi_fleet_wallet import collect_fleet_wallet, summarize_fleet_wallet
-from evetimer.services.gamelogs import scan_listeners
+from evetimer.services.gamelogs import find_gamelog_dir, scan_listeners
+from evetimer.services import history
 from evetimer.ui.widgets import _BarChart, _DashboardTooltip, _HeatmapChart, _TimelineChart, _ScrollFrame, _StatCard, _compact_number
 from evetimer.ui.esi_accounts import show_esi_accounts
 
 
 def show_dashboard_dialog(parent, log_file, char_name=None):
     state = {'fleet': [], 'window_hours': 24,
-             'members': [], 'stats': [], 'wallet': {}, 'loading': False, 'pending': False, 'gen': 0}
+             'members': [], 'stats': [], 'wallet': {}, 'loading': False, 'pending': False, 'gen': 0,
+             'index': None, 'index_info': None, 'progress': None, 'history': False}
     cfg = _load_config()
     saved_hours = cfg.get('dashboard_hours', 24)
     try:
@@ -83,9 +85,7 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
     window_btns = {}
     def set_window(hours):
         state['window_hours'] = hours
-        config = _load_config()
-        config['dashboard_hours'] = hours
-        _save_config(config)
+        update_config(dashboard_hours=hours)
         for k, b in window_btns.items():
             if k == hours:
                 b.config(bg=TEMA["btn_sync"], fg="#ffffff")
@@ -145,9 +145,7 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
             simulation_feedback.config(text="Informe de 0 a 100%.", fg=TEMA["fg_error"])
             return
         state["withdrawal_rate"] = new_rate
-        config = _load_config()
-        config["ess_withdrawal_simulation_rate"] = new_rate
-        _save_config(config)
+        update_config(ess_withdrawal_simulation_rate=new_rate)
         simulation_feedback.config(text="Simulação atualizada", fg=TEMA["fg_hint"])
         display(state.get("stats", []), state.get("since"))
 
@@ -300,6 +298,15 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
         section_title(detail_body, "💳 WALLET ESI · CRÉDITO OBSERVADO", "Por Character ID; crédito líquido não se soma às estimativas do Gamelog.")
         detail_line(detail_body, "Character ID", st.get("character_id", "—"))
         show_wallet_member(st.get("character_id"))
+        summary = (state.get("wallet", {}).get(st.get("character_id")) or {}).get("summary")
+        if summary and st.get('total_isk'):
+            paid = float(summary.get('wallet_credit') or 0)
+            accrued = float(st['total_isk'])
+            ratio = paid / accrued * 100 if accrued else 0.0
+            detail_line(detail_body, "Acumulado (log) × pago (Wallet)",
+                        f"{_fmt_isk(accrued)} × {_fmt_isk(paid)} ISK")
+            detail_line(detail_body, "Razão pago/acumulado", f"{ratio:.2f}%",
+                        TEMA["fg_live"] if 45 <= ratio <= 65 else TEMA["fg_warn"])
         detail_line(detail_body, "Gamelog", "não encontrado" if st.get("error") else "encontrado")
         if st.get('error'):
             section_title(detail_body, "⚠ SEM DADOS")
@@ -328,8 +335,12 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
         detail_line(detail_body, "Período", (f"{st['session_start']:%d/%m %H:%M} – {st['session_end']:%H:%M}" if st.get('session_start') else "—"))
         detail_line(detail_body, "Duração analisada", _fmt_duration(st.get('duration_s', 0)))
         detail_line(detail_body, "Ciclos de 20 min", st.get('cycle_count', 0))
+        if st.get('history'):
+            detail_line(detail_body, "Sessões no período", st.get('sessions', 0))
+            detail_line(detail_body, "Gamelogs agregados", st.get('files', 0))
         detail_line(detail_body, "Entradas de bounty", st.get('bounty_entries', 0))
-        detail_line(detail_body, "Eventos de bounty", len(st.get('bounty_events', [])))
+        detail_line(detail_body, "Eventos de bounty",
+                    st.get('kill_events', len(st.get('bounty_events', []))))
         detail_line(detail_body, "Segundos com bounty", st.get('bounty_seconds', 0))
         section_title(detail_body, "⚔ COMBATE")
         metric_grid(detail_body, [
@@ -349,7 +360,8 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
         alerts = st.get('named_engaged', [])
         bursts = st.get('bursts', [])
         if alerts or bursts:
-            section_title(detail_body, "⚠ ALERTAS E EVENTOS")
+            section_title(detail_body, "⚠ ALERTAS E EVENTOS",
+                          (f"{st['burst_count']} burst(s) no período" if st.get('burst_count') else None))
             for enemy in alerts:
                 detail_line(detail_body, "Oficial nomeado", enemy, TEMA["fg_alerta"])
             for burst in bursts[-5:]:
@@ -376,6 +388,23 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
         ])
         if not observed["complete"]:
             detail_line(detail_body, "Abrangência", "Parcial · não é total completo", TEMA["fg_warn"])
+        if observed["wallet_credit"] and valid_stats:
+            accrued = float(agg["total_isk"])
+            paid = float(observed["wallet_credit"])
+            eco_now = calculate_ess_economy(accrued, state["withdrawal_rate"])
+            projection = float(eco_now["payout_net"])
+            ratio = paid / accrued * 100 if accrued else 0.0
+            gap = (paid - projection) / projection * 100 if projection else 0.0
+            section_title(detail_body, "⚖ ACUMULADO (LOG) × PAGO (WALLET)",
+                          "Bruto do Gamelog comprado ao crédito líquido da ESI. A Wallet cobre ~30 dias.")
+            metric_grid(detail_body, [
+                ("Acumulado no log", _fmt_isk(accrued) + " ISK", TEMA["fg_text"]),
+                ("Pago na Wallet", _fmt_isk(paid) + " ISK", TEMA["fg_live"]),
+                ("Razão pago/acumulado", f"{ratio:.2f}%", TEMA["fg_sync"]),
+                ("Projeção 54%", _fmt_isk(projection) + " ISK", TEMA["fg_normal"]),
+            ])
+            detail_line(detail_body, "Pago × projeção", f"{gap:+.1f}%",
+                        TEMA["fg_live"] if abs(gap) <= 10 else TEMA["fg_warn"])
         section_title(detail_body, "👥 STATUS DOS PERSONAGENS ESI")
         for member in state["members"]:
             cid = member["character_id"]
@@ -565,10 +594,17 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
             card_minute.set(_compact_number(agg['isk_per_min']), "ISK/min · período observado")
             per_minute = {}
             for member in valid:
-                for stamp, isk in member.get("bounty_isk_per_minute", {}).items():
+                for stamp, isk in (member.get("bounty_isk_per_minute") or {}).items():
                     per_minute[stamp] = per_minute.get(stamp, 0) + isk
+            unit = "minuto(s)"
+            if not per_minute:
+                # Histórico: o índice guarda buckets horários, não minutos.
+                for member in valid:
+                    for stamp, isk in (member.get("hour_isk") or {}).items():
+                        per_minute[stamp] = per_minute.get(stamp, 0) + isk
+                unit = "hora(s)"
             card_peak.set(_compact_number(max(per_minute.values(), default=0)),
-                          f"{len(per_minute)} minuto(s) com bounty")
+                          f"{len(per_minute)} {unit} com bounty")
             eco = calculate_ess_economy(agg["total_isk"], state["withdrawal_rate"])
             card_payout.set(_compact_number(eco["payout_net"]), "60% bruto - 10% desconto")
             card_tax.set(_compact_number(eco["payout_tax"]), "10% sobre os 60%")
@@ -629,7 +665,11 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
             state['pending'] = True
             return
         state['loading'] = True
-        status_label.config(text='Analisando Gamelogs…')
+        hours = state['window_hours']
+        history_mode = history.use_history(hours)
+        state['history'] = history_mode
+        status_label.config(text='Indexando Gamelogs…' if history_mode
+                            else 'Analisando Gamelogs…')
         loading_bar.pack(fill='x', before=footer)
         loading_bar.start(12)
         state['gen'] += 1
@@ -642,20 +682,20 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
         timeline.set_data([], None, None)
         clear_detail()
         selected_label.config(text="Atualizando…")
-        tk.Label(detail_body, text="⏳ Analisando logs…", font=("Segoe UI", 9),
+        tk.Label(detail_body, text=("⏳ Lendo o índice dos Gamelogs…" if history_mode
+                                    else "⏳ Analisando logs…"),
+                 font=("Segoe UI", 9),
                  fg=TEMA["fg_hint"], bg=TEMA["bg_header"], padx=12, pady=16).pack(anchor="w")
 
-        hours = state['window_hours']
         since = _utc_now() - timedelta(hours=hours) if hours > 0 else None
 
-        def worker():
-            members = all_members()
+        def _live_stats(members, window):
             stats_list = []
             for m in members:
                 if m.get('log_file') and not m.get('missing'):
                     try:
                         s = build_dashboard(m['log_file'], char=m['name'],
-                                            self_name=m['name'], since=since)
+                                            self_name=m['name'], since=window)
                         s['name'] = m['name']
                         s['character_id'] = m['character_id']
                         stats_list.append(s)
@@ -666,6 +706,30 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
                     stats_list.append({'name': m['name'], 'character_id': m['character_id'],
                                        'error': 'log não encontrado',
                                        'total_isk': 0})
+            return stats_list
+
+        def _history_stats(members, window):
+            index = state.get('index') or history.load_index()
+            progress = {'done': 0, 'total': len(index.get('files') or {})}
+            state['progress'] = progress
+            try:
+                index, info = history.update_index(find_gamelog_dir(), index,
+                                                   progress=progress)
+            except Exception as exc:
+                state['index_info'] = None
+                return [{'name': m['name'], 'character_id': m['character_id'],
+                         'error': f'índice indisponível: {exc}', 'total_isk': 0}
+                        for m in members]
+            finally:
+                state['progress'] = None
+            state['index'] = index
+            state['index_info'] = info
+            return history.fleet_history(index, members, window)
+
+        def worker():
+            members = all_members()
+            stats_list = (_history_stats(members, since) if history_mode
+                          else _live_stats(members, since))
             client_id = str(_load_config().get(
                 "esi_client_id", "34764108f2474609805f8b335740671f")).strip()
             wallets = collect_fleet_wallet(client_id, members, since)
@@ -673,6 +737,11 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
         threading.Thread(target=worker, daemon=True).start()
 
         def poll():
+            progress = state.get('progress')
+            if progress and progress.get('total') and dlg.winfo_exists():
+                status_label.config(
+                    text=f"Indexando Gamelogs {progress.get('done', 0)}/"
+                         f"{progress['total']}…")
             try: got_gen, members_r, stats_r, since_r, wallets_r = q.get_nowait()
             except queue.Empty:
                 if dlg.winfo_exists(): dlg.after(80, poll)
@@ -688,9 +757,18 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
                 loading_bar.pack_forget()
                 display(stats_r, since_r)
                 errors = sum(bool(item.get('error')) for item in stats_r)
-                status_label.config(text=f"Atualizado {_utc_now():%H:%M:%S} UTC · "
-                                    f"{len(members_r)} ESI · {errors} sem Gamelog · "
-                                    f"{summarize_fleet_wallet(members_r, wallets_r)['unavailable']} ESI indisponível")
+                info = state.get('index_info')
+                if history_mode and info:
+                    status_label.config(
+                        text=f"Atualizado {_utc_now():%H:%M:%S} UTC · histórico "
+                             f"{int(hours // 24)}d: {info['total']} arquivos"
+                             f" ({info['skipped']} fora da janela) · "
+                             f"{info['scanned']} relido(s) em {info['seconds']:.1f}s · "
+                             f"{len(members_r)} ESI")
+                else:
+                    status_label.config(text=f"Atualizado {_utc_now():%H:%M:%S} UTC · "
+                                        f"{len(members_r)} ESI · {errors} sem Gamelog · "
+                                        f"{summarize_fleet_wallet(members_r, wallets_r)['unavailable']} ESI indisponível")
                 if state.pop('pending', False): refresh()
         dlg.after(80, poll)
 
