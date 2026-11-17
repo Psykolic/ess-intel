@@ -50,11 +50,15 @@ Mantenha a pasta `evetimer/` ao lado do launcher; não copie o launcher isoladam
 - Credenciais ficam no **Gerenciador de Credenciais do Windows**; nunca são gravadas no projeto.
 
 ### Dashboard
-- Abra com **F4** e confira ISK, dano, eventos, heatmap e Fleet.
+- Abra com **F4** e confira o **recebido líquido**, dano, eventos, heatmap e Fleet.
+- **ESS à parte:** o cartão **ESS acumulado** (40%) e o **Saque do ESS** (70% padrão,
+  configurável) ficam **fora** do total recebido. O **Bounty bruto** fica como referência.
+  Confira que `Recebido + ESS + Desconto = Bounty bruto` (54% + 40% + 6% = 100%).
 - **Histórico:** as janelas **24h** e **3d** agregam **todos** os Gamelogs (limite de 3 dias).
   - Na primeira vez, o índice é construído: a barra mostra `Indexando Gamelogs N/246…` e leva ~3 s. Depois disso, abrir/atualizar leva menos de 1 s.
   - O rodapé informa quantos arquivos estão na janela (e quantos ficaram fora dos 3 dias).
-- **Acumulado × pago:** no painel da Fleet (aba Economia) há a comparação entre o bruto do Gamelog e o crédito líquido da Wallet, com a razão em %. A Wallet cobre ~30 dias.
+- **Recebido × pago:** no painel da Fleet há a comparação entre o **payout líquido projetado
+  (54%)** e o crédito líquido da Wallet, com a razão em % (esperado ~100%). A Wallet cobre ~30 dias.
 - F5 atualiza (só relê arquivos que mudaram).
 
 ## Onde ficam os dados

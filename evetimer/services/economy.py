@@ -11,9 +11,17 @@ PAYOUT_TAX_RATE = Decimal("0.10")
 ESS_RATE = Decimal("0.40")
 ESS_WITHDRAWAL_RATE = Decimal("0.70")
 
+# O que sobra para a carteira: 60% do payout bruto menos 10% de desconto = 54%.
+PAYOUT_NET_RATE = PAYOUT_RATE * (1 - PAYOUT_TAX_RATE)
+
 
 def _round_isk(value):
     return int(Decimal(str(value)).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+
+
+def payout_net_of(gross):
+    """Payout líquido (54%) de um valor bruto do Gamelog, em ISK inteiros."""
+    return _round_isk(Decimal(str(gross)) * PAYOUT_NET_RATE)
 
 
 def calculate_ess_economy(bounty_gross, withdrawal_rate=ESS_WITHDRAWAL_RATE):

@@ -2,6 +2,18 @@
 
 Aplicativo desktop em Python/Tkinter para acompanhar ciclos de ratting e a atividade de bounty no **EVE Online**, com cronômetro, integração com Gamelogs e dashboard visual de personagens/Fleet.
 
+## Novidades da 8.1.3
+
+- **O ESS saiu do total:** o dashboard passou a tratar como **total recebido** o **payout líquido
+  (54% do bounty bruto)**. O **ESS acumulado (40%)** e o **saque do ESS** ficam em cartões próprios,
+  fora desse total — os números não se somam mais na leitura.
+- ISK/h, ISK/min, pico por minuto, gráfico temporal, barras por personagem e o ranking da Fleet
+  passam a usar a mesma base (líquido 54%), então tudo fecha entre si.
+- A comparação com a Wallet virou **recebido projetado × pago na Wallet** (razão esperada ~100%,
+  em vez dos ~54% de antes), que era o efeito de comparar bruto do log com crédito líquido.
+- O detalhamento individual ainda mostra a divisão completa (bounty bruto → payout → desconto →
+  líquido → ESS) como referência; saiu apenas a linha do ESS "não sacado".
+
 ## Novidades da 8.1.2
 
 - **Idade do dado da Wallet no painel da Fleet:** a consolidação mostra o carimbo mais antigo da
@@ -146,13 +158,14 @@ A migração mantém os dados em `~/.evetimer/` e não exige converter os arquiv
 
 ## Dashboard Profissional 2.0
 
-O dashboard agora apresenta **6 KPIs** (ISK total, ISK/h, eventos de bounty,
-dano, ISK/min e pico de ISK por minuto), gráfico temporal de ISK por intervalos,
+O dashboard agora apresenta **6 KPIs** (recebido líquido, ISK/h líquido, eventos de bounty,
+dano, ISK/min líquido e pico líquido por minuto), gráfico temporal de ISK por intervalos,
 heatmap de atividade e análise da Fleet. Os filtros de período incluem
 **1h, 6h, 24h, 3 dias e sessão completa**.
 
-Os valores do gráfico representam **bounties registrados no Gamelog**, não
-pagamentos de carteira confirmados nem o timer da Main Bank do ESS. O ISK/min
+Os valores do gráfico e das barras são os **bounties registrados no Gamelog convertidos no
+payout líquido (54%)**, não pagamentos de carteira confirmados nem o timer da Main Bank do ESS.
+O ESS acumulado e o saque do ESS aparecem à parte, fora do total. O ISK/min
 segue o denominador temporal utilizado nas demais métricas, incluindo pausas.
 Os dados por minuto são agregados durante a leitura já realizada para o
 dashboard; não há uma segunda leitura exclusiva do gráfico.
@@ -165,30 +178,32 @@ A interface ainda precisa de validação visual no Windows.
 
 O dashboard apresenta **estimativas** com as proporções definidas pelo usuário:
 
-- Bounty bruto no Gamelog: 100% (base da projeção).
-- Payout bruto: 60%; desconto sobre essa parcela: 10%; payout líquido: 54% da base.
-- ESS acumulado: 40%; saque estimado: 70% da parte ESS (28% da base).
-- A parcela ESS não sacável na hipótese: 30% do ESS (12% da base).
+- Bounty bruto no Gamelog: 100% (base da projeção, cartão **Bounty bruto**).
+- Payout bruto: 60%; desconto sobre essa parcela: 10%; **payout líquido: 54% da base** —
+  é esse valor que aparece como **Recebido líquido** e é o **total** do dashboard.
+- ESS acumulado: 40%, **fora do total recebido** (cartão **ESS acumulado**).
+- Saque do ESS: percentual configurável do acumulado (70% padrão = 28% da base),
+  mostrado em cartão próprio como **hipótese**.
 
-Exemplo: 100.000.000 ISK de bounty bruto gera 60.000.000 de payout bruto,
-6.000.000 de desconto, 54.000.000 líquidos, 40.000.000 destinados ao ESS
-e 28.000.000 de saque estimado.
+Exemplo: 100.000.000 ISK de bounty bruto geram 60.000.000 de payout bruto,
+6.000.000 de desconto, **54.000.000 recebidos**, 40.000.000 acumulados no ESS
+e 28.000.000 de saque estimado. O ESS não é somado ao recebido: 54 + 40 + 6 = 100.
 
 **Importante:** o somatório corresponde ao período selecionado e **não é o saldo
 real atual do ESS**: o Gamelog não informa saques anteriores, roubos, saldo
 inicial, pagamentos efetivos nem retenções adicionais. A distribuição 60/40
 e os descontos são premissas configuradas no código, não uma leitura da Wallet.
 
-### Simulação de saque configurável
+### Saque do ESS configurável
 
-O cartão **Simulação de saque** substitui o antigo rótulo "Saque ESS (70%)".
-No Dashboard, altere **Simulação saque ESS (%)** entre 0 e 100 e clique em
-**Aplicar**. O padrão é 70%; a preferência é salva em
-`~/.evetimer/config.json` como `ess_withdrawal_simulation_rate`.
+O cartão **Saque do ESS** usa o percentual definido em **Simulação saque ESS (%)**.
+No Dashboard, altere o valor entre 0 e 100 e clique em **Aplicar**. O padrão é
+70%; a preferência é salva em `~/.evetimer/config.json` como
+`ess_withdrawal_simulation_rate`.
 
-Essa configuração afeta apenas os valores simulados no resumo da Fleet e no
-detalhamento individual. Bounty, payout, imposto e ESS estimado permanecem
-inalterados. **A simulação não representa saldo real nem payout confirmado.**
+Essa configuração afeta apenas o valor de saque simulado. Bounty bruto, payout
+líquido, desconto e ESS acumulado permanecem inalterados. **A simulação não
+representa saldo real nem payout confirmado.**
 ## F11 descontinuado
 
 A Wallet in-game exibe o payout com precisão de minuto; por isso o F11 (horário digitado) foi removido. O timer não supõe que o payout ocorreu no segundo zero.

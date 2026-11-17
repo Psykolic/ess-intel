@@ -269,6 +269,21 @@ class EconomyDashboardTests(unittest.TestCase):
         self.assertEqual((e["ess_accrued"], e["ess_withdrawal"], e["ess_not_withdrawn"]),
                          (40_000_000, 28_000_000, 12_000_000))
 
+    def test_ess_stays_out_of_received_total(self):
+        """O total recebido é o payout líquido; o ESS não entra nele."""
+        from decimal import Decimal
+        from evetimer.services.economy import (PAYOUT_NET_RATE, calculate_ess_economy,
+                                               payout_net_of)
+        from evetimer.ui.dashboard import _net
+        e = calculate_ess_economy(100_000_000)
+        self.assertEqual(PAYOUT_NET_RATE, Decimal("0.54"))
+        self.assertEqual(payout_net_of(100_000_000), 54_000_000)
+        self.assertAlmostEqual(_net(1_000), 540.0)
+        # O recebido não contém o ESS: 54% + 40% + 6% de desconto = 100%.
+        self.assertEqual(e["payout_net"] + e["ess_accrued"] + e["payout_tax"],
+                         e["bounty_gross"])
+        self.assertLessEqual(e["payout_net"], e["bounty_gross"] - e["ess_accrued"])
+
     def test_ess_aggregation_individual_and_fleet(self):
         from evetimer.services.economy import calculate_ess_economy
         with tempfile.TemporaryDirectory() as tmp:

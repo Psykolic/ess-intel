@@ -3,6 +3,16 @@
 Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões em SemVer.
 Datas em UTC.
 
+## [Não lançado]
+
+### Alterado
+- **O ESS saiu do total do dashboard**: o total recebido passa a ser o **payout líquido (54%)**;
+  o ESS acumulado (40%) e o saque do ESS ficam em cartões próprios, fora do total.
+- ISK/h, ISK/min, pico por minuto, gráfico temporal, barras e ranking usam a mesma base líquida.
+- Comparação com a Wallet virou **recebido projetado × pago** (razão esperada ~100%).
+- Removida a linha "ESS fora da simulação" do detalhamento individual e da Fleet.
+- 158 testes (152 headless + 6 de GUI) em Python 3.10/3.12/3.13.
+
 ## [8.1.2] — 2026-11-17
 
 ### Adicionado

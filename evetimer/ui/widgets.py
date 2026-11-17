@@ -352,9 +352,10 @@ class _TimelineChart(tk.Frame):
         self._start = self._end = None
         self._bin_seconds = 0
         self._hover_text = ""
+        self._label = "ISK registrado"
         self._tip = _DashboardTooltip(self.canvas, lambda: self._hover_text)
 
-    def set_data(self, stats_list, start, end):
+    def set_data(self, stats_list, start, end, factor=1.0):
         self._start, self._end = start, end
         self._bins, self._bin_seconds = [], 0
         if start is not None and end is not None:
@@ -377,9 +378,11 @@ class _TimelineChart(tk.Frame):
                         idx = int((moment - start).total_seconds() // self._bin_seconds)
                         if 0 <= idx < count:
                             values[idx] += amount
-                self._bins = values
+                self._bins = [v * factor for v in values]
+        label = ("ISK recebido (líquido 54%)" if factor != 1.0 else "ISK registrado")
+        self._label = label
         self.subtitle.config(text=(
-            f"ISK registrado por intervalo • {_bin_label(self._bin_seconds)} por coluna • UTC"
+            f"{label} por intervalo • {_bin_label(self._bin_seconds)} por coluna • UTC"
             if self._bins else "Nenhum bounty no período selecionado"))
         self._redraw()
 
@@ -393,7 +396,7 @@ class _TimelineChart(tk.Frame):
         from_dt = self._start + timedelta(seconds=index * self._bin_seconds)
         to_dt = min(self._end, from_dt + timedelta(seconds=self._bin_seconds))
         value = (f"{from_dt:%d/%m %H:%M} – {to_dt:%H:%M} UTC\n"
-                 f"ISK registrado: {_fmt_isk(self._bins[index])}")
+                 f"{self._label}: {_fmt_isk(self._bins[index])}")
         if value != self._hover_text:
             self._hover_text = value
             self._tip.schedule()
