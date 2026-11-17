@@ -2,6 +2,13 @@
 
 Aplicativo desktop em Python/Tkinter para acompanhar ciclos de ratting e a atividade de bounty no **EVE Online**, com cronômetro, integração com Gamelogs e dashboard visual de personagens/Fleet.
 
+## Novidades da 8.1.2
+
+- **Idade do dado da Wallet no painel da Fleet:** a consolidação mostra o carimbo mais antigo da
+  frota e o próximo giro de cache — `Wallet: dados de 03:14 UTC (75 min atrás) · ESI atualiza
+  ~04:44 UTC`. Sem requisição extra: usa `Last-Modified`/`Expires` que o ESI já envia.
+- **Suíte com 157 testes** (151 headless + 6 de GUI), verde em Python 3.10/3.12/3.13.
+
 ## Novidades da 8.1.1
 
 - **Idade do dado da Wallet no tooltip do selo:** o ESI declara quando gerou o dado

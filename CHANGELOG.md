@@ -3,12 +3,13 @@
 Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões em SemVer.
 Datas em UTC.
 
-## [Não lançado]
+## [8.1.2] — 2026-11-17
 
 ### Adicionado
 - **Idade do dado da Wallet no painel da Fleet**: a consolidação mostra o carimbo mais antigo da
   frota e o próximo giro de cache — `Wallet: dados de 03:14 UTC (75 min atrás) · ESI atualiza
   ~04:44 UTC`. Usa `Last-Modified`/`Expires` que o ESI já envia, sem requisição extra.
+- 157 testes (151 headless + 6 de GUI), verde em Python 3.10/3.12/3.13.
 
 ## [8.1.1] — 2026-11-16
 
