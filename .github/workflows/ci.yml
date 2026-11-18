@@ -57,20 +57,23 @@ jobs:
   windows:
     name: Windows (Python ${{ matrix.python }})
     # O app roda no Windows: esta perna e a garantia de que o alvo real nao quebra.
-    runs-on: windows-latest
+    # Runner proprio: VM Windows 11 (KVM) no e52680v3 — mesmos labels do runner registrado.
+    runs-on: [self-hosted, Windows, X64, ess-build-windows]
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.13"]
+        python: ["3.12"]
     timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
       - name: Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python }}
+        # A VM tem Python 3.12 instalado para todos os usuarios; sem setup-python
+        # para nao depender de download/toolcache no runner self-hosted.
+        run: |
+          python --version
+          python -c "import sys; assert sys.version_info[:2] == (3, 12), sys.version"
 
       - name: Byte-compile
         run: python -m compileall -q evetimer tests EVETimer_Dashboard_Melhorado.py
