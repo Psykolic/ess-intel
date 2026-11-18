@@ -5,7 +5,7 @@ import queue
 import threading
 import time
 import tkinter as tk
-from evetimer.services.alerts import beep
+from evetimer.services.alerts import beep, notify_telegram
 from evetimer.config.constants import TOTAL_SECONDS, WIN_TIMER_COMPACT_H, WIN_TIMER_COMPACT_W, WIN_TIMER_H, WIN_TIMER_ULTRA_H, WIN_TIMER_ULTRA_W, WIN_TIMER_W
 from evetimer.log import _log
 from evetimer.config.storage import _load_config, update_config
@@ -377,8 +377,88 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
         m.add_command(label="  🔄 Sincronizar agora (Wallet)", command=self._sync_wallet_now)
         m.add_separator()
         m.add_command(label="  ◀ Voltar ao menu", command=self._back)
+
+        # Nova opção: Configurar Telegram
+        m.add_separator()
+        m.add_command(label="  📱 Configurar Telegram", command=self._config_telegram)
         try: m.tk_popup(event.x_root, event.y_root)
         finally: m.grab_release()
+
+    def _config_telegram(self):
+        """Abre janela de configuração de Telegram."""
+        cfg = _load_config()
+        token_atual = cfg.get("telegram_token", "")
+        chat_id_atual = cfg.get("telegram_chat_id", "")
+
+        top = tk.Toplevel(self.master)
+        top.title("Configurar Telegram")
+        top.resizable(False, False)
+        top.geometry("300x180+200+200")
+
+        # Token
+        tk.Label(top, text="Token:").pack(anchor="w", padx=10, pady=(10, 0))
+        ent_token = tk.Entry(top, width=30)
+        ent_token.pack(fill="x", padx=10)
+        ent_token.insert(0, token_atual)
+
+        # Chat ID
+        tk.Label(top, text="Chat ID:").pack(anchor="w", padx=10, pady=(10, 0))
+        ent_chat = tk.Entry(top, width=30)
+        ent_chat.pack(fill="x", padx=10)
+        ent_chat.insert(0, chat_id_atual)
+
+        # Frame para botões
+        frame_btn = tk.Frame(top, bg=TEMA["bg"]); frame_btn.pack(fill="x", padx=10, pady=10)
+
+        def on_salvar():
+            token = ent_token.get().strip()
+            chat = ent_chat.get().strip()
+            update_config(telegram_token=token, telegram_chat_id=chat)
+            if self.status_label is not None:
+                self._update_status("Telegram salvo.", TEMA["fg_status"])
+            top.destroy()
+
+        def on_testar():
+            token = ent_token.get().strip()
+            chat = ent_chat.get().strip()
+            try:
+                ok = notify_telegram("ESS: teste de notificação", token=token, chat_id=chat)
+                if ok:
+                    if self.status_label is not None:
+                        self._update_status("Telegram: mensagem enviada.", TEMA["fg_status"])
+                else:
+                    if self.status_label is not None:
+                        self._update_status("Telegram: não configurado ou sem rede.", TEMA["fg_alerta"])
+            except Exception:
+                if self.status_label is not None:
+                    self._update_status("Telegram: erro inesperado.", TEMA["fg_alerta"])
+
+        btn_salvar = tk.Button(frame_btn, text="Salvar", command=on_salvar,
+                               bg=TEMA["btn_start"], fg="#ffffff",
+                               activebackground=TEMA["btn_start_h"],
+                               activeforeground="#ffffff",
+                               relief="flat", bd=0, highlightthickness=0,
+                               font=("Segoe UI", 9, "bold"), cursor="hand2")
+        btn_salvar.pack(side="left", padx=5)
+
+        btn_testar = tk.Button(frame_btn, text="Testar", command=on_testar,
+                                 bg=TEMA["btn_reset"], fg="#ffffff",
+                                 activebackground=TEMA["btn_reset_h"],
+                                 activeforeground="#ffffff",
+                                 relief="flat", bd=0, highlightthickness=0,
+                                 font=("Segoe UI", 9, "bold"), cursor="hand2")
+        btn_testar.pack(side="left", padx=5)
+
+        btn_fechar = tk.Button(top, text="Fechar", command=top.destroy,
+                                bg=TEMA["btn_danger"], fg="#ffffff",
+                                activebackground=TEMA["btn_danger_h"] if "btn_danger_h" in TEMA else TEMA["btn_start_h"],
+                                activeforeground="#ffffff",
+                                relief="flat", bd=0, highlightthickness=0,
+                                font=("Segoe UI", 9, "bold"), cursor="hand2")
+        btn_fechar.pack(fill="x", padx=10, pady=5)
+
+        # Focar no primeiro campo
+        ent_token.focus_set()
 
     def _set_visual(self, mode):
         if mode not in ("full", "compact", "ultra") or mode == self.visual_mode: return
