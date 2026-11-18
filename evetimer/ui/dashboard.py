@@ -17,6 +17,7 @@ from evetimer.services.fleet import esi_fleet_members
 from evetimer.services.esi_fleet_wallet import collect_fleet_wallet, summarize_fleet_wallet
 from evetimer.services.gamelogs import find_gamelog_dir, scan_listeners
 from evetimer.services import history
+from evetimer.services.report import cycle_report
 from evetimer.ui.widgets import _BarChart, _DashboardTooltip, _HeatmapChart, _TimelineChart, _ScrollFrame, _StatCard, _compact_number
 from evetimer.ui.esi_accounts import show_esi_accounts
 
@@ -549,8 +550,21 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
             return
         status_label.config(text=f"CSV salvo em {path}")
 
+    def copy_report_action():
+        hours = state.get('window_hours')
+        label = "tudo" if not hours else f"{hours} h"
+        try:
+            text = cycle_report(state.get('stats', []), window_label=label)
+            dlg.clipboard_clear()
+            dlg.clipboard_append(text)
+        except Exception as exc:
+            status_label.config(text=f"Relatório falhou: {exc}")
+            return
+        status_label.config(text="Relatório copiado para a área de transferência")
+
     mk_btn("🔄 Recalcular (F5)", lambda: refresh(), primary=True).pack(side="right")
     mk_btn("Exportar CSV", export_csv_action).pack(side="right", padx=(0, 6))
+    mk_btn("Copiar relatório", copy_report_action).pack(side="right", padx=(0, 6))
     mk_btn("Fechar", dlg.destroy).pack(side="right", padx=(0, 6))
 
     # ---- helpers ----
