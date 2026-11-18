@@ -9,7 +9,7 @@ from evetimer.services.alerts import beep
 from evetimer.config.constants import TOTAL_SECONDS, WIN_TIMER_COMPACT_H, WIN_TIMER_COMPACT_W, WIN_TIMER_H, WIN_TIMER_ULTRA_H, WIN_TIMER_ULTRA_W, WIN_TIMER_W
 from evetimer.log import _log
 from evetimer.config.storage import _load_config, update_config
-from evetimer.config.theme import TEMA
+from evetimer.config.theme import TEMA, TEMA_CLARO, tema
 from evetimer.core.cycle import IDLE
 from evetimer.core.timer import TimerCycleMixin, format_remaining
 from evetimer.services.clock import _estimate_now, _utc_now_corrected
@@ -68,6 +68,10 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
         self._cycle_mode = cfg.get("cycle_mode", "log_wallet")
         if self._cycle_mode not in ("log_wallet", "legacy"):
             self._cycle_mode = "log_wallet"
+        tema_salvo = cfg.get("theme")
+        if tema(tema_salvo) is TEMA_CLARO:
+            TEMA.clear()
+            TEMA.update(TEMA_CLARO)
         self._visual_var = tk.StringVar(value=self.visual_mode)
         self.live_label = None; self.title_label = None; self.label = None
         self.confidence_label = None
@@ -352,6 +356,16 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
         m.add_radiobutton(label="  Visual: Ultra compacto", variable=self._visual_var,
                           value="ultra", command=lambda: self._set_visual("ultra"))
         m.add_separator()
+
+        # Submenu Tema
+        tema_var = tk.StringVar(value=_load_config().get("theme", "escuro"))
+        m_tema = tk.Menu(m, tearoff=0)
+        m_tema.add_radiobutton(label="  Escuro", variable=tema_var, value="escuro",
+                               command=lambda: self._on_tema("escuro"))
+        m_tema.add_radiobutton(label="  Claro", variable=tema_var, value="claro",
+                               command=lambda: self._on_tema("claro"))
+        m.add_cascade(label="  Tema", menu=m_tema)
+
         m.add_command(label="  ▶ Iniciar / ⏸ Pausar (F9)", command=self.toggle)
         m.add_command(label="  ⏱  Novo ciclo / Payout recebido (F6)", command=self._new_cycle_payout)
         m.add_command(label="  📊 Dashboard do log (F4)", command=self._open_dashboard)
@@ -371,6 +385,10 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
         self.visual_mode = mode
         update_config(visual_mode=mode)
         self._build_ui()
+
+    def _on_tema(self, tema_nome):
+        update_config(theme=tema_nome)
+        self._update_status("Tema aplicado ao reabrir o aplicativo.", TEMA["fg_status"])
 
     def destroy(self):
         self._stop_log_watch()
