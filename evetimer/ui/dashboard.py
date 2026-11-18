@@ -11,7 +11,7 @@ from evetimer.config.theme import TEMA
 from evetimer.core.metrics import (_aggregate_fleet, _fmt_duration, _fmt_isk,
                                    character_ranking, wallet_age_line, daily_summary)
 from evetimer.core.timekeeping import _utc_now
-from evetimer.services.analytics import build_dashboard
+from evetimer.services.analytics import build_dashboard, dados_parados
 from evetimer.services.economy import PAYOUT_NET_RATE, calculate_ess_economy
 from evetimer.services.fleet import esi_fleet_members
 from evetimer.services.esi_fleet_wallet import collect_fleet_wallet, summarize_fleet_wallet
@@ -89,6 +89,11 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
                                    bg=TEMA["bg"], fg=TEMA["fg_text"],
                                    font=("Segoe UI", 9), anchor="w", padx=12)
     daily_summary_label.pack(fill="x", padx=12, pady=(0, 4))
+
+    parada_label = tk.Label(dlg, text="",
+                            bg=TEMA["bg"], fg=TEMA["fg_hint"],
+                            font=("Segoe UI", 9), anchor="w", padx=12)
+    parada_label.pack(fill="x", padx=12, pady=(0, 4))
 
     window_box = tk.Frame(controls, bg=TEMA["bg"])
     window_box.pack(side="left")
@@ -706,6 +711,18 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
         detail_state['selected'] = previous
         render_selector(stats_list)
         daily_summary_label.config(text=daily_summary(stats_list))
+
+        # Calcular último session_end entre todos os stats
+        ultimos = [s.get('session_end') for s in stats_list if s.get('session_end')]
+        ultimo = max(ultimos) if ultimos else None
+
+        resultado = dados_parados(_utc_now(), ultimo, limite_min=20)
+        if resultado["parado"]:
+            cor = TEMA["fg_warn"]
+        else:
+            cor = TEMA["fg_hint"]
+        parada_label.config(text=resultado["mensagem"], fg=cor)
+
         if previous == '__fleet__':
             render_fleet_detail(stats_list)
         else:
