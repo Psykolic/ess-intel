@@ -522,7 +522,20 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
         b.bind("<Enter>", lambda _e: b.config(bg=b._h))
         b.bind("<Leave>", lambda _e: b.config(bg=b._n))
         return b
+    def export_csv_action():
+        stats_list = state.get('stats', [])
+        if not stats_list:
+            status_label.config(text="Exportar CSV: sem dados")
+            return
+        try:
+            path = history.export_csv(stats_list)
+        except OSError as exc:
+            status_label.config(text=f"Exportar CSV falhou: {exc}")
+            return
+        status_label.config(text=f"CSV salvo em {path}")
+
     mk_btn("🔄 Recalcular (F5)", lambda: refresh(), primary=True).pack(side="right")
+    mk_btn("Exportar CSV", export_csv_action).pack(side="right", padx=(0, 6))
     mk_btn("Fechar", dlg.destroy).pack(side="right", padx=(0, 6))
 
     # ---- helpers ----
