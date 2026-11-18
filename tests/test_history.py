@@ -278,7 +278,7 @@ class CsvExport(unittest.TestCase):
             stats_a = self._make_stats("A",
                 sessions=3, cycle_count=5, duration_s=120,
                 total_isk=10_000_000, isk_per_hour=3000000,
-                biggest_bounty=5_000_000, kill_events=8,
+                biggest_bounty=(5_000_000, 1234), kill_events=8,
                 damage_dealt=2000, damage_taken=500)
             stats_b = self._make_stats("B",
                 sessions=2, cycle_count=3, duration_s=80,

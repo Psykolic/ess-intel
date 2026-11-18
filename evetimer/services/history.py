@@ -439,6 +439,10 @@ def export_csv(stats_list, destination=None):
         writer = csv.writer(f)
         writer.writerow(columns)
         for stats in (stats_list or []):
+            # biggest_bounty e (isk, ts) no formato real; o CSV leva so o ISK
+            bounty = stats.get("biggest_bounty")
+            if isinstance(bounty, (tuple, list)):
+                bounty = bounty[0] if bounty else None
             row = [
                 stats.get("name", ""),
                 stats.get("sessions", 0),
@@ -446,7 +450,7 @@ def export_csv(stats_list, destination=None):
                 stats.get("duration_s", 0),
                 stats.get("total_isk", 0),
                 stats.get("isk_per_hour", 0.0),
-                "" if stats.get("biggest_bounty") is None else stats["biggest_bounty"],
+                "" if bounty is None else bounty,
                 stats.get("kill_events", 0),
                 stats.get("damage_dealt", 0),
                 stats.get("damage_taken", 0),
