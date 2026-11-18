@@ -12,7 +12,7 @@ from evetimer.core.metrics import (_aggregate_fleet, _fmt_duration, _fmt_isk,
                                    character_ranking, wallet_age_line, daily_summary)
 from evetimer.core.timekeeping import _utc_now
 from evetimer.services.analytics import build_dashboard, dados_parados
-from evetimer.services.economy import PAYOUT_NET_RATE, calculate_ess_economy
+from evetimer.services.economy import PAYOUT_NET_RATE, calculate_ess_economy, ESS_WITHDRAWAL_RATE
 from evetimer.services.fleet import esi_fleet_members
 from evetimer.services.esi_fleet_wallet import collect_fleet_wallet, summarize_fleet_wallet
 from evetimer.services.gamelogs import find_gamelog_dir, scan_listeners
@@ -28,17 +28,12 @@ def _net(value):
 
 
 def show_dashboard_dialog(parent, log_file, char_name=None):
+    cfg = _load_config()
+    saved_hours = cfg.get('dashboard_hours', 24)
     state = {'fleet': [], 'window_hours': 24,
              'members': [], 'stats': [], 'wallet': {}, 'loading': False, 'pending': False, 'gen': 0,
              'index': None, 'index_info': None, 'progress': None, 'history': False}
-    cfg = _load_config()
-    saved_hours = cfg.get('dashboard_hours', 24)
-    try:
-        rate = float(cfg.get('ess_withdrawal_simulation_rate', 0.70))
-        if not (0 <= rate <= 1): raise ValueError('taxa fora do intervalo')
-    except (TypeError, ValueError):
-        rate = 0.70
-    state['withdrawal_rate'] = rate
+    state['withdrawal_rate'] = float(ESS_WITHDRAWAL_RATE)
     if saved_hours in [option[0] for option in WINDOW_OPTIONS]: state['window_hours'] = saved_hours
     q = queue.Queue()
 
@@ -138,38 +133,10 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
     tk.Label(fleet_box, text="Fleet ESI:", font=("Segoe UI", 8, "bold"),
              fg=TEMA["fg_hint"], bg=TEMA["bg"]).pack(side="right", padx=(0, 4))
 
-    # Simulação explícita — não altera Wallet, saldos ou cronômetro.
-    simulation_row = tk.Frame(dlg, bg=TEMA["bg"])
-    simulation_row.pack(fill="x", padx=12, pady=(0, 5))
-    tk.Label(simulation_row, text="Simulação saque ESS (%):", bg=TEMA["bg"],
-             fg=TEMA["fg_hint"], font=("Segoe UI", 8)).pack(side="left")
-    withdrawal_var = tk.StringVar(value=f"{state['withdrawal_rate'] * 100:g}")
-    withdrawal_entry = tk.Entry(simulation_row, width=6, textvariable=withdrawal_var,
-                                bg=TEMA["bg_header"], fg=TEMA["fg_text"],
-                                insertbackground=TEMA["fg_text"], justify="center")
-    withdrawal_entry.pack(side="left", padx=(6, 5))
-    simulation_feedback = tk.Label(simulation_row, text="Hipótese, não saldo real",
-                                   bg=TEMA["bg"], fg=TEMA["fg_hint"], font=("Segoe UI", 8))
-    simulation_feedback.pack(side="left", padx=8)
-
-    def apply_withdrawal_simulation(_event=None):
-        try:
-            raw = withdrawal_var.get().strip().replace(",", ".")
-            value = float(raw)
-            new_rate = value / 100
-            calculate_ess_economy(100, new_rate)  # valida 0..100 e finitude
-        except (ValueError, TypeError):
-            simulation_feedback.config(text="Informe de 0 a 100%.", fg=TEMA["fg_error"])
-            return
-        state["withdrawal_rate"] = new_rate
-        update_config(ess_withdrawal_simulation_rate=new_rate)
-        simulation_feedback.config(text="Simulação atualizada", fg=TEMA["fg_hint"])
-        display(state.get("stats", []), state.get("since"))
-
-    tk.Button(simulation_row, text="Aplicar", command=apply_withdrawal_simulation,
-              bg=TEMA["btn_sync"], fg="#ffffff", relief="flat", bd=0,
-              font=("Segoe UI", 8), padx=8).pack(side="left")
-    withdrawal_entry.bind("<Return>", apply_withdrawal_simulation)
+    # Taxa fixa — regra do jogo 70%
+    tk.Label(dlg, text="Taxa de saque do ESS: 70% (regra do jogo)",
+             bg=TEMA["bg"], fg=TEMA["fg_hint"], font=("Segoe UI", 8),
+             anchor="w").pack(fill="x", padx=12, pady=(0, 5))
 
     # Cards
     cards_row = tk.Frame(dlg, bg=TEMA["bg"])
@@ -208,7 +175,7 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
     _DashboardTooltip(card_payout, "Bounty bruto registrado no Gamelog: base de todas as estimativas. Inclui os 40% que vão para o ESS — por isso não é o valor recebido.")
     _DashboardTooltip(card_tax, "Desconto estimado: 10% dos 60% destinados ao payout = 6% do bounty bruto.")
     _DashboardTooltip(card_ess, "Acumulado teórico no período filtrado: 40% do bounty bruto. Fica fora do total recebido. NÃO representa saldo atual da Main Bank ou Reserve Bank.")
-    _DashboardTooltip(card_withdraw, "Hipótese de saque: percentual configurável (70% padrão) do ESS acumulado. Não confirma pagamento, saldo ou roubo.")
+    _DashboardTooltip(card_withdraw, "Taxa fixa: regra do jogo (70%). O valor em ISK é projeção do Gamelog (40% do bounty bruto × 70%), não saldo do banco do ESS.")
 
     # Wallet ESI observada fica em cartões separados das estimativas Gamelog.
     esi_row = tk.Frame(dlg, bg=TEMA["bg"])
@@ -667,7 +634,7 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
             card_tax.set(_compact_number(eco["payout_tax"]), "10% sobre os 60%")
             card_ess.set(_compact_number(eco["ess_accrued"]), "40% · fora do total recebido")
             card_withdraw.set(_compact_number(eco["ess_withdrawal"]),
-                              f"{state['withdrawal_rate'] * 100:g}% do acumulado · hipótese")
+                              "70% do acumulado · regra do jogo")
         else:
             for c in dashboard_cards:
                 c.set("—", "sem dados")
