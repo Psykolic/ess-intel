@@ -31,8 +31,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = "ess-eve-timer"
 
-# O que vai para o tester. Ferramentas de desenvolvimento (tools/, .github/)
-# ficam fora: nao ajudam em nada no teste e so aumentam o pacote.
+# O que vai para o tester. Ferramentas de desenvolvimento ficam fora
+# do pacote final de entrega, mas build_release.py e necessario para
+# os testes de validacao do MANIFEST.
 INCLUDE_FILES = (
     "EVETimer_Dashboard_Melhorado.py",
     "EVETimer_Dashboard_Melhorado.pyw",
@@ -40,6 +41,7 @@ INCLUDE_FILES = (
     "CHANGELOG.md",
     "TESTE.md",
     "requirements-esi.txt",
+    "tools/build_release.py",
 )
 INCLUDE_DIRS = ("evetimer", "docs", "tests")
 EXCLUDED_DIRS = {"__pycache__", ".git", ".venv", "venv", "dist", "build"}
@@ -217,6 +219,44 @@ def verify(destination: Path, root_name: str) -> None:
             raise SystemExit("falha na validacao do MANIFEST")
         if checked == 0:
             raise SystemExit("MANIFEST.txt sem entradas de arquivo")
+
+        # --- detecção de arquivos extras fora do MANIFEST ---
+        # conjunto de caminhos relativos listados no MANIFEST
+        listed: set[str] = set()
+        for line in lines[header + 1:]:
+            line = line.strip()
+            if not line:
+                continue
+            match = entry_re.match(line)
+            if not match:
+                continue
+            listed.add(Path(match.group(3)).as_posix())
+
+        # conjunto de arquivos realmente presentes no pacote (excluindo MANIFEST, __pycache__, .pyc)
+        actual: set[str] = set()
+        pkg_dir = package
+        for root, dirs, files in os.walk(pkg_dir):
+            # garantir que root seja Path para operacoes abaixo
+            root_path = Path(root)
+            # pular __pycache__
+            if ("__pycache__" in root_path.relative_to(pkg_dir).parts):
+                dirs.clear()
+                continue
+            for f in files:
+                if f.endswith((".pyc", ".pyo")):
+                    continue
+                full = Path(root) / f
+                rel = full.relative_to(pkg_dir).as_posix()
+                if rel == "MANIFEST.txt":
+                    continue
+                actual.add(rel)
+
+        extras = actual - listed
+        if extras:
+            exemplos = sorted(extras)[:3]
+            raise SystemExit(
+                f"arquivo(s) no pacote não listado(s) no MANIFEST: {exemplos}"
+            )
 
         print(f"  manifest ok ({checked} arquivos)")
 
