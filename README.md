@@ -265,3 +265,11 @@ página) ou **indisponível** (acesso negado, token expirado, rede, etc.).
 A leitura é sob demanda (F5 e conexão/desconexão), em threads, respeita
 cache/ETag da CCP, consulta no máximo 3 páginas por personagem e marca
 claramente totais incompletos. Não altera F6, F8, F9, F12 nem o cronômetro.
+
+## CI
+
+**Linux:** runner self-hosted `e52680v3-ess`, matriz 3.10/3.12/3.13, roda `make check` (lint + testes + GUI sob Xvfb) e gera o pacote.
+
+**Windows:** runner self-hosted `e52680v3-win`, uma VM Windows 11 LTSC (KVM) no mesmo host, Python 3.12, roda a mesma suíte + fingerprints.
+
+**Release:** tag `v*` publica o ZIP gerado no Linux.
