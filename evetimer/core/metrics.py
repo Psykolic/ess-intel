@@ -1,5 +1,38 @@
 """EVE Timer: core.metrics."""
 
+
+def character_ranking(stats_list):
+    """Ordena os personagens por ISK/hora (maior primeiro).
+
+    Ignora entradas com ``error`` preenchido e nomes vazios.
+    Retorna uma lista de dicionários com as chaves:
+        name, isk_per_hour, cycles, uptime_s, total_isk.
+
+    O ``cycles`` vem de ``cycle_count`` e ``uptime_s`` de ``duration_s``.
+    Empates em ``isk_per_hour`` são desempatados por ``name`` (crescente).
+    A função é pura: não altera os dicionários recebidos.
+    """
+    # Filtra entradas inválidas (error preenchido ou nome vazio)
+    valid = [
+        s for s in stats_list
+        if not s.get('error') and s.get('name', '').strip()
+    ]
+
+    # Constrói a lista de ranking (cópia, não modifica os originais)
+    result = []
+    for s in valid:
+        result.append({
+            'name': s['name'],
+            'isk_per_hour': s.get('isk_per_hour', 0),
+            'cycles': s.get('cycle_count', 0),
+            'uptime_s': s.get('duration_s', 0),
+            'total_isk': int(s.get('total_isk', 0) or 0),
+        })
+
+    # Ordena por isk_per_hour decrescente, depois por name crescente
+    result.sort(key=lambda r: (-r['isk_per_hour'], r['name'].lower()))
+    return result
+
 from datetime import datetime, timezone
 import time
 
