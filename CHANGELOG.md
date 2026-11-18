@@ -6,6 +6,8 @@ Datas em UTC.
 ## [Não lançado]
 
 - `alerts.py`: adicionada função `notify_telegram()` para envio opcional de mensagem por Telegram ao fechar ciclo.
+- `services/analytics.py`: `dados_parados()` sinaliza quando o app está sem eventos.
+
 
 ## [8.1.4] — 2026-11-18
 

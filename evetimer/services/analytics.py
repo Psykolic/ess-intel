@@ -1,11 +1,43 @@
 """EVE Timer: services.analytics."""
 
 import os
+from datetime import datetime
 from evetimer.config.constants import TOTAL_SECONDS, _BOUNTY_ISK_RE, _DEALT_RE, _NAMED_OFFICERS, _TAKEN_RE
 from evetimer.core.metrics import _count_all_bursts, _is_npc
 from evetimer.core.timekeeping import _extract_ts
 from evetimer.services.payouts import _load_payouts
 from evetimer.services.economy import calculate_ess_economy
+
+
+def dados_parados(agora, ultimo_evento, limite_min=20):
+    """Indica se o app está sem eventos há mais que o limite.
+
+    Devolve {"parado": bool, "minutos": int|None, "mensagem": str}.
+
+    Trata ``datetime`` com ou sem tz.
+    """
+    if ultimo_evento is None:
+        return {"parado": False, "minutos": None, "mensagem": "Sem dados ainda."}
+
+    # Normalizar ambos a "naive" para comparacao segura
+    if getattr(ultimo_evento, "tzinfo", None) is not None:
+        agora = agora.replace(tzinfo=None)
+        ultimo_evento = ultimo_evento.replace(tzinfo=None)
+    if getattr(agora, "tzinfo", None) is not None:
+        ultimo_evento = ultimo_evento.replace(tzinfo=None)
+        agora = agora.replace(tzinfo=None)
+
+    delta_min = (agora - ultimo_evento).total_seconds() / 60
+    minutos = max(0, int(delta_min))
+
+    parado = minutos > limite_min
+
+    if parado:
+        mensagem = f"Sem eventos há {minutos} min."
+    else:
+        mensagem = f"Dados atualizados há {minutos} min."
+
+    return {"parado": parado, "minutos": minutos, "mensagem": mensagem}
 
 
 def build_dashboard(log_file, payouts=None, char=None, self_name=None, since=None):
