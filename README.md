@@ -273,3 +273,9 @@ claramente totais incompletos. Não altera F6, F8, F9, F12 nem o cronômetro.
 **Windows:** runner self-hosted `e52680v3-win`, uma VM Windows 11 LTSC (KVM) no mesmo host, Python 3.12, roda a mesma suíte + fingerprints.
 
 **Release:** tag `v*` publica o ZIP gerado no Linux.
+
+## Agente autônomo
+
+- **Como criar uma tarefa:** abrir issue com o template **Tarefa para o agente** (label `ess-agent`).
+- **O que o agente faz:** worktree isolado, patch com OpenCode, `make check` (lint + testes + GUI sob Xvfb), PR; merge automático apenas para docs/testes pequenos ou código pequeno aprovado na revisão automática.
+- **Onde acompanhar:** painel `/dev/` e labels `^Ggent-done` / `^Ggent-needs-review`.
