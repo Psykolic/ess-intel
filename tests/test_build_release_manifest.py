@@ -155,6 +155,10 @@ def _make_zip(tmpdir: str, root_name: str,
     return Path(zip_path)
 
 
+@unittest.skipUnless(
+    _BUILD_RELEASE_PATH.is_file(),
+    "tools/build_release.py nao vai no pacote de entrega",
+)
 class VerifyManifestTests(unittest.TestCase):
     """Testes que chamam verify() importado por caminho."""
 

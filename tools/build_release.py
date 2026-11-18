@@ -31,9 +31,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = "ess-eve-timer"
 
-# O que vai para o tester. Ferramentas de desenvolvimento ficam fora
-# do pacote final de entrega, mas build_release.py e necessario para
-# os testes de validacao do MANIFEST.
+# O que vai para o tester. Ferramentas de desenvolvimento (tools/, .github/)
+# ficam fora: nao ajudam em nada no teste e so aumentam o pacote.
 INCLUDE_FILES = (
     "EVETimer_Dashboard_Melhorado.py",
     "EVETimer_Dashboard_Melhorado.pyw",
@@ -41,7 +40,6 @@ INCLUDE_FILES = (
     "CHANGELOG.md",
     "TESTE.md",
     "requirements-esi.txt",
-    "tools/build_release.py",
 )
 INCLUDE_DIRS = ("evetimer", "docs", "tests")
 EXCLUDED_DIRS = {"__pycache__", ".git", ".venv", "venv", "dist", "build"}
