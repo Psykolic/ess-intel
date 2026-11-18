@@ -3,12 +3,12 @@
 Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões em SemVer.
 Datas em UTC.
 
-## [N??o lan??ado]
+## [Não lançado]
 
 ### Adicionado
 
-- **Configura????o do Telegram na interface**: o menu do timer abre uma janela com token/chat, com bot??es Salvar e Testar.
-- **Aviso de app sem dados no dashboard**: linha "Sem eventos h?? N min." quando o ??ltimo registro passa de 20 minutos.
+- **Configuração do Telegram na interface**: o menu do timer abre uma janela com token/chat, com botões Salvar e Testar.
+- **Aviso de app sem dados no dashboard**: linha "Sem eventos há N min." quando o último registro passa de 20 minutos.
 
 ## [8.1.5] — 2026-11-18
 
