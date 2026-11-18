@@ -9,7 +9,7 @@ from evetimer.config.constants import WINDOW_OPTIONS
 from evetimer.config.storage import _load_config, update_config
 from evetimer.config.theme import TEMA
 from evetimer.core.metrics import (_aggregate_fleet, _fmt_duration, _fmt_isk,
-                                   wallet_age_line)
+                                   wallet_age_line, daily_summary)
 from evetimer.core.timekeeping import _utc_now
 from evetimer.services.analytics import build_dashboard
 from evetimer.services.economy import PAYOUT_NET_RATE, calculate_ess_economy
@@ -83,6 +83,11 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
     # Controls: window + fleet
     controls = tk.Frame(dlg, bg=TEMA["bg"])
     controls.pack(fill="x", padx=12, pady=(10, 4))
+
+    daily_summary_label = tk.Label(dlg, text="Hoje: sem ciclos",
+                                   bg=TEMA["bg"], fg=TEMA["fg_text"],
+                                   font=("Segoe UI", 9), anchor="w", padx=12)
+    daily_summary_label.pack(fill="x", padx=12, pady=(0, 4))
 
     window_box = tk.Frame(controls, bg=TEMA["bg"])
     window_box.pack(side="left")
@@ -676,6 +681,7 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
             previous = '__fleet__'
         detail_state['selected'] = previous
         render_selector(stats_list)
+        daily_summary_label.config(text=daily_summary(stats_list))
         if previous == '__fleet__':
             render_fleet_detail(stats_list)
         else:
