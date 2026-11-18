@@ -9,7 +9,7 @@ from evetimer.config.constants import WINDOW_OPTIONS
 from evetimer.config.storage import _load_config, update_config
 from evetimer.config.theme import TEMA
 from evetimer.core.metrics import (_aggregate_fleet, _fmt_duration, _fmt_isk,
-                                   wallet_age_line, daily_summary)
+                                   character_ranking, wallet_age_line, daily_summary)
 from evetimer.core.timekeeping import _utc_now
 from evetimer.services.analytics import build_dashboard
 from evetimer.services.economy import PAYOUT_NET_RATE, calculate_ess_economy
@@ -476,6 +476,16 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
             section_title(detail_body, "⚠ LOGS NÃO ENCONTRADOS")
             for name in missing:
                 detail_line(detail_body, "Personagem", name, TEMA["fg_alerta"])
+
+        ranking = character_ranking(valid_stats)
+        section_title(detail_body, "RANKING POR PERSONAGEM")
+        if not ranking:
+            detail_line(detail_body, "", "Sem dados no período.", TEMA["fg_hint"])
+        else:
+            for member in ranking[:6]:
+                detail_line(detail_body, member['name'],
+                            f"{_fmt_isk(member['isk_per_hour'])} · {member['cycles']} ciclos",
+                            TEMA["fg_sync"])
 
     def render_selector(stats_list):
         for widget in selector_frame.winfo_children(): widget.destroy()
