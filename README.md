@@ -279,3 +279,5 @@ claramente totais incompletos. Não altera F6, F8, F9, F12 nem o cronômetro.
 - **Como criar uma tarefa:** abrir issue com o template **Tarefa para o agente** (label `ess-agent`).
 - **O que o agente faz:** worktree isolado, patch com OpenCode, `make check` (lint + testes + GUI sob Xvfb), PR; merge automático apenas para docs/testes pequenos ou código pequeno aprovado na revisão automática.
 - **Onde acompanhar:** painel `/dev/` e labels `agent-done` / `agent-needs-review`.
+- o painel em tempo real fica em `/dev/` e mostra o fluxo issue → agente → gate → PR → CI;
+- o timer roda a cada 5 minutos e pausa com `systemctl --user stop ess-agent.timer`.
