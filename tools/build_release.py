@@ -169,6 +169,58 @@ def verify(destination: Path, root_name: str) -> None:
         package = Path(tmp) / root_name
         print(f"  extraido em {package}")
 
+        # --- validacao do MANIFEST.txt ---
+        manifest_path = package / "MANIFEST.txt"
+        if not manifest_path.is_file():
+            raise SystemExit("MANIFEST.txt nao encontrado no pacote")
+
+        # o cabecalho tem 4 linhas de metadados, uma vazia e a linha de colunas;
+        # em vez de contar linhas, reconhece as entradas pelo formato
+        lines = manifest_path.read_text(encoding="utf-8").splitlines()
+        try:
+            header = next(i for i, ln in enumerate(lines) if ln.split()[:1] == ["sha256"])
+        except StopIteration:
+            raise SystemExit("MANIFEST.txt sem cabecalho de colunas")
+
+        entry_re = re.compile(r"^([0-9a-f]{64})\s+(\d+)\s+(.+)$")
+        errors: list[str] = []
+        checked = 0
+        for line in lines[header + 1:]:
+            line = line.strip()
+            if not line:
+                continue
+            match = entry_re.match(line)
+            if not match:
+                errors.append(f"linha mal formatada no MANIFEST: {line}")
+                continue
+            expected_hash = match.group(1)
+            expected_size = int(match.group(2))
+            rel_path = match.group(3)
+            checked += 1
+
+            file_path = package / rel_path
+            if not file_path.is_file():
+                errors.append(f"arquivo faltando: {rel_path}")
+                continue
+            actual_size = file_path.stat().st_size
+            if actual_size != expected_size:
+                errors.append(
+                    f"tamanho divergente em {rel_path}: "
+                    f"esperado {expected_size}, obtido {actual_size}")
+                continue
+            if sha256_of(file_path) != expected_hash:
+                errors.append(f"hash divergente em {rel_path}")
+
+        if errors:
+            for err in errors:
+                print(f"  ERRO: {err}", file=sys.stderr)
+            raise SystemExit("falha na validacao do MANIFEST")
+        if checked == 0:
+            raise SystemExit("MANIFEST.txt sem entradas de arquivo")
+
+        print(f"  manifest ok ({checked} arquivos)")
+
+        # --- resto do verify ja existente ---
         compile_cmd = [sys.executable, "-B", "-m", "compileall", "-q",
                        "evetimer", "tests", "EVETimer_Dashboard_Melhorado.py"]
         result = subprocess.run(compile_cmd, cwd=package, capture_output=True, text=True)
