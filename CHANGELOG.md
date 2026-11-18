@@ -3,7 +3,7 @@
 Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões em SemVer.
 Datas em UTC.
 
-## [Não lançado]
+## [8.1.4] — 2026-11-18
 
 ### Alterado
 - **O ESS saiu do total do dashboard**: o total recebido passa a ser o **payout líquido (54%)**;
