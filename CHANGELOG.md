@@ -3,7 +3,7 @@
 Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões em SemVer.
 Datas em UTC.
 
-## [Não lançado]
+## [8.1.5] — 2026-11-18
 
 - `alerts.py`: adicionada função `notify_telegram()` para envio opcional de mensagem por Telegram ao fechar ciclo.
 - `services/analytics.py`: `dados_parados()` sinaliza quando o app está sem eventos.
