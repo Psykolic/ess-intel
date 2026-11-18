@@ -2,6 +2,7 @@
 
 import json
 import os
+import csv
 import tempfile
 import unittest
 from datetime import datetime, timedelta
@@ -260,6 +261,113 @@ class FleetAggregation(unittest.TestCase):
         stats = [{"total_isk": 10, "kill_events": 5, "bounty_events": [{}, {}]},
                  {"total_isk": 10, "bounty_events": [{}, {}, {}]}]
         self.assertEqual(_aggregate_fleet(stats)["kills"], 8)
+
+
+class CsvExport(unittest.TestCase):
+    """Testes para a fun��o export_csv do modulo history."""
+
+    def _make_stats(self, name, **overrides):
+        """Cria stats a partir de _empty_stats com overrides."""
+        s = history._empty_stats(name=name)
+        s.update(overrides)
+        return s
+
+    def test_export_com_cabecalho_e_dois_registros(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            csv_path = os.path.join(tmp, "historico-test.csv")
+            stats_a = self._make_stats("A",
+                sessions=3, cycle_count=5, duration_s=120,
+                total_isk=10_000_000, isk_per_hour=3000000,
+                biggest_bounty=5_000_000, kill_events=8,
+                damage_dealt=2000, damage_taken=500)
+            stats_b = self._make_stats("B",
+                sessions=2, cycle_count=3, duration_s=80,
+                total_isk=5_000_000, isk_per_hour=2000000,
+                biggest_bounty=None, kill_events=5,
+                damage_dealt=1000, damage_taken=300)
+            stats_list = [stats_a, stats_b]
+            csv_path = history.export_csv(stats_list, destination=csv_path)
+            self.assertTrue(os.path.isfile(csv_path))
+            with open(csv_path, encoding="utf-8", newline="") as f:
+                reader = csv.reader(f)
+                rows = list(reader)
+            self.assertEqual(len(rows), 3)  # header + 2 data rows
+            self.assertEqual(rows[0], ["personagem", "sessoes", "ciclos",
+                                        "duracao_s", "isk_total",
+                                        "isk_por_hora", "maior_bounty",
+                                        "kills", "dano_causado", "dano_recebido"])
+            self.assertEqual(rows[1][0], "A")   # personagem
+            self.assertEqual(int(rows[1][1]), 3)     # sessoes
+            self.assertEqual(int(rows[1][2]), 5)     # ciclos
+            self.assertEqual(int(rows[1][3]), 120)   # duracao_s
+            self.assertEqual(int(rows[1][4]), 10_000_000)  # isk_total
+            self.assertEqual(int(rows[1][5]), 3000000)     # isk_por_hora
+            self.assertEqual(rows[1][6], "5000000")          # maior_bounty (5_000_000)
+            self.assertEqual(int(rows[1][7]), 8)           # kills (kill_events)
+            self.assertEqual(int(rows[1][8]), 2000)        # dano_causado
+            self.assertEqual(int(rows[1][9]), 500)         # dano_recebido
+            self.assertEqual(rows[2][0], "B")
+            self.assertEqual(rows[2][6], "")         # maior_bounty None -> vazia
+
+    def test_destino_padrao_em_data_dir(self):
+        """Sem destino, grava em _DATA_DIR com nome historico-*.csv."""
+        path = history.export_csv([self._make_stats("C", cycle_count=1)])
+        try:
+            self.assertTrue(path.startswith(history._DATA_DIR))
+            self.assertTrue(os.path.isfile(path))
+            self.assertTrue(os.path.basename(path).startswith("historico-"))
+        finally:
+            if os.path.isfile(path):
+                os.unlink(path)
+
+    def test_export_lista_vazia_ou_none(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            csv_path = os.path.join(tmp, "historico-test.csv")
+            csv_path = history.export_csv([], destination=csv_path)
+            self.assertTrue(os.path.isfile(csv_path))
+            with open(csv_path, encoding="utf-8", newline="") as f:
+                reader = csv.reader(f)
+                rows = list(reader)
+            self.assertEqual(len(rows), 1)  # apenas o cabeçalho
+            self.assertEqual(rows[0], ["personagem", "sessoes", "ciclos",
+                                        "duracao_s", "isk_total",
+                                        "isk_por_hora", "maior_bounty",
+                                        "kills", "dano_causado", "dano_recebido"])
+
+            csv_path2 = os.path.join(tmp, "historico-test2.csv")
+            csv_path2 = history.export_csv(None, destination=csv_path2)
+            self.assertTrue(os.path.isfile(csv_path2))
+            with open(csv_path2, encoding="utf-8", newline="") as f:
+                reader = csv.reader(f)
+                rows = list(reader)
+            self.assertEqual(len(rows), 1)
+
+    def test_export_maior_bounty_vazio(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            stats = self._make_stats("Solo",
+                sessions=1, cycle_count=1, duration_s=30,
+                total_isk=1_000_000, isk_per_hour=120000,
+                biggest_bounty=None, kill_events=1,
+                damage_dealt=100, damage_taken=0)
+            csv_path = os.path.join(tmp, "historico-test3.csv")
+            csv_path = history.export_csv([stats], destination=csv_path)
+            with open(csv_path, encoding="utf-8", newline="") as f:
+                reader = csv.reader(f)
+                rows = list(reader)
+            self.assertEqual(rows[1][6], "")  # maior_bounty deve estar vazio
+
+    def test_export_destino_explicito(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            stats = self._make_stats("Teste",
+                sessions=1, cycle_count=1, duration_s=30,
+                total_isk=1_000_000, isk_per_hour=120000,
+                biggest_bounty=None, kill_events=1,
+                damage_dealt=100, damage_taken=0)
+            csv_path = os.path.join(tmp, "historico-test4.csv")
+            csv_path = history.export_csv([stats], destination=csv_path)
+            self.assertTrue(os.path.isfile(csv_path))
+            # O caminho deve estar dentro do tmp dir
+            self.assertTrue(csv_path.startswith(tmp + os.sep))
 
 
 if __name__ == '__main__':

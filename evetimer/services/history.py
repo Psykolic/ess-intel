@@ -11,6 +11,7 @@ O Gamelog registra o **acúmulo bruto** por kill. Ele nunca é usado aqui para
 inferir payout: quem confirma pagamento é a Wallet (``bounty_prizes``).
 """
 
+import csv
 from bisect import bisect_left
 from collections import defaultdict
 from datetime import datetime
@@ -22,7 +23,7 @@ import time
 from evetimer.config.constants import (HISTORY_MAX_HOURS, HISTORY_MIN_HOURS,
                                        _BOUNTY_ISK_RE, _BOUNTY_RE, _DEALT_RE,
                                        _NAMED_OFFICERS, _TAKEN_RE)
-from evetimer.config.storage import _INDEX_PATH, _atomic_write_json
+from evetimer.config.storage import _INDEX_PATH, _atomic_write_json, _DATA_DIR
 from evetimer.core.metrics import _count_all_bursts, _is_npc
 from evetimer.core.timekeeping import _extract_ts
 from evetimer.services.economy import calculate_ess_economy
@@ -413,3 +414,43 @@ def fleet_history(index, members, since=None):
         stats["character_id"] = member.get("character_id")
         out.append(stats)
     return out
+
+
+def export_csv(stats_list, destination=None):
+    """Grava uma linha por personagem e devolve o caminho do arquivo.
+
+    Colunas (nesta ordem): personagem,sessoes,ciclos,duracao_s,isk_total,
+    isk_por_hora,maior_bounty,kills,dano_causado,dano_recebido.
+
+    Se ``destination`` for None, usa ``_DATA_DIR`` com nome
+    ``historico-AAAAMMDD-HHMMSS.csv`` (UTC).
+    Lista vazia ou ``None`` gera apenas o cabeçalho.
+    """
+    columns = [
+        "personagem", "sessoes", "ciclos", "duracao_s", "isk_total",
+        "isk_por_hora", "maior_bounty", "kills", "dano_causado", "dano_recebido",
+    ]
+
+    if destination is None:
+        timestamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
+        destination = os.path.join(_DATA_DIR, f"historico-{timestamp}.csv")
+
+    with open(destination, "w", encoding="utf-8", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(columns)
+        for stats in (stats_list or []):
+            row = [
+                stats.get("name", ""),
+                stats.get("sessions", 0),
+                stats.get("cycle_count", 0),
+                stats.get("duration_s", 0),
+                stats.get("total_isk", 0),
+                stats.get("isk_per_hour", 0.0),
+                "" if stats.get("biggest_bounty") is None else stats["biggest_bounty"],
+                stats.get("kill_events", 0),
+                stats.get("damage_dealt", 0),
+                stats.get("damage_taken", 0),
+            ]
+            writer.writerow(row)
+
+    return destination
