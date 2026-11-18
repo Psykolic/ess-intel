@@ -140,6 +140,40 @@ def _format_character_section(s):
     return L
 
 
+def daily_summary(stats_list):
+    """Resume o dia em uma linha curta, em português."""
+    if not stats_list:
+        return "Hoje: sem ciclos"
+
+    total_cycles = sum(s.get('cycle_count', 0) for s in stats_list)
+
+    if total_cycles == 0:
+        return "Hoje: sem ciclos"
+
+    total_isk = sum(int(s.get('total_isk', 0) or 0) for s in stats_list)
+    formatted_isk = _fmt_isk(total_isk)
+
+    # Coletar maiores bigger_bounty, ignorando None
+    bounties = []
+    for s in stats_list:
+        bg = s.get('biggest_bounty')
+        if bg is not None and isinstance(bg, tuple) and bg[0] is not None:
+            bounties.append(bg[0])
+
+    if bounties:
+        max_bounty = max(bounties)
+        formatted_bounty = _fmt_isk(max_bounty)
+        melhor_texto = f"melhor ciclo {formatted_bounty}"
+    else:
+        melhor_texto = "melhor ciclo —"
+
+    total_duration = sum(s.get('duration_s', 0) for s in stats_list)
+    formatted_duration = _fmt_duration(total_duration)
+
+    return (f"Hoje: {total_cycles} ciclos · {formatted_isk} ISK líquido"
+            f" · {melhor_texto} · {formatted_duration} ativo")
+
+
 def format_dashboard_text(stats):
     if not stats: return "Nenhum dado disponível."
     L = ["═" * 56, "  📊 DASHBOARD DO GAMELOG", "═" * 56]
