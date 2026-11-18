@@ -9,6 +9,7 @@ arquivos moram.
 
 import json
 import os
+import shutil
 import sys
 import tempfile
 import threading
@@ -57,6 +58,37 @@ def _atomic_write_json(path, payload):
             except OSError: pass
 
 
+def backup_json(path, keep=5):
+    """Rotaciona copias do arquivo: .1.bak ate .keep.bak.
+
+    Devolve a lista dos caminhos existentes (.1.bak ... .keep.bak).
+    Arquivo inexistente ou path vazio devolve [] e nao cria nada.
+    """
+    if not path or not os.path.isfile(path):
+        return []
+    # Deslocar backups existentes para baixo: .{N-1}.bak -> .{N}.bak,
+    # de N = keep ate 2 (ordem decrescente para nao sobrepor antes da hora)
+    for n in range(keep, 1, -1):
+        src = f"{path}.{n - 1}.bak"
+        dst = f"{path}.{n}.bak"
+        if os.path.isfile(src):
+            shutil.copy2(src, dst)
+    # Copiar arquivo atual para .1.bak
+    shutil.copy2(path, f"{path}.1.bak")
+    # Apagar .{keep+1}.bak e acima (sobras de execucoes antigas)
+    for n in range(keep + 1, keep * 2 + 1):
+        old = f"{path}.{n}.bak"
+        if os.path.isfile(old):
+            os.unlink(old)
+    # Devolver caminhos .1.bak ... .keep.bak que existam
+    result = []
+    for n in range(1, keep + 1):
+        p = f"{path}.{n}.bak"
+        if os.path.isfile(p):
+            result.append(p)
+    return result
+
+
 _config_cache = {'signature': None, 'data': {}}
 _config_lock = threading.RLock()
 
@@ -89,6 +121,7 @@ def _load_config():
 def _save_config(cfg):
     if not _CONFIG_PATH or not isinstance(cfg, dict): return
     with _config_lock:
+        backup_json(_CONFIG_PATH, keep=5)
         if _atomic_write_json(_CONFIG_PATH, cfg):
             _config_cache['signature'] = _config_signature()
             _config_cache['data'] = dict(cfg)
