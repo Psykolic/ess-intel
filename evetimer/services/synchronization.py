@@ -621,8 +621,11 @@ class TimerSyncMixin:
                 f"⚠ Wallet diverge {delta:+.0f}s · mantendo o ciclo (Reload reancora)",
                 TEMA["fg_warn"])
             return
+        self._latest_anchor_source = "wallet"
+        self._update_confidence_indicator()
         if abs(delta) < 1.0:
             self._update_status("✓ fase conferida pela Wallet", TEMA["fg_sync"])
+            self._persist_cycle_state()
             return
         self._deadline += delta
         self.remaining = max(1, math.ceil(self._deadline - time.monotonic()))

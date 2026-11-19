@@ -315,6 +315,19 @@ class WalletPhaseSync(unittest.TestCase):
                 harness._sync_phase_from_wallet(payout)
         self.assertEqual(harness._deadline, 1000.0 + 910)   # 1200 - 1490 % 1200
         self.assertTrue(any("ajuste" in s for s in harness.status))
+        self.assertEqual(harness._latest_anchor_source, "wallet")
+        self.assertEqual(harness._confidence_state[0], "WALLET")
+
+    def test_aligned_phase_sets_wallet_badge_without_moving_clock(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            harness, payout = self._harness(tmp, current_left=910)
+            with patch("evetimer.services.synchronization._sane_now_eve",
+                       return_value=(NOW, 0, "pc")), \
+                 patch("time.monotonic", return_value=1000.0):
+                harness._sync_phase_from_wallet(payout)
+        self.assertEqual(harness._deadline, 1910.0)
+        self.assertEqual(harness._latest_anchor_source, "wallet")
+        self.assertEqual(harness._confidence_state[0], "WALLET")
 
     def test_large_deviation_keeps_the_clock(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -325,6 +338,7 @@ class WalletPhaseSync(unittest.TestCase):
                 harness._sync_phase_from_wallet(payout)
         self.assertEqual(harness._deadline, 1600.0)
         self.assertTrue(any("diverge" in s for s in harness.status))
+        self.assertNotEqual(harness._latest_anchor_source, "wallet")
 
     def test_paused_timer_is_not_moved(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -334,6 +348,7 @@ class WalletPhaseSync(unittest.TestCase):
                  patch("time.monotonic", return_value=1000.0):
                 harness._sync_phase_from_wallet(payout)
         self.assertEqual(harness._deadline, 1905.0)
+        self.assertNotEqual(harness._latest_anchor_source, "wallet")
 
     def test_snapshot_with_older_payout_tries_the_sync(self):
         with tempfile.TemporaryDirectory() as tmp:
