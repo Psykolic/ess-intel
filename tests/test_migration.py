@@ -67,7 +67,7 @@ def collect_symbols(root):
 DELIBERATELY_EVOLVED = {"build_dashboard", "show_dashboard_dialog",
                         "_assess_sync_confidence", "TimerFrame.__init__",
                         "TimerFrame._initial_status_text", "TimerFrame._create_control_buttons",
-                        "TimerFrame._initial_status_color",
+                        "TimerFrame._initial_status_color", "TimerFrame._build_ultra",
                         "TimerFrame._show_menu", "TimerFrame.destroy",
                         "TimerFrame._apply_anchor",
                         "TimerFrame._register_irregular_payout", "TimerFrame._new_cycle_payout",
@@ -138,12 +138,11 @@ class MigrationIntegrity(unittest.TestCase):
                 if isinstance(node, ast.ImportFrom):
                     self.assertFalse((node.module or '').startswith(('tkinter', 'evetimer.ui', 'evetimer.services')))
 
-    def test_visuals_and_keyboard_bindings_preserved(self):
+    def test_visuals_and_supported_keyboard_bindings(self):
         from evetimer.ui.timer import TimerFrame
         for name in ('_build_full', '_build_compact', '_build_ultra'):
             self.assertTrue(callable(getattr(TimerFrame, name)))
         source = (ROOT / 'evetimer/ui/timer.py').read_text(encoding='utf-8')
-        for key in ('<F6>', '<F8>', '<F9>', '<F12>'): self.assertIn(key, source)
-        self.assertNotIn('<F7>', source)
-        self.assertNotIn('<F11>', source)
-        self.assertNotIn('<F10>', source)
+        for key in ('<F6>', '<F8>', '<F9>'): self.assertIn(key, source)
+        for key in ('<F7>', '<F10>', '<F11>', '<F12>'):
+            self.assertNotIn(key, source)

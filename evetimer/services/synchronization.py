@@ -331,7 +331,11 @@ class TimerSyncMixin:
         self._render(); self._update_confidence_indicator(); self._flash(); self._schedule()
         self._persist_cycle_state()
 
-    def _new_cycle_payout(self):
+    def _reload_timer(self):
+        """Reload reinicia uma fase ativa; em IDLE preserva o modelo do F6."""
+        self._new_cycle_payout(restart_active=self._phase() == ACTIVE)
+
+    def _new_cycle_payout(self, restart_active=False):
         """F6: confirma o payout. Com atividade recente inicia 20:00 agora;
         sem atividade, espera a primeira kill (modelo do ciclo ESS)."""
         now_eve, delta, _ = _sane_now_eve(
@@ -340,7 +344,7 @@ class TimerSyncMixin:
         self._record_payout(now_eve, "payout-received")
         self._cancel_job(); self._paused_left = None
         if self.sync_info and self.log_path: self._refresh_log_path()
-        if self._mode() == "log_wallet" and not self._recent_activity(90):
+        if not restart_active and self._mode() == "log_wallet" and not self._recent_activity(90):
             self._reset_idle("✓ payout confirmado · aguardando primeira kill",
                              TEMA["fg_sync"])
             return

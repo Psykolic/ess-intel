@@ -263,6 +263,34 @@ class StateMachine(unittest.TestCase):
         self.assertEqual(harness.remaining, 1200)
         self.assertEqual(harness._deadline, 2200.0)
 
+    def test_reload_active_without_recent_activity_restarts_cycle(self):
+        harness = Harness()
+        harness._set_phase(ACTIVE)
+        harness.running = True
+        harness.remaining = 123
+        harness._deadline = 1123.0
+        harness._first_anchor = harness._anchor_utc = NOW - timedelta(seconds=1077)
+        with patch("evetimer.services.synchronization._sane_now_eve",
+                   return_value=(NOW, 0, "pc")), \
+             patch("time.monotonic", return_value=1000.0):
+            harness._reload_timer()
+        self.assertEqual(harness._cycle_phase, ACTIVE)
+        self.assertTrue(harness.running)
+        self.assertEqual(harness.remaining, 1200)
+        self.assertEqual(harness._deadline, 2200.0)
+        self.assertEqual(harness._anchor_utc, NOW)
+        self.assertEqual(harness.payouts, [(NOW, "payout-received")])
+
+    def test_reload_idle_still_waits_for_first_kill(self):
+        harness = Harness()
+        with patch("evetimer.services.synchronization._sane_now_eve",
+                   return_value=(NOW, 0, "pc")), \
+             patch("time.monotonic", return_value=1000.0):
+            harness._reload_timer()
+        self.assertEqual(harness._cycle_phase, IDLE)
+        self.assertFalse(harness.running)
+        self.assertIsNone(harness._first_anchor)
+
     def test_wallet_badges(self):
         self.assertEqual(_assess_sync_confidence("wallet", True, 0, True)[0],
                          "WALLET")

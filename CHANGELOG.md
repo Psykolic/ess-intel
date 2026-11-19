@@ -8,6 +8,10 @@ Datas em UTC.
 ### Adicionado
 - **Dashboard**: relatório detalhado da Wallet ESI no detalhamento de personagem, usando `format_wallet_report` com os dados já coletados, sem misturar valores observados às estimativas do Gamelog.
 
+### Alterado
+- Botão `ISK` substituído por `Reload`: clique durante sessão ativa registra `payout-received` e reinicia o timer em `20:00`, com fase `ACTIVE` e nova âncora no instante atual.
+- Botão `15m` removido da interface, do menu e do atalho F12. A lógica interna de apoio a ciclos de 15 minutos não é alterada.
+
 ## [8.2.1] — 2026-11-19
 
 ### Alterado

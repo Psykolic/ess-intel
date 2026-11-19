@@ -88,6 +88,27 @@ class TimerFrameSmoke(GuiTestCase):
         finally:
             frame.destroy()
 
+    def test_reload_replaces_isk_and_15m_controls(self):
+        with patch.object(TimerFrame, "_restore_cycle", return_value=False), \
+                patch.object(TimerFrame, "_start_log_watch"), \
+                patch.object(TimerFrame, "_request_wallet"), \
+                patch.object(TimerFrame, "_start_wallet_poll"), \
+                patch.object(TimerFrame, "_start_time_diag"):
+            frame = TimerFrame(self.root, FakeApp(),
+                               {"name": "Test", "path": "fake.log"})
+        try:
+            for mode in ("full", "compact", "ultra"):
+                frame._set_visual(mode)
+                self.root.update_idletasks()
+                labels = [str(w.cget("text")) for w in _descendants(frame)
+                          if isinstance(w, tk.Button)]
+                self.assertIn("Reload", labels)
+                self.assertNotIn("ISK", labels)
+                self.assertNotIn("15m", labels)
+            self.assertFalse(self.root.bind("<F12>"))
+        finally:
+            frame.destroy()
+
     def test_toggle_starts_and_pauses(self):
         frame = TimerFrame(self.root, FakeApp(), None)
         try:

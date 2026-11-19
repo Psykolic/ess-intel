@@ -87,7 +87,6 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
         root.bind("<F6>",  lambda _e: self._new_cycle_payout())
         root.bind("<F8>",  lambda _e: self.start())
         root.bind("<F9>",  lambda _e: self.toggle())
-        root.bind("<F12>", lambda _e: self._register_irregular_payout())
         root.bind("<Escape>", lambda _e: root.destroy())
         restored = self._restore_cycle()
         if self.sync_info:
@@ -252,21 +251,17 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
             6, 2, 1)
         self.start_btn.pack(side="left", padx=(0, 3))
 
-        # Direita: ISK e 15m.
+        # Direita: Reload.
         right = tk.Frame(body, bg=TEMA["bg"])
         right.pack(side="right")
         self.time_btn = None
         if self.sync_info:
             self.now_btn = self._mk_btn(
-                right, "ISK", self._new_cycle_payout,
+                right, "Reload", self._reload_timer,
                 TEMA["btn_reset"], TEMA["btn_reset_h"], 6, 3, 1)
             self.now_btn.pack(side="left", padx=(0, 2))
         else:
             self.now_btn = None
-        self.irregular_btn = self._mk_btn(
-            right, "15m", self._register_irregular_payout,
-            TEMA["btn_reset"], TEMA["btn_reset_h"], 6, 3, 1)
-        self.irregular_btn.pack(side="left")
 
         # Centro: cronômetro realmente centralizado na janela.
         self.label = tk.Label(body, text="20:00", font=("Consolas", 16, "bold"),
@@ -328,16 +323,12 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
                                       TEMA["btn_start"], TEMA["btn_start_h"], fs, 2, btn_padx)
         self.start_btn.pack(side="left", padx=padx_b)
         if self.sync_info:
-            self.now_btn = self._mk_btn(parent, "ISK", self._new_cycle_payout,
+            self.now_btn = self._mk_btn(parent, "Reload", self._reload_timer,
                                         TEMA["btn_reset"], TEMA["btn_reset_h"],
                                         max(7, fs - 2), 3, btn_padx)
             self.now_btn.pack(side="left", padx=padx_b)
         else:
             self.time_btn = None; self.now_btn = None
-        self.irregular_btn = self._mk_btn(parent, "15m", self._register_irregular_payout,
-                                          TEMA["btn_reset"], TEMA["btn_reset_h"],
-                                          max(7, fs - 2), 3, btn_padx)
-        self.irregular_btn.pack(side="left", padx=padx_b)
 
     def _build_buttons(self, compact=False):
         bf = tk.Frame(self, bg=TEMA["bg"])
@@ -369,8 +360,6 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
         m.add_command(label="  ▶ Iniciar / ⏸ Pausar (F9)", command=self.toggle)
         m.add_command(label="  ⏱  Novo ciclo / Payout recebido (F6)", command=self._new_cycle_payout)
         m.add_command(label="  📊 Dashboard do log (F4)", command=self._open_dashboard)
-        m.add_command(label="  ⚠ Ciclo excepcional 15min (F12)",
-                      command=self._register_irregular_payout)
         if self.sync_info:
             m.add_separator()
         m.add_command(label="  ⏱ Calibrar relógio (ESI)", command=self._calibrate_clock)
@@ -483,8 +472,7 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
         # Nenhum id pendurado: o smoke de GUI (tests/gui) verifica a invariante.
         self._flash_job = self._diag_job = self._state_job = None
         self._cal_job = self._wallet_job = self._payout_job = None
-        for seq in ("<F4>", "<F6>", "<F8>", "<F9>",
-                    "<F12>", "<Escape>"):
+        for seq in ("<F4>", "<F6>", "<F8>", "<F9>", "<Escape>"):
             try: self.master.unbind(seq)
             except tk.TclError: pass
         super().destroy()
