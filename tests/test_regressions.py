@@ -194,7 +194,7 @@ class TimerRegressions(unittest.TestCase):
 
     def test_confidence_boundaries(self):
         cases = [(None, False, 0, True, 'AGUARDA'),
-                 ('payout-received', True, 0, True, 'F6/PAY'),
+                 ('payout-received', True, 0, True, 'RELOAD'),
                  ('log-watch', True, 0, True, 'ESTIMADO'),
                  ('log-watch', True, 1200, True, 'INCERTO'),
                  ('resume', True, 0, True, 'RETOMADO'),

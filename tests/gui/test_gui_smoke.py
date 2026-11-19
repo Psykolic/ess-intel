@@ -105,6 +105,7 @@ class TimerFrameSmoke(GuiTestCase):
                 self.assertIn("Reload", labels)
                 self.assertNotIn("ISK", labels)
                 self.assertNotIn("15m", labels)
+            self.assertFalse(self.root.bind("<F6>"))
             self.assertFalse(self.root.bind("<F12>"))
         finally:
             frame.destroy()

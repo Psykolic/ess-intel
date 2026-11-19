@@ -109,7 +109,9 @@ class DeclaredPayoutConfirmation(unittest.TestCase):
 
     def test_wallet_confirms_f6_within_tolerance(self):
         harness = self._f6_cycle()
-        with patch("time.monotonic", return_value=1000.0):
+        with patch("time.monotonic", return_value=1000.0), \
+                patch.object(harness, "_wallet_value_matches",
+                             return_value=(True, "valor confere")):
             harness._on_wallet_snapshot({
                 "last": NOW + timedelta(seconds=40), "cycle_seconds": 1200})
         self.assertEqual(harness._cycle_phase, ACTIVE)
@@ -126,7 +128,9 @@ class DeclaredPayoutConfirmation(unittest.TestCase):
             harness.log_path = str(path)
             with patch("evetimer.services.synchronization._sane_now_eve",
                        return_value=(NOW, 0, "pc")), \
-                 patch("time.monotonic", return_value=1000.0):
+                 patch("time.monotonic", return_value=1000.0), \
+                 patch.object(harness, "_wallet_value_matches",
+                              return_value=(True, "valor confere")):
                 harness._on_wallet_snapshot({
                     "last": NOW + timedelta(minutes=10), "cycle_seconds": 1200})
         # Sem kill após esse payout, o ciclo correto é aguardar a próxima kill.
@@ -337,7 +341,9 @@ class WalletPhaseSync(unittest.TestCase):
             harness._wallet_last = payout - timedelta(seconds=1200)
             with patch("evetimer.services.synchronization._sane_now_eve",
                        return_value=(NOW, 0, "pc")), \
-                 patch("time.monotonic", return_value=1000.0):
+                 patch("time.monotonic", return_value=1000.0), \
+                 patch.object(harness, "_wallet_value_matches",
+                              return_value=(True, "valor confere")):
                 harness._on_wallet_snapshot({"last": payout, "cycle_seconds": 1200})
         self.assertEqual(harness._deadline, 1000.0 + 910)
         self.assertEqual(harness._wallet_last, payout)

@@ -11,6 +11,7 @@ comportamento anterior (âncora na primeira bounty nova, rollover de 20 min).
 """
 
 from datetime import datetime, timedelta
+from decimal import Decimal, InvalidOperation
 import math
 import os
 import queue
@@ -32,9 +33,11 @@ from evetimer.core.session import RESUME_MAX_AGE_S, remaining_on_resume, valid_c
 from evetimer.core.timekeeping import _extract_ts, _remaining_from_payout
 from evetimer.core.timer import format_remaining
 from evetimer.services.clock import _sane_now_eve, _utc_now_corrected
+from evetimer.services.economy import PAYOUT_NET_RATE
 from evetimer.services.esi_payouts import character_id_for, summarize as wallet_summary
-from evetimer.services.gamelogs import (_count_burst_waves, find_latest_log,
-                                        first_bounty_after, npc_combat_target)
+from evetimer.services.gamelogs import (_count_burst_waves, bounty_gross_between,
+                                        find_latest_log, first_bounty_after,
+                                        npc_combat_target)
 from evetimer.services.payouts import _register_burst, _register_payout
 from evetimer.services.session_state import (build_state, clear_state, load_state,
                                               save_state, state_path)
@@ -53,8 +56,8 @@ WALLET_POLL_NEAR_WINDOW_S = 120
 # novo do que ficar sem confirmação de payout.
 WALLET_REQUEST_TIMEOUT_S = 45
 
-# Um F6 seguido de payout na Wallet dentro desta janela é o mesmo evento: o
-# selo passa a WALLET sem mover o cronômetro (o F6 já declarou o payout).
+# Um Reload seguido de payout na Wallet dentro desta janela é o mesmo evento: o
+# selo passa a WALLET sem mover o cronômetro (o Reload já declarou o payout).
 DECLARED_PAYOUT_TOLERANCE_S = 180
 
 # Sincronização pela Wallet durante a sessão. O cache do ESI pode entregar o
@@ -62,6 +65,9 @@ DECLARED_PAYOUT_TOLERANCE_S = 180
 # o intervalo é pequeno. Acima desta tolerância o relógio NÃO é movido (pode
 # ter havido pausa ou ciclo de 15 min no meio): o app só registra a divergência.
 WALLET_SYNC_TOLERANCE_S = 15
+
+# Comparação do crédito ESI com 54% dos bounties do intervalo no Gamelog.
+WALLET_VALUE_TOLERANCE = Decimal("0.02")
 
 
 class TimerSyncMixin:
@@ -332,11 +338,11 @@ class TimerSyncMixin:
         self._persist_cycle_state()
 
     def _reload_timer(self):
-        """Reload reinicia uma fase ativa; em IDLE preserva o modelo do F6."""
+        """Reload reinicia uma fase ativa; em IDLE preserva o modelo do Reload."""
         self._new_cycle_payout(restart_active=self._phase() == ACTIVE)
 
     def _new_cycle_payout(self, restart_active=False):
-        """F6: confirma o payout. Com atividade recente inicia 20:00 agora;
+        """Reload: confirma o payout. Com atividade recente inicia 20:00 agora;
         sem atividade, espera a primeira kill (modelo do ciclo ESS)."""
         now_eve, delta, _ = _sane_now_eve(
             self.log_path if (self.sync_info and self.log_path) else None)
@@ -542,13 +548,20 @@ class TimerSyncMixin:
             if self._phase() == WAIT_PAYOUT:
                 self._update_status("aguardando payout na Wallet…", TEMA["fg_hint"])
             return
-        previous = getattr(self, "_wallet_last", None)
-        if previous is not None and last <= previous:
+        seen = getattr(self, "_wallet_last", None)
+        if seen is not None and last <= seen:
             if self._phase() == WAIT_PAYOUT:
                 self._update_status("payout ainda não registrado · aguardando…",
                                     TEMA["fg_hint"])
             return
+        confirmed, reason = self._wallet_value_matches(
+            last, snapshot.get("previous"), snapshot.get("last_amount"))
+        # Tanto a confirmação quanto a rejeição impedem reprocessar o mesmo ID/timestamp.
         self._wallet_last = last
+        if not confirmed:
+            _log(f"[wallet] payout {last:%H:%M:%S} não confirmado: {reason}")
+            self._update_status(f"⚠ Wallet: {reason} · ciclo mantido", TEMA["fg_warn"])
+            return
         if (self._phase() == ACTIVE and self._anchor_utc is not None
                 and self._anchor_utc > last):
             # Payout mais antigo que o ciclo atual: não reancora, mas confere a
@@ -556,6 +569,28 @@ class TimerSyncMixin:
             self._sync_phase_from_wallet(last)
             return  # ciclo atual já é posterior a este payout
         self._apply_wallet_payout(last)
+
+    def _wallet_value_matches(self, payout_ts, previous, credit):
+        """Compara crédito ESI com 54% dos bounties em ``(previous, payout]``."""
+        if previous is None or credit is None or not self.log_path:
+            return False, "base insuficiente"
+        try:
+            credit = Decimal(str(credit))
+        except (InvalidOperation, TypeError, ValueError):
+            return False, "base insuficiente"
+        if not credit.is_finite() or credit <= 0 or previous >= payout_ts:
+            return False, "base insuficiente"
+        gross = bounty_gross_between(self.log_path, previous, payout_ts)
+        if not gross:
+            return False, "base insuficiente"
+        expected = Decimal(gross) * PAYOUT_NET_RATE
+        delta = abs(credit - expected) / expected
+        _log(f"[wallet] valor payout={payout_ts:%H:%M:%S} "
+             f"esperado={expected:.2f} observado={credit:.2f} "
+             f"delta={delta * 100:.4f}%")
+        if delta > WALLET_VALUE_TOLERANCE:
+            return False, f"valor diverge {delta * 100:.4f}%"
+        return True, f"valor confere ({delta * 100:.4f}%)"
 
     def _sync_phase_from_wallet(self, payout_ts):
         """Tenta alinhar o cronômetro com a fase calculada a partir do payout.
@@ -583,7 +618,7 @@ class TimerSyncMixin:
              f"atual={current:.0f}s delta={delta:+.1f}s")
         if abs(delta) > WALLET_SYNC_TOLERANCE_S:
             self._update_status(
-                f"⚠ Wallet diverge {delta:+.0f}s · mantendo o ciclo (F6 reancora)",
+                f"⚠ Wallet diverge {delta:+.0f}s · mantendo o ciclo (Reload reancora)",
                 TEMA["fg_warn"])
             return
         if abs(delta) < 1.0:
@@ -602,11 +637,11 @@ class TimerSyncMixin:
         if (self._latest_anchor_source == "payout-received"
                 and self._phase() == ACTIVE and anchor is not None
                 and abs((payout_ts - anchor).total_seconds()) <= DECLARED_PAYOUT_TOLERANCE_S):
-            # O usuário já declarou este payout com F6 e o ciclo está ancorado
+            # O usuário já declarou este payout com Reload e o ciclo está ancorado
             # nele: só confirma o selo, sem mover o cronômetro para trás.
             self._latest_anchor_source = "wallet"
             self._cancel_payout_retry()
-            _log(f"[cycle] Wallet confirma o F6 de {anchor:%H:%M:%S} "
+            _log(f"[cycle] Wallet confirma o Reload de {anchor:%H:%M:%S} "
                  f"(payout {payout_ts:%H:%M:%S})")
             self._update_status(
                 f"✓ payout confirmado · EVE {payout_ts:%H:%M:%S}", TEMA["fg_sync"])
@@ -915,4 +950,4 @@ class TimerSyncMixin:
         if changed:
             _log(f"[confidence] {state[0]}: {state[1]}")
             if state[0] in ("INCERTO", "SEM LOG"):
-                self._update_status("⚠ " + state[0].lower() + " · aguarde bounty ou confirme F6", TEMA[state[2]])
+                self._update_status("⚠ " + state[0].lower() + " · aguarde bounty ou confirme Reload", TEMA[state[2]])

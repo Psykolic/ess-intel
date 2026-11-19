@@ -11,6 +11,7 @@ Datas em UTC.
 ### Alterado
 - Botão `ISK` substituído por `Reload`: clique durante sessão ativa registra `payout-received` e reinicia o timer em `20:00`, com fase `ACTIVE` e nova âncora no instante atual.
 - Botão `15m` removido da interface, do menu e do atalho F12. A lógica interna de apoio a ciclos de 15 minutos não é alterada.
+- Atalho F6 removido. A confirmação pela Wallet compara o crédito ESI com 54% dos bounties do intervalo no Gamelog, com tolerância de 2%; divergências não movem o timer. Reload permanece disponível como declaração manual.
 
 ## [8.2.1] — 2026-11-19
 

@@ -48,7 +48,7 @@ A publicação contém dois commits: extração dos módulos de base e integraç
 
 ## Contratos preservados
 
-- F6 registra o payout; com atividade recente inicia 20 minutos, sem atividade aguarda a primeira kill do próximo ciclo. F11 foi descontinuado por falta dos segundos no horário exibido na Wallet.
+- Reload registra a declaração manual; em fase `ACTIVE` inicia 20 minutos, em `IDLE` aguarda a primeira kill do próximo ciclo. F6 e F11 foram descontinuados.
 - A primeira kill ancora o ciclo; kills posteriores não alteram a âncora.
 - O prazo usa `time.monotonic()`. No modo `log_wallet`, o vencimento **não** rola cego: aguarda a confirmação da Wallet (`bounty_prizes`) e então ancora na primeira kill posterior ao payout.
 - Inatividade/confiança informam o usuário sem alterar a contagem.
@@ -56,7 +56,7 @@ A publicação contém dois commits: extração dos módulos de base e integraç
   `Last-Modified`) e `expires`; `esi_payouts.summarize` repassa como `data_at`/`refresh_at`;
   `core.metrics.wallet_age_line` monta a linha (tooltip do selo e painel da Fleet) em UTC. Nada disso gera requisição
   extra nem move o cronômetro.
-- Pausar/continuar, F8/F9/F12, alertas, três visuais, dashboard e Fleet mantêm seus métodos.
+- Pausar/continuar, F8/F9, Reload, alertas, três visuais, dashboard e Fleet mantêm seus métodos.
 - A pasta `~/.evetimer/` continua igual; a descoberta dos Gamelogs foi delegada a `evetimer/platform/` (mesmos caminhos, com `EVE_GAMELOG_DIR` como override). Novos arquivos (`timer_state-<personagem>.json`, `log_index.json`) convivem com `config.json`/`payouts.json`, e o estado global antigo é migrado.
 
 ## Adições da 8.1
@@ -72,7 +72,8 @@ A publicação contém dois commits: extração dos módulos de base e integraç
 - `_recent_activity` usa **combate com não-capsuleer** (`gamelogs.npc_combat_target`: linha `(combat)` com alvo NPC, o gatilho da causa "Combat with a non-capsuleer" do log-off timer) e, como reserva, a linha de bounty. O combate é ~2,7× mais denso que o bounty e chega ~2 s antes dele.
 - `_sync_phase_from_wallet`: durante a sessão ativa, projeta a fase a partir da **primeira kill após o payout** (`first_bounty_after`) e compara com o prazo atual. `|delta| ≤ WALLET_SYNC_TOLERANCE_S` (15 s) aplica o ajuste; acima disso mantém o relógio e registra a divergência (pode ter havido pausa ou ciclo de 15 min). Motivo de existir: o cache do ESI entrega o Wallet Journal com **~1 h** de atraso (`Expires − Last-Modified = 3600 s`), então o payout serve para conferir a fase, não para tempo real.
 - Consulta à Wallet com cadência adaptativa (`WALLET_POLL_*`): 1 min perto da virada e em `WAIT_PAYOUT`, 2 min no ciclo ativo, 5 min parado; 3 falhas seguidas reduzem para 5 min. Requisição sem resposta é abandonada em 45 s (`WALLET_REQUEST_TIMEOUT_S`) e o resultado atrasado é descartado pelo número de sequência.
-- Um payout da Wallet até 3 min do F6 (`DECLARED_PAYOUT_TOLERANCE_S`) é o mesmo evento: só troca o selo para `WALLET`, sem reancorar o cronômetro.
+- Um payout da Wallet até 3 min do Reload (`DECLARED_PAYOUT_TOLERANCE_S`) é o mesmo evento: só troca o selo para `WALLET`, sem reancorar o cronômetro.
+- `gamelogs.bounty_gross_between` soma o bruto em `(previous, last]`; `esi_payouts.summarize` preserva `last_amount` como `Decimal`. Antes de confirmar ou ajustar fase, `_wallet_value_matches` exige crédito ESI dentro de 2% do líquido esperado (54% do bruto). Base insuficiente ou divergência marca o timestamp para não repetir a avaliação, mas não registra payout nem move o timer.
 - `config.storage.update_config`/`mutate_config` fazem lê-modifica-grava sob trava: duas telas salvando ao mesmo tempo não perdem chaves.
 - Com `unittest` no processo, `config.storage` desvia config/payouts/estado para uma pasta temporária e desliga o `app.log` — a suíte nunca toca os dados do usuário.
 
@@ -96,7 +97,7 @@ python -m unittest discover -s tests -v          # 158 testes, 6 de GUI pulados
 ESS_GUI=1 xvfb-run -a python -m unittest discover -s tests/gui -t . -q
 ```
 
-152 testes locais passam em **3.10, 3.12 e 3.13** (os 6 de GUI só com `ESS_GUI=1`), abrangendo F6 e detecção automática, UTC/meia-noite, primeiro bounty e tolerância, linhas parciais de Gamelog, continuidade sem deriva, pausa/retomada, retomada entre reinícios, calibração de relógio, gravação atômica, máquina de ciclo (IDLE/ACTIVE/WAIT/15 min/**rollover**), sinal de sessão por **combate com NPC**, **sincronização de fase pela Wallet**, confiança/inatividade, métricas/Fleet, dependências importadas e preservação estrutural das funções e dos três visuais. Os testes de `test_audit.py` cobrem as correções da revisão (estado por personagem, migração do arquivo antigo, retomada em `legacy`, renovação concorrente do token e status no modo ultra), `test_hardening.py` cobre o endurecimento (confirmação do F6 pela Wallet, cadência e watchdog da consulta, prioridade do status, configuração concorrente, ajuste de fase, log sem duplicação e isolamento da suíte) e `test_history.py` cobre o índice incremental (inclusive o **limite de 3 dias**) e a agregação histórica.
+152 testes locais passam em **3.10, 3.12 e 3.13** (os 6 de GUI só com `ESS_GUI=1`), abrangendo F6 e detecção automática, UTC/meia-noite, primeiro bounty e tolerância, linhas parciais de Gamelog, continuidade sem deriva, pausa/retomada, retomada entre reinícios, calibração de relógio, gravação atômica, máquina de ciclo (IDLE/ACTIVE/WAIT/15 min/**rollover**), sinal de sessão por **combate com NPC**, **sincronização de fase pela Wallet**, confiança/inatividade, métricas/Fleet, dependências importadas e preservação estrutural das funções e dos três visuais. Os testes de `test_audit.py` cobrem as correções da revisão (estado por personagem, migração do arquivo antigo, retomada em `legacy`, renovação concorrente do token e status no modo ultra), `test_hardening.py` cobre o endurecimento (confirmação do Reload pela Wallet, cadência e watchdog da consulta, prioridade do status, configuração concorrente, ajuste de fase, log sem duplicação e isolamento da suíte) e `test_history.py` cobre o índice incremental (inclusive o **limite de 3 dias**) e a agregação histórica.
 
 Os fingerprints em `tests/migration_fingerprints.json` derivam do código original, não de uma cópia executada do monolito. São uma proteção da extração; alterações funcionais futuras devem atualizar conscientemente esses contratos — `tools/refresh_fingerprints.py` mostra o drift por símbolo e o diff do código normalizado antes de gravar.
 

@@ -84,7 +84,6 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
         root.overrideredirect(True)
         self._build_ui()
         root.bind("<F4>",  lambda _e: self._open_dashboard())
-        root.bind("<F6>",  lambda _e: self._new_cycle_payout())
         root.bind("<F8>",  lambda _e: self.start())
         root.bind("<F9>",  lambda _e: self.toggle())
         root.bind("<Escape>", lambda _e: root.destroy())
@@ -95,7 +94,7 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
             if not restored:
                 hint = ("aguardando primeira kill · Wallet confirma o payout"
                         if self._cycle_mode == "log_wallet"
-                        else "aguardando primeiro bounty novo · F6 confirma payout")
+                        else "aguardando primeiro bounty novo · Reload reinicia")
                 self._update_status(hint, TEMA["fg_hint"])
             self._start_log_watch()
             if self._cycle_mode == "log_wallet":
@@ -358,7 +357,6 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
         m.add_cascade(label="  Tema", menu=m_tema)
 
         m.add_command(label="  ▶ Iniciar / ⏸ Pausar (F9)", command=self.toggle)
-        m.add_command(label="  ⏱  Novo ciclo / Payout recebido (F6)", command=self._new_cycle_payout)
         m.add_command(label="  📊 Dashboard do log (F4)", command=self._open_dashboard)
         if self.sync_info:
             m.add_separator()
@@ -472,7 +470,7 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
         # Nenhum id pendurado: o smoke de GUI (tests/gui) verifica a invariante.
         self._flash_job = self._diag_job = self._state_job = None
         self._cal_job = self._wallet_job = self._payout_job = None
-        for seq in ("<F4>", "<F6>", "<F8>", "<F9>", "<Escape>"):
+        for seq in ("<F4>", "<F8>", "<F9>", "<Escape>"):
             try: self.master.unbind(seq)
             except tk.TclError: pass
         super().destroy()

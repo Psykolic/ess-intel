@@ -143,6 +143,6 @@ class MigrationIntegrity(unittest.TestCase):
         for name in ('_build_full', '_build_compact', '_build_ultra'):
             self.assertTrue(callable(getattr(TimerFrame, name)))
         source = (ROOT / 'evetimer/ui/timer.py').read_text(encoding='utf-8')
-        for key in ('<F6>', '<F8>', '<F9>'): self.assertIn(key, source)
-        for key in ('<F7>', '<F10>', '<F11>', '<F12>'):
+        for key in ('<F8>', '<F9>'): self.assertIn(key, source)
+        for key in ('<F6>', '<F7>', '<F10>', '<F11>', '<F12>'):
             self.assertNotIn(key, source)

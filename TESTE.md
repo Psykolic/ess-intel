@@ -35,14 +35,14 @@ Mantenha a pasta `evetimer/` ao lado do launcher; não copie o launcher isoladam
 4. **No `00:00` com você matando** (combate com NPC nos últimos 3 min): o timer **reinicia sozinho** (selo `CICLO`, 20:00) e segue em loop. A Wallet confirma depois e o selo passa a `WALLET`.
    - Sem atividade (parou de matar e de receber dano de NPC): fica em **“confirmando payout”** (`CONFIRMANDO`) e depois volta para **“aguardando primeira kill”**.
    - Se voltar a matar durante a confirmação, o loop retoma na hora.
-5. **F6** com atividade recente inicia 20:00 na hora; **F6** parado aguarda a primeira kill.
-6. **F12** inicia um ciclo manual de 15:00.
+5. **Reload** em fase `ACTIVE` reinicia 20:00 na hora; em `IDLE`, aguarda a primeira kill.
+6. F6 e F12 não possuem ação; o controle 15m não aparece nos modos visuais nem no menu.
 7. Fechar e reabrir: retoma a fase (`RETOMADO`), sem misturar personagens.
 
 ### ESI / Wallet (opcional)
 - **Dashboard → Contas ESI** → conectar personagem. O Client ID público já vem preenchido.
 - Para forçar uma consulta: engrenagem → **🔄 Sincronizar agora (Wallet)**.
-- Quando a Wallet entrega um payout novo, o app confere a fase e mostra no rodapé **`✓ ajuste de +4,0s pela Wallet`** (diferença ≤ 15 s) ou **`⚠ Wallet diverge …`** (mantém o relógio). O ESI pode levar até ~1 h para publicar o payout — isso é normal.
+- Quando a Wallet entrega um payout novo, o app compara o crédito com 54% dos bounties do intervalo no Gamelog (tolerância de 2%) antes de confirmar. Se a fase divergir, mostra **`⚠ Wallet diverge …`** e mantém o relógio. O ESI pode levar até ~1 h para publicar o payout — isso é normal.
 - Sem ESI, o timer continua funcionando no modo estimado de 20 min (selo `ESTIMADO`).
 - Passe o mouse no **selo de confiança**: a última linha mostra a idade do dado, por exemplo
   `Wallet: dados de 04:34 UTC (38 min atrás) · ESI atualiza ~05:34 UTC`. Se a Wallet parecer

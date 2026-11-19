@@ -3,7 +3,7 @@
 import glob
 import os
 from evetimer import platform as _platform
-from evetimer.config.constants import BURST_GAP_S, BURST_MIN_WAVES, BURST_WAVE_GAP_S, BURST_WINDOW_S, SESSION_GAP_SECONDS, STALE_SESSION_SECONDS, _BOUNTY_RE, _DEALT_RE, _MAX_LOG_WINDOW, _TAKEN_RE
+from evetimer.config.constants import BURST_GAP_S, BURST_MIN_WAVES, BURST_WAVE_GAP_S, BURST_WINDOW_S, SESSION_GAP_SECONDS, STALE_SESSION_SECONDS, _BOUNTY_ISK_RE, _BOUNTY_RE, _DEALT_RE, _MAX_LOG_WINDOW, _TAKEN_RE
 from evetimer.core.metrics import _is_npc
 from evetimer.core.timekeeping import _extract_ts
 from evetimer.services.clock import _estimate_now
@@ -89,6 +89,25 @@ def first_bounty_after(log_file, since):
     except OSError:
         return None
     return None
+
+
+def bounty_gross_between(log_file, since, until):
+    """Bruto dos bounties em ``(since, until]``; ``None`` sem base legível."""
+    if not log_file or since is None or until is None: return None
+    total = 0
+    try:
+        with open(log_file, "r", encoding="utf-8", errors="ignore") as f:
+            for line in f:
+                if "(bounty)" not in line: continue
+                ts = _extract_ts(line)
+                if ts is None or not since < ts <= until: continue
+                match = _BOUNTY_ISK_RE.search(line)
+                if not match: continue
+                try: total += int(match.group(1).replace(".", ""))
+                except ValueError: pass
+    except OSError:
+        return None
+    return total
 
 
 def _count_burst_waves(ts_list, window_s=BURST_WINDOW_S,

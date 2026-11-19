@@ -51,14 +51,14 @@ Configurações novas, opcionais: `resume_cycle` (padrão `true`), `cycle_mode` 
 ## Recursos
 
 - **Cronômetro de 20 minutos**, com operação manual e monitoramento automático por registros de bounty.
-- **Três modos visuais:** completo, compacto e ultra compacto. No ultra, o cronômetro fica centralizado entre `[▶]` (esquerda) e `[ISK] [15m]` (direita); como não há barra de status, o último aviso (payout confirmado, calibração, burst) aparece no tooltip do cronômetro.
-- **F6 — Payout recebido:** registra o payout no histórico. Com atividade recente, inicia 20:00 imediatamente; sem atividade, fica **aguardando a primeira kill** do próximo ciclo.
-- **F10 — Reiniciar ciclo** foi removido; agora o reinício associado ao payout é feito pelo F6.
+- **Três modos visuais:** completo, compacto e ultra compacto. No ultra, o cronômetro fica centralizado entre `[▶]` (esquerda) e `[Reload]` (direita); como não há barra de status, o último aviso (payout confirmado, calibração, burst) aparece no tooltip do cronômetro.
+- **Reload — Payout recebido:** registra a declaração no histórico. Em fase `ACTIVE`, reinicia 20:00 imediatamente; em `IDLE`, fica **aguardando a primeira kill** do próximo ciclo.
+- **F6 e F10 — Reinício/declaração por atalho:** foram removidos; a ação manual é feita pelo botão Reload.
 - **Alertas** de proximidade do encerramento do ciclo.
 - Leitura dos **Gamelogs locais** do EVE Online e seleção de personagens.
-- **Sincronização do ciclo:** a primeira kill ancora o ciclo; kills seguintes não o reposicionam. Com você matando, o ciclo **reinicia sozinho a cada vencimento** (loop da sessão, selo `CICLO`); a Wallet corrige a âncora quando confirma o payout. Sem atividade, o timer espera a próxima kill em vez de contar sozinho. F6/F12 são overrides manuais.
+- **Sincronização do ciclo:** a primeira kill ancora o ciclo; kills seguintes não o reposicionam. Com você matando, o ciclo **reinicia sozinho a cada vencimento** (loop da sessão, selo `CICLO`); a Wallet corrige a âncora quando confirma o payout por tempo e valor. Sem atividade, o timer espera a próxima kill em vez de contar sozinho. Reload é o override manual; F6 e F12 foram removidos.
 - **Sem deriva:** a contagem usa prazo monotônico absoluto e é reiniciada pela kill/payout, nunca por callback atrasado.
-- **Indicador de confiança** nos três modos visuais (detalhes ao passar o mouse): `WALLET` = payout confirmado pela Wallet; `ESTIMADO` = âncora só pelo Gamelog (ESI indisponível); `F6/PAY` = payout declarado pelo usuário; `CONFIRMANDO` = prazo vencido aguardando a Wallet; `RETOMADO` = ciclo restaurado do estado salvo; `AGUARDA` = aguardando a primeira kill; `INCERTO` = 20 minutos sem bounty novo; `SEM LOG` = Gamelog indisponível.
+- **Indicador de confiança** nos três modos visuais (detalhes ao passar o mouse): `WALLET` = payout confirmado pela Wallet; `ESTIMADO` = âncora só pelo Gamelog (ESI indisponível); `RELOAD` = payout declarado pelo usuário; `CONFIRMANDO` = prazo vencido aguardando a Wallet; `RETOMADO` = ciclo restaurado do estado salvo; `AGUARDA` = aguardando a primeira kill; `INCERTO` = 20 minutos sem bounty novo; `SEM LOG` = Gamelog indisponível.
 - **Inatividade observada:** monitora bounties novos, sem afirmar que ausência de logs prova ausência de combate; após 20 minutos sem registros, alerta visualmente. **Nunca ajusta, pausa ou reinicia automaticamente o timer por esse aviso.**
 - **Idade do dado da Wallet no tooltip do selo:** o ESI declara quando gerou o dado
   (`Last-Modified`) e quando o cache vira (`Expires`), e o tooltip mostra os dois —
@@ -119,8 +119,8 @@ renovados automaticamente: **não é necessário fazer login de novo**.
 
 1. Abra o aplicativo e selecione o personagem identificado nos Gamelogs.
 2. A partir daí, o timer fica em **aguardando primeira kill**. A primeira kill do ciclo inicia a contagem de 20:00.
-3. Ao receber o payout, **F6** registra a confirmação. Se você estiver ratando, o próximo ciclo começa imediatamente; se estiver parado, o timer espera a primeira kill seguinte.
-4. A Wallet confirma cada payout automaticamente (`WALLET`). Se preferir o comportamento antigo, use `cycle_mode: "legacy"` no `config.json`.
+3. Ao receber o payout, **Reload** registra a declaração manual. Se você estiver em fase ativa, o próximo ciclo começa imediatamente; se estiver em `IDLE`, o timer espera a primeira kill seguinte.
+4. A Wallet confirma o payout automaticamente (`WALLET`) quando o crédito ESI fica dentro de 2% do líquido esperado — 54% dos bounties do intervalo no Gamelog. Divergências não movem o timer. Se preferir o comportamento antigo, use `cycle_mode: "legacy"` no `config.json`.
 5. Abra o **Dashboard** para analisar ISK, dano, eventos e a atividade da Fleet.
 6. Alterne entre os modos **Completo**, **Compacto** e **Ultra compacto** conforme sua preferência.
 
@@ -208,17 +208,17 @@ representa saldo real nem payout confirmado.**
 
 A Wallet in-game exibe o payout com precisão de minuto; por isso o F11 (horário digitado) foi removido. O timer não supõe que o payout ocorreu no segundo zero.
 
-## Atalhos e ciclo excepcional
+## Atalhos e controles do ciclo
 
-- **F6:** confirma o payout. Com atividade recente, inicia 20:00; sem atividade, aguarda a primeira kill do próximo ciclo.
-- **F7 e F11:** descontinuados; não há entrada manual de horário.
+- **Reload:** declara o payout. Em fase `ACTIVE`, inicia 20:00 mesmo sem atividade recente; em `IDLE`, aguarda a primeira kill.
+- **F6, F7, F10, F11 e F12:** descontinuados; não há entrada manual de horário nem controle manual de 15 minutos.
 - **F8:** inicia ou retoma a contagem parada.
 - **F9:** pausa/retoma.
-- **F12:** declara um ciclo excepcional de 15 minutos (override manual). A Wallet também detecta ciclos de 15 min automaticamente, inclusive consecutivos.
+- A Wallet detecta ciclos de 15 min automaticamente, inclusive consecutivos.
 
-## ESI no cronômetro (8.1)
+## ESI no cronômetro
 
-A Wallet deixou de ser apenas observacional: os lançamentos ``bounty_prizes`` confirmam o payout e ancoram o próximo ciclo. F6 e F12 continuam como overrides manuais. Se a ESI estiver indisponível, o timer cai para o modo estimado (20 min) sem travar.
+Os lançamentos ``bounty_prizes`` confirmam o payout quando o crédito ESI fica dentro de 2% do líquido esperado: 54% dos bounties entre o payout anterior e o atual no Gamelog. Reload continua como override manual. Se a ESI estiver indisponível ou o valor divergir, o timer não é reajustado por essa confirmação.
 ## Wallet ESI: conciliação de pagamentos observados
 
 Abra **Dashboard → Contas ESI**, conecte um personagem pelo EVE SSO e clique em
@@ -229,7 +229,7 @@ Abra **Dashboard → Contas ESI**, conecte um personagem pelo EVE SSO e clique e
 A consulta respeita o cache HTTP da ESI (`Expires` e `ETag`), utiliza no máximo
 **três páginas por comando** e indica quando os totais são parciais.
 Não há consulta contínua nem sincronização automática do timer.
-F6/F8/F9/F12, os Gamelogs e as estimativas de ESS continuam independentes.
+Reload/F8/F9, os Gamelogs e as estimativas de ESS continuam independentes.
 O login real precisa ser concluído no Windows; CI usa dados simulados.
 
 ### Importante: valores líquidos da ESI
@@ -264,7 +264,7 @@ estado **disponível**, **parcial** (paginação limitada/erro após a primeira
 página) ou **indisponível** (acesso negado, token expirado, rede, etc.).
 A leitura é sob demanda (F5 e conexão/desconexão), em threads, respeita
 cache/ETag da CCP, consulta no máximo 3 páginas por personagem e marca
-claramente totais incompletos. Não altera F6, F8, F9, F12 nem o cronômetro.
+claramente totais incompletos. Não altera Reload, F8, F9 nem o cronômetro.
 
 ## CI
 

@@ -4,6 +4,7 @@ import os
 import tempfile
 import unittest
 from datetime import datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 from unittest.mock import patch
 
@@ -13,7 +14,8 @@ from evetimer.core.cycle import (ACTIVE, IDLE, WAIT_PAYOUT, WAIT_GRACE_S,
                                  plan_from_payout, predict_cycle)
 from evetimer.core.timer import TimerCycleMixin
 from evetimer.services import esi_payouts
-from evetimer.services.gamelogs import first_bounty_after, npc_combat_target
+from evetimer.services.gamelogs import (bounty_gross_between, first_bounty_after,
+                                        npc_combat_target)
 from evetimer.services.synchronization import TimerSyncMixin
 
 NOW = datetime(2026, 11, 10, 0, 22, 47)
@@ -88,6 +90,19 @@ class PayoutSummary(unittest.TestCase):
         self.assertIsNone(summary["last"])
         self.assertEqual(summary["cycle_seconds"], 1200)
 
+    def test_last_amount_and_previous_are_preserved_exactly(self):
+        rows = [
+            {"ref_type": "bounty_prizes", "date": "2026-11-10T00:00:00Z",
+             "amount": "5400.00"},
+            {"ref_type": "bounty_prizes", "date": "2026-11-10T00:20:00Z",
+             "amount": "14693969.16"},
+        ]
+        with patch.object(esi_payouts, "get_wallet_journal",
+                          return_value={"rows": rows}):
+            summary = esi_payouts.summarize("client", 1)
+        self.assertEqual(summary["previous"], datetime(2026, 11, 10, 0, 0))
+        self.assertEqual(summary["last_amount"], Decimal("14693969.16"))
+
 
 class FirstKillAfter(unittest.TestCase):
     def test_reads_first_bounty_after_timestamp(self):
@@ -104,6 +119,27 @@ class FirstKillAfter(unittest.TestCase):
             self.assertIsNone(
                 first_bounty_after(str(path), datetime(2026, 11, 10, 0, 22)))
             self.assertIsNone(first_bounty_after(str(path), None))
+
+
+class BountyWindow(unittest.TestCase):
+    def test_gross_uses_open_closed_bounds_and_eve_thousands(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "log.txt"
+            entries = [(NOW - timedelta(minutes=20), "1"),
+                       (NOW - timedelta(minutes=19), "1.000"),
+                       (NOW, "2.500"),
+                       (NOW + timedelta(seconds=1), "999")]
+            path.write_text("".join(
+                BOUNTY_LINE.format(ts=ts.strftime("%Y.%m.%d %H:%M:%S")).replace(
+                    "1.000 ISK", amount + " ISK") + "\n"
+                for ts, amount in entries), encoding="utf-8")
+            gross = bounty_gross_between(
+                str(path), NOW - timedelta(minutes=20), NOW)
+            self.assertEqual(gross, 3500)
+            self.assertEqual(bounty_gross_between(
+                str(path), NOW + timedelta(seconds=2), NOW + timedelta(minutes=20)), 0)
+            self.assertIsNone(bounty_gross_between(
+                str(Path(tmp) / "missing.txt"), NOW - timedelta(minutes=20), NOW))
 
 
 class Harness(TimerSyncMixin, TimerCycleMixin):
@@ -186,7 +222,8 @@ class StateMachine(unittest.TestCase):
     def test_payout_without_new_kill_goes_idle(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "log.txt"
-            path.write_text(BOUNTY_LINE.format(ts="2026.11.10 00:00:00") + "\n",
+            path.write_text(BOUNTY_LINE.format(
+                ts=(NOW - timedelta(seconds=120)).strftime("%Y.%m.%d %H:%M:%S")) + "\n",
                             encoding="utf-8")
             harness = Harness(str(path))
             harness._wallet_last = NOW - timedelta(seconds=1200)
@@ -194,7 +231,8 @@ class StateMachine(unittest.TestCase):
                        return_value=(NOW, 0, "pc")), \
                  patch("time.monotonic", return_value=1000.0):
                 harness._on_wallet_snapshot({
-                    "last": NOW, "cycle_seconds": 1200})
+                    "last": NOW, "previous": NOW - timedelta(seconds=1200),
+                    "last_amount": "540", "cycle_seconds": 1200})
         self.assertEqual(harness._cycle_phase, IDLE)
         self.assertIsNone(harness._first_anchor)
         self.assertEqual(harness.payouts, [(NOW, "wallet")])
@@ -206,7 +244,9 @@ class StateMachine(unittest.TestCase):
             payout = NOW - timedelta(seconds=60)
             kill = NOW - timedelta(seconds=10)
             path.write_text(
-                BOUNTY_LINE.format(ts=kill.strftime("%Y.%m.%d %H:%M:%S")) + "\n",
+                BOUNTY_LINE.format(ts=(payout - timedelta(seconds=60)).strftime(
+                    "%Y.%m.%d %H:%M:%S")) + "\n"
+                + BOUNTY_LINE.format(ts=kill.strftime("%Y.%m.%d %H:%M:%S")) + "\n",
                 encoding="utf-8")
             harness = Harness(str(path))
             harness._wallet_last = payout - timedelta(seconds=1200)
@@ -214,7 +254,8 @@ class StateMachine(unittest.TestCase):
                        return_value=(NOW, 0, "pc")), \
                  patch("time.monotonic", return_value=1000.0):
                 harness._on_wallet_snapshot({
-                    "last": payout, "cycle_seconds": 1200})
+                    "last": payout, "previous": payout - timedelta(seconds=1200),
+                    "last_amount": "540", "cycle_seconds": 1200})
         self.assertEqual(harness._cycle_phase, ACTIVE)
         self.assertEqual(harness._first_anchor, kill)
         self.assertEqual(harness.remaining, 1190)
@@ -299,6 +340,87 @@ class StateMachine(unittest.TestCase):
         self.assertEqual(_assess_sync_confidence("wallet-wait", True, 0, True)[0],
                          "CONFIRMANDO")
         self.assertEqual(_assess_sync_confidence("wallet", False)[0], "AGUARDA")
+
+
+class WalletValueConfirmation(unittest.TestCase):
+    def _fixture(self, tmp, amount="5400", with_bounties=True):
+        path = Path(tmp) / "log.txt"
+        previous = NOW - timedelta(minutes=20)
+        if with_bounties:
+            path.write_text("".join(
+                BOUNTY_LINE.format(
+                    ts=(previous + timedelta(minutes=i)).strftime("%Y.%m.%d %H:%M:%S")
+                ) + "\n" for i in range(1, 11)), encoding="utf-8")
+        else:
+            path.write_text("", encoding="utf-8")
+        harness = Harness(str(path))
+        snapshot = {"last": NOW, "previous": previous,
+                    "last_amount": amount, "cycle_seconds": 1200}
+        return harness, snapshot
+
+    def _active_state(self, harness):
+        harness._set_phase(ACTIVE)
+        harness.running = True
+        harness._deadline = 2200.0
+        harness._first_anchor = harness._anchor_utc = NOW - timedelta(minutes=1)
+        return (harness._cycle_phase, harness.running, harness._deadline,
+                harness._anchor_utc, list(harness.payouts))
+
+    def _state(self, harness):
+        return (harness._cycle_phase, harness.running, harness._deadline,
+                harness._anchor_utc, list(harness.payouts))
+
+    def test_match_within_two_percent_confirms(self):
+        for amount in ("5400", "5508"):
+            with self.subTest(amount=amount), tempfile.TemporaryDirectory() as tmp:
+                harness, snapshot = self._fixture(tmp, amount)
+                with patch("evetimer.services.synchronization._sane_now_eve",
+                           return_value=(NOW, 0, "pc")), \
+                     patch("time.monotonic", return_value=1000.0):
+                    harness._on_wallet_snapshot(snapshot)
+                self.assertEqual(harness.payouts, [(NOW, "wallet")])
+                self.assertEqual(harness._cycle_phase, IDLE)
+                self.assertEqual(harness._wallet_last, NOW)
+
+    def test_outside_tolerance_does_not_move_timer(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            harness, snapshot = self._fixture(tmp, "5508.01")
+            before = self._active_state(harness)
+            harness._on_wallet_snapshot(snapshot)
+            self.assertEqual(self._state(harness), before)
+            self.assertEqual(harness._wallet_last, NOW)
+            self.assertTrue(any("ciclo mantido" in text for text in harness.status))
+
+    def test_rejected_older_payout_does_not_sync_phase(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            harness, snapshot = self._fixture(tmp, "5508.01")
+            self._active_state(harness)
+            harness._first_anchor = harness._anchor_utc = NOW + timedelta(minutes=1)
+            before = self._state(harness)
+            with patch.object(harness, "_sync_phase_from_wallet") as sync:
+                harness._on_wallet_snapshot(snapshot)
+            sync.assert_not_called()
+            self.assertEqual(self._state(harness), before)
+
+    def test_missing_base_or_empty_window_does_not_confirm(self):
+        cases = ({"last_amount": None}, {"previous": None}, {"last_amount": "5400"})
+        for index, changes in enumerate(cases):
+            with self.subTest(changes=changes), tempfile.TemporaryDirectory() as tmp:
+                harness, snapshot = self._fixture(tmp, with_bounties=index < 2)
+                snapshot.update(changes)
+                before = self._active_state(harness)
+                harness._on_wallet_snapshot(snapshot)
+                self.assertEqual(self._state(harness), before)
+
+    def test_rejected_payout_is_not_reprocessed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            harness, snapshot = self._fixture(tmp)
+            with patch.object(harness, "_wallet_value_matches",
+                              return_value=(False, "valor divergente")) as compare:
+                harness._on_wallet_snapshot(snapshot)
+                harness._on_wallet_snapshot(snapshot)
+            self.assertEqual(compare.call_count, 1)
+            self.assertEqual(harness.payouts, [])
 
 
 class SessionLoop(unittest.TestCase):

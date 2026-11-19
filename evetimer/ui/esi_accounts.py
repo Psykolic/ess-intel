@@ -123,7 +123,7 @@ def show_esi_accounts(parent, current_character=None, on_changed=None):
                 on_changed()
             status.set(f"Conectado: {identity['name']} · Character ID {identity['character_id']}")
             output("Autorização armazenada no Gerenciador de Credenciais do Windows.\n"
-                   "O programa NÃO altera F6/F8/F9/F12 nem o timer.")
+                   "O programa NÃO altera Reload/F8/F9 nem o timer.")
         run_task(lambda: browser_login(client_id), completed)
 
     def journal():
