@@ -12,6 +12,7 @@ from evetimer.core.metrics import (_aggregate_fleet, _fmt_duration, _fmt_isk,
                                    character_ranking, wallet_age_line, daily_summary)
 from evetimer.core.timekeeping import _utc_now
 from evetimer.services.analytics import build_dashboard, dados_parados
+from evetimer.services.esi_finance import format_wallet_report
 from evetimer.services.economy import PAYOUT_NET_RATE, calculate_ess_economy, ESS_WITHDRAWAL_RATE
 from evetimer.services.fleet import esi_fleet_members
 from evetimer.services.esi_fleet_wallet import collect_fleet_wallet, summarize_fleet_wallet
@@ -281,7 +282,7 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
         selected_label.config(text=name)
         section_title(detail_body, "💳 WALLET ESI · CRÉDITO OBSERVADO", "Por Character ID; crédito líquido não se soma às estimativas do Gamelog.")
         detail_line(detail_body, "Character ID", st.get("character_id", "—"))
-        show_wallet_member(st.get("character_id"))
+        show_wallet_member(st.get("character_id"), name)
         summary = (state.get("wallet", {}).get(st.get("character_id")) or {}).get("summary")
         eco = calculate_ess_economy(st.get("total_isk", 0), state["withdrawal_rate"])
         if summary and st.get('total_isk'):
@@ -575,7 +576,7 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
     add_btn.config(command=lambda: show_esi_accounts(
         dlg, char_name, on_changed=refresh))
 
-    def show_wallet_member(cid):
+    def show_wallet_member(cid, character_name=None):
         info = state.get("wallet", {}).get(cid, {})
         status = info.get("status", "indisponível")
         detail_line(detail_body, "Estado da Wallet", status,
@@ -593,6 +594,25 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
         if info.get("error"):
             detail_line(detail_body, "Observação ESI",
                         info["error"][:140], TEMA["fg_warn"])
+        # Relatório detalhado da Wallet ESI — apenas quando há summary
+        if summary is not None:
+            report = format_wallet_report(
+                summary,
+                character_name or str(cid),
+                info.get("pages_read", 1),
+                info.get("expires"),
+            )
+            report_frame = tk.Frame(detail_body, bg=TEMA["bg"])
+            report_frame.pack(fill="x", padx=8, pady=(4, 8))
+            tk.Label(report_frame, text="Relatório Wallet ESI",
+                     font=("Segoe UI", 8, "bold"),
+                     fg=TEMA["fg_hint"], bg=TEMA["bg"], anchor="w").pack(fill="x")
+            text = tk.Text(report_frame, height=10, bg=TEMA["bg"],
+                           fg=TEMA["fg_text"], font=("Segoe UI", 8),
+                           relief="flat")
+            text.pack(fill="x", padx=5, pady=(0, 5))
+            text.insert("1.0", report)
+            text.config(state="disabled")
 
     def display(stats_list, since):
         state["since"] = since

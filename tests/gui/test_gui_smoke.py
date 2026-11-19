@@ -10,12 +10,15 @@ descoberta normal da suite abriria janelas em quem tem display.
 
 import os
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 import tkinter as tk
 
+from evetimer.services.esi_finance import summarize_wallet
+from evetimer.ui.dashboard import show_dashboard_dialog
 from evetimer.ui.navigation import PickerFrame, StartFrame
 from evetimer.ui.timer import TimerFrame
 
@@ -142,6 +145,83 @@ class NavigationSmoke(GuiTestCase):
                     self.assertTrue(frame.winfo_exists())
                 finally:
                     frame.destroy()
+
+
+class _ImmediateThread:
+    """Executa o worker do dashboard sem acessar rede nem criar threads."""
+    def __init__(self, target=None, daemon=None, **_kwargs):
+        self.target = target
+
+    def start(self):
+        self.target()
+
+
+def _descendants(widget):
+    for child in widget.winfo_children():
+        yield child
+        yield from _descendants(child)
+
+
+@needs_display
+class DashboardWalletReportSmoke(GuiTestCase):
+    def _open_wallet_detail(self, wallet):
+        member = {"character_id": 123, "name": "Alexa Rocker",
+                  "log_file": "fake.log", "missing": False, "log_status": "sem log"}
+        stats = {"character_id": 123, "name": "Alexa Rocker",
+                 "error": "log não encontrado", "total_isk": 0}
+        with patch("evetimer.ui.dashboard._load_config",
+                   return_value={"dashboard_hours": 24, "esi_client_id": "test"}), \
+                patch("evetimer.ui.dashboard.history.use_history", return_value=False), \
+                patch("evetimer.ui.dashboard.esi_fleet_members", return_value=[member]), \
+                patch("evetimer.ui.dashboard.build_dashboard", return_value=dict(stats)), \
+                patch("evetimer.ui.dashboard.collect_fleet_wallet", return_value=wallet), \
+                patch("evetimer.ui.dashboard.threading.Thread", _ImmediateThread):
+            state, dlg = show_dashboard_dialog(self.root, "fake.log", "Alexa Rocker")
+            deadline = time.monotonic() + 2
+            while state["loading"] and time.monotonic() < deadline:
+                self.root.update()
+                time.sleep(0.01)
+        self.assertFalse(state["loading"], "dashboard nao concluiu a carga simulada")
+        try:
+            buttons = [w for w in _descendants(dlg)
+                       if isinstance(w, tk.Button) and w.cget("text") == "Alexa Rocker"]
+            self.assertEqual(len(buttons), 1, "seletor do personagem nao encontrado")
+            buttons[0].invoke()
+            self.root.update_idletasks()
+        except Exception:
+            dlg.destroy()
+            raise
+        return dlg
+
+    def test_selected_character_displays_readonly_wallet_report(self):
+        summary = summarize_wallet([{
+            "id": 10, "date": "2026-11-10T04:29:17Z",
+            "ref_type": "bounty_prizes", "amount": "14693969.16"}])
+        dlg = self._open_wallet_detail({123: {
+            "status": "disponível", "summary": summary, "pages_read": 2,
+            "pages_total": 2, "expires": None}})
+        try:
+            reports = [w for w in _descendants(dlg) if isinstance(w, tk.Text)]
+            self.assertEqual(len(reports), 1)
+            content = reports[0].get("1.0", "end-1c")
+            self.assertIn("CARTEIRA ESI — Alexa Rocker", content)
+            self.assertIn("2 página(s)", content)
+            self.assertIn("14,693,969.16 ISK", content)
+            self.assertIn("10/11/2026 04:29:17", content)
+            self.assertEqual(str(reports[0].cget("state")), "disabled")
+        finally:
+            dlg.destroy()
+
+    def test_unavailable_wallet_does_not_fabricate_report(self):
+        dlg = self._open_wallet_detail({123: {
+            "status": "indisponível", "summary": None, "error": "ESI sem resposta"}})
+        try:
+            self.assertFalse([w for w in _descendants(dlg) if isinstance(w, tk.Text)])
+            labels = [str(w.cget("text")) for w in _descendants(dlg)
+                      if isinstance(w, tk.Label)]
+            self.assertTrue(any("ESI sem resposta" in text for text in labels))
+        finally:
+            dlg.destroy()
 
 
 if __name__ == "__main__":
