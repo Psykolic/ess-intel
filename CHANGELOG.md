@@ -3,7 +3,7 @@
 Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões em SemVer.
 Datas em UTC.
 
-## [Não lançado]
+## [8.2.1] — 2026-11-19
 
 ### Alterado
 - **Taxa de saque do ESS**: fixada em 70%, sem campo editável (#57).
