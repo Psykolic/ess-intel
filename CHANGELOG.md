@@ -3,6 +3,14 @@
 Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões em SemVer.
 Datas em UTC.
 
+## [Não lançado]
+
+### Corrigido
+- **Dashboard**: na opção Sessão, usar o menor `session_start` válido dos stats como início da consulta/agregação Wallet, em vez de `None` que somava todo o Journal disponível.
+
+### Alterado
+- Nenhum.
+
 ## [8.2.2] — 2026-11-20
 
 ### Adicionado

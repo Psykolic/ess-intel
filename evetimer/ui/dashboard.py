@@ -787,9 +787,23 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
             members = all_members()
             stats_list = (_history_stats(members, since) if history_mode
                           else _live_stats(members, since))
+
+            # Modo Sessão (hours == 0): usar o menor session_start dos stats
+            # como desde-filtro da agregação Wallet, para respeitar a janela.
+            if hours == 0:
+                session_starts = [s['session_start'] for s in stats_list if s.get('session_start')]
+                if session_starts:
+                    since_wallet = min(session_starts)
+                else:
+                    # Não há dados de sessão disponíveis; não filtrar como sessão
+                    # para não marcar wallet saudável como indisponível indevidamente.
+                    since_wallet = None
+            else:
+                since_wallet = since
+
             client_id = str(_load_config().get(
                 "esi_client_id", "34764108f2474609805f8b335740671f")).strip()
-            wallets = collect_fleet_wallet(client_id, members, since)
+            wallets = collect_fleet_wallet(client_id, members, since_wallet)
             q.put((gen, members, stats_list, since, wallets))
         threading.Thread(target=worker, daemon=True).start()
 

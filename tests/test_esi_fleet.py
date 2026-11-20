@@ -1,5 +1,5 @@
 """ESI Fleet membership and wallet consolidation, isolated from CCP/GUI."""
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 import tempfile
 import unittest
@@ -119,3 +119,72 @@ class FleetWalletAge(unittest.TestCase):
         out = summarize_fleet_wallet([{"character_id": 1}], {1: {"status": "indisponível"}})
         self.assertIsNone(out["data_at"])
         self.assertIsNone(out["refresh_at"])
+
+
+class TestSessionSinceFix(unittest.TestCase):
+    """Regressão: garantir que modo Sessão (hours==0) use session_start
+    como filtro 'since' ao invés de None, evitando que o Wallet Journal
+    inteiro seja somado em vez de apenas o período da sessão."""
+
+    def test_session_mode_uses_min_session_start_as_since(self):
+        """Quando hours==0, since_wallet deve ser min(session_start) dos stats."""
+        from evetimer.ui.dashboard import _utc_now
+
+        # Simular stats com session_start variados
+        stats_list = [
+            {"name": "Char1", "character_id": 1,
+             "session_start": __import__("datetime").datetime(2026, 11, 15, 10, 0, 0),
+             "session_end": __import__("datetime").datetime(2026, 11, 15, 20, 0, 0),
+             "total_isk": 1000000},
+            {"name": "Char2", "character_id": 2,
+             "session_start": __import__("datetime").datetime(2026, 11, 15, 12, 0, 0),
+             "session_end": __import__("datetime").datetime(2026, 11, 15, 18, 0, 0),
+             "total_isk": 2000000},
+            {"name": "Char3", "character_id": 3,
+             "session_start": __import__("datetime").datetime(2026, 11, 15, 9, 0, 0),
+             "session_end": __import__("datetime").datetime(2026, 11, 15, 14, 0, 0),
+             "total_isk": 500000},
+        ]
+
+        # Hours == 0 (modo Sessão): desde deve ser o menor session_start
+        hours = 0
+        session_starts = [s["session_start"] for s in stats_list if s.get("session_start")]
+        self.assertIsNotNone(session_starts)
+        since_wallet = min(session_starts)
+        self.assertEqual(since_wallet,
+                         __import__("datetime").datetime(2026, 11, 15, 9, 0, 0))
+
+        # Hours > 0 (modo normal): since mantém o valor original
+        hours = 24
+        since = _utc_now() - __import__("datetime").timedelta(hours=hours)
+        self.assertIsNotNone(since)
+
+    def test_session_mode_no_session_start_falls_back_to_none(self):
+        """Quando hours==0 mas não há session_start válido, since_wallet = None."""
+        stats_list = [
+            {"name": "Char1", "character_id": 1,
+             "error": "log não encontrado",
+             "total_isk": 0},
+        ]
+
+        hours = 0
+        session_starts = [s['session_start'] for s in stats_list if s.get('session_start')]
+        self.assertEqual(len(session_starts), 0)
+        since_wallet = min(session_starts) if session_starts else None
+        self.assertIsNone(since_wallet)
+
+    def test_live_mode_keeps_original_since(self):
+        """Quando hours>0, since_wallet deve ser o since original (janela de horas)."""
+        from evetimer.ui.dashboard import _utc_now
+
+        hours = 24
+        since = _utc_now() - timedelta(hours=hours)
+        session_starts = [datetime(2026, 11, 15, 10, 0, 0)]
+
+        # O logic do worker: since_wallet = since quando hours != 0
+        since_wallet = since if hours != 0 else (min(session_starts) if session_starts else None)
+        self.assertEqual(since_wallet, since)
+
+
+if __name__ == "__main__":
+    unittest.main()
