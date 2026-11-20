@@ -28,6 +28,19 @@ def _net(value):
     return float(value or 0) * float(PAYOUT_NET_RATE)
 
 
+def _wallet_window_since(hours, window_since, stats_list, now=None):
+    """Início da janela Wallet sem confundir Sessão com todo o Journal."""
+    if hours != 0:
+        return window_since
+    session_starts = [s.get('session_start') for s in stats_list
+                      if s.get('session_start')]
+    if session_starts:
+        return min(session_starts)
+    # Sem atividade no Gamelog não existe sessão a totalizar. Uma janela que
+    # começa agora retorna zero sem marcar uma Wallet saudável como indisponível.
+    return _utc_now() if now is None else now
+
+
 def show_dashboard_dialog(parent, log_file, char_name=None):
     cfg = _load_config()
     saved_hours = cfg.get('dashboard_hours', 24)
@@ -788,19 +801,7 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
             stats_list = (_history_stats(members, since) if history_mode
                           else _live_stats(members, since))
 
-            # Modo Sessão (hours == 0): usar o menor session_start dos stats
-            # como desde-filtro da agregação Wallet, para respeitar a janela.
-            if hours == 0:
-                session_starts = [s['session_start'] for s in stats_list if s.get('session_start')]
-                if session_starts:
-                    since_wallet = min(session_starts)
-                else:
-                    # Não há dados de sessão disponíveis; não filtrar como sessão
-                    # para não marcar wallet saudável como indisponível indevidamente.
-                    since_wallet = None
-            else:
-                since_wallet = since
-
+            since_wallet = _wallet_window_since(hours, since, stats_list)
             client_id = str(_load_config().get(
                 "esi_client_id", "34764108f2474609805f8b335740671f")).strip()
             wallets = collect_fleet_wallet(client_id, members, since_wallet)

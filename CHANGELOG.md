@@ -7,6 +7,7 @@ Datas em UTC.
 
 ### Corrigido
 - **Dashboard**: na opção Sessão, usar o menor `session_start` válido dos stats como início da consulta/agregação Wallet, em vez de `None` que somava todo o Journal disponível.
+- **Dashboard**: sem início de sessão válido, usar uma janela Wallet vazia em vez de apresentar todo o histórico como se fosse sessão.
 
 ### Alterado
 - Nenhum.
