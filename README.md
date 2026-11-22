@@ -76,8 +76,8 @@ Configurações novas, opcionais: `resume_cycle` (padrão `true`), `cycle_mode` 
 ## Recursos
 
 - **Cronômetro de 20 minutos**, com operação manual e monitoramento automático por registros de bounty.
-- **Três modos visuais:** completo, compacto e ultra compacto. No ultra, o cronômetro fica centralizado entre `[▶]` (esquerda) e `[Reload]` (direita); como não há barra de status, o último aviso (payout confirmado, calibração, burst) aparece no tooltip do cronômetro.
-- **Reload — Payout recebido:** registra a declaração no histórico. Em fase `ACTIVE`, reinicia 20:00 imediatamente; em `IDLE`, fica **aguardando a primeira kill** do próximo ciclo.
+- **Três modos visuais:** completo, compacto e ultra compacto. No ultra, o cronômetro fica centralizado entre `[▶]` (esquerda) e `[🔄]` (**Reload**, direita); como não há barra de status, o último aviso (payout confirmado, calibração, burst) aparece no tooltip do cronômetro.
+- **Reload (`🔄`) — Payout recebido:** clique **assim que o aviso de payout aparecer no jogo**; o primeiro ciclo pode ter 2 a 3 min de diferença e o `Reload` é o ajuste (o ESI atrasa e não sincroniza o relógio). Registra a declaração no histórico. Em fase `ACTIVE`, reinicia 20:00 imediatamente; em `IDLE`, fica **aguardando a primeira kill** do próximo ciclo.
 - **F6 e F10 — Reinício/declaração por atalho:** foram removidos; a ação manual é feita pelo botão Reload.
 - **Alertas** de proximidade do encerramento do ciclo.
 - Leitura dos **Gamelogs locais** do EVE Online e seleção de personagens.

@@ -31,6 +31,12 @@ def _wallet_phase_suffix(owner):
     return "" if div is None else f" · ⚠ fase deslocada {div:+.0f}s"
 
 
+# Botao Reload: so o icone no botao (feedback dos testers 8.2.5, #85); o tooltip explica quando usar.
+RELOAD_ICON = "🔄"
+RELOAD_TIP = ("Reload: clique assim que o aviso de payout aparecer no jogo para ajustar o cronômetro. "
+              "O primeiro ciclo pode ter 2 a 3 min de diferença; o ESI não serve para isso, pois atrasa.")
+
+
 class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
     def __init__(self, root, app, sync):
         super().__init__(root, bg=TEMA["bg"])
@@ -268,9 +274,7 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
         right.pack(side="right")
         self.time_btn = None
         if self.sync_info:
-            self.now_btn = self._mk_btn(
-                right, "Reload", self._reload_timer,
-                TEMA["btn_reset"], TEMA["btn_reset_h"], 6, 3, 1)
+            self.now_btn = self._mk_reload_btn(right, 8, 3, 1)
             self.now_btn.pack(side="left", padx=(0, 2))
         else:
             self.now_btn = None
@@ -339,9 +343,7 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
                                       TEMA["btn_start"], TEMA["btn_start_h"], fs, 2, btn_padx)
         self.start_btn.pack(side="left", padx=padx_b)
         if self.sync_info:
-            self.now_btn = self._mk_btn(parent, "Reload", self._reload_timer,
-                                        TEMA["btn_reset"], TEMA["btn_reset_h"],
-                                        max(7, fs - 2), 3, btn_padx)
+            self.now_btn = self._mk_reload_btn(parent, fs, 3, btn_padx)
             self.now_btn.pack(side="left", padx=padx_b)
         else:
             self.time_btn = None; self.now_btn = None
@@ -503,6 +505,12 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
         b._normal_bg, b._hover_bg = bg, hbg
         b.bind("<Enter>", lambda _e: b.config(bg=b._hover_bg))
         b.bind("<Leave>", lambda _e: b.config(bg=b._normal_bg))
+        return b
+
+    def _mk_reload_btn(self, parent, font_size, width, padx):
+        b = self._mk_btn(parent, RELOAD_ICON, self._reload_timer,
+                         TEMA["btn_reset"], TEMA["btn_reset_h"], font_size, width, padx)
+        _DashboardTooltip(b, RELOAD_TIP)
         return b
 
     def _restyle(self, b, text, bg, hbg):

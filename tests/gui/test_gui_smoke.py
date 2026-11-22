@@ -20,7 +20,7 @@ import tkinter as tk
 from evetimer.services.esi_finance import summarize_wallet
 from evetimer.ui.dashboard import show_dashboard_dialog
 from evetimer.ui.navigation import PickerFrame, StartFrame
-from evetimer.ui.timer import TimerFrame
+from evetimer.ui.timer import RELOAD_ICON, TimerFrame
 
 _DISPLAY_ERROR = None
 
@@ -102,7 +102,8 @@ class TimerFrameSmoke(GuiTestCase):
                 self.root.update_idletasks()
                 labels = [str(w.cget("text")) for w in _descendants(frame)
                           if isinstance(w, tk.Button)]
-                self.assertIn("Reload", labels)
+                self.assertIn(RELOAD_ICON, labels)
+                self.assertNotIn("Reload", labels)
                 self.assertNotIn("ISK", labels)
                 self.assertNotIn("15m", labels)
             self.assertFalse(self.root.bind("<F6>"))

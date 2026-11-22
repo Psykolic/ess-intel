@@ -24,7 +24,7 @@ Mantenha a pasta `evetimer/` ao lado do launcher; não copie o launcher isoladam
 ## O que testar
 
 ### Layout
-- Engrenagem → **Visual: Ultra compacto**: `[▶] 20:00 [Reload]`, timer centralizado (o `Reload` só aparece com a sincronização ativa).
+- Engrenagem → **Visual: Ultra compacto**: `[▶] 20:00 [🔄]`, timer centralizado (o botão `🔄` é o **Reload**; só aparece com a sincronização ativa; passe o mouse para ver a dica).
 - No ultra, passe o mouse sobre o cronômetro: o tooltip mostra o último status (payout confirmado, calibração, burst).
 - Teste também os visuais **Padrão** e **Compacto**.
 
@@ -35,7 +35,9 @@ Mantenha a pasta `evetimer/` ao lado do launcher; não copie o launcher isoladam
 4. **No `00:00` com você matando** (combate com NPC nos últimos 3 min): o timer **reinicia sozinho** (selo `CICLO`, 20:00) e segue em loop. A Wallet confirma depois e o selo passa a `WALLET`.
    - Sem atividade (parou de matar e de receber dano de NPC): fica em **“confirmando payout”** (`CONFIRMANDO`) e depois volta para **“aguardando primeira kill”**.
    - Se voltar a matar durante a confirmação, o loop retoma na hora.
-5. **Reload** em fase `ACTIVE` reinicia 20:00 na hora; em `IDLE`, aguarda a primeira kill.
+5. **Reload (`🔄`)** em fase `ACTIVE` reinicia 20:00 na hora; em `IDLE`, aguarda a primeira kill.
+   **Clique assim que o aviso de payout aparecer no jogo.** O primeiro ciclo costuma ter **2 a 3 min de diferença** do payout real
+   (a âncora é a primeira kill lida no Gamelog); o `Reload` é o ajuste. O ESI não serve para isso: ele atrasa de minutos a mais de 1 h.
 6. F6 e F12 não possuem ação; o controle 15m não aparece nos modos visuais nem no menu.
 7. Fechar e reabrir: retoma a fase (`RETOMADO`), sem misturar personagens.
 

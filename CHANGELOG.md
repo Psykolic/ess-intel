@@ -7,6 +7,8 @@ Datas em UTC.
 
 ### Alterado
 - **Rótulos do dashboard mais claros (#85, feedback dos testers da 8.2.5):** o cartão `WALLET ESI · LÍQUIDO` passa a `ISK TOTAL` (subtítulo "já pago na Wallet (ESI) · líquido": o que o ESI já registrou na carteira, não somado ao Gamelog); `ISK/HORA`, `ISK / MIN`, `PICO POR MIN`, `DESCONTO 10%` e `DANO` viram `ISK POR HORA`, `ISK POR MINUTO` (mesma média, por minuto de log), `MAIOR PICO` (minuto ou hora, conforme a janela), `DESCONTO NO PAYOUT` e `DANO CAUSADO`, com subtítulos explicando o cálculo. `PERSONAGENS ESI` agora diz "payouts de bounty na Wallet" e `COBERTURA ESI` "com Wallet · N parcial · N indisponível". `Janela:` vira `Período:`. Títulos de seção em pares (individual × fleet; Wallet por personagem × total da fleet). Só texto: nenhum cálculo mudou.
+- **Botão Reload agora é um ícone `🔄` (#85, sugestão dos testers da 8.2.5):** o texto `Reload` sai do botão nos três visuais (ultra, padrão e compacto) e ganha tooltip: "clique assim que o aviso de payout aparecer no jogo… o primeiro ciclo pode ter 2 a 3 min de diferença; o ESI não serve para isso, pois atrasa". Comportamento do botão inalterado.
+- `TESTE.md` e `README.md`: orientam o `Reload` logo após o aviso de payout e explicam que o primeiro ciclo pode ter 2 a 3 min de diferença (a âncora é a primeira kill lida no Gamelog; o ESI atrasa de minutos a mais de 1 h e não sincroniza o relógio).
 
 ## [8.2.5] — 2026-11-22
 
