@@ -5,6 +5,9 @@ Datas em UTC.
 
 ## [Não lançado]
 
+### Alterado
+- `README.md`: as seções **CI** e **Agente autônomo** e o bloco de comandos de teste saíram do README, para o pacote dos testers não carregar texto de desenvolvimento. O conteúdo foi para `docs/AGENTE.md` (interno, fora do ZIP), com o caminho de `events.jsonl` corrigido para `~/ess-agent/events.jsonl`.
+
 ### Corrigido
 - `TESTE.md`: o título deixa de citar a versão (no ZIP 8.2.4 ainda dizia "8.2.3"). A versão do pacote está no nome do arquivo e no `MANIFEST.txt`.
 
