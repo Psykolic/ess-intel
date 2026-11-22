@@ -2,6 +2,31 @@
 
 Aplicativo desktop em Python/Tkinter para acompanhar ciclos de ratting e a atividade de bounty no **EVE Online**, com cronômetro, integração com Gamelogs e dashboard visual de personagens/Fleet.
 
+## Novidades da 8.2.3
+
+- **Sessão na Wallet:** na opção Sessão, o total da Wallet ESI passa a contar a partir do início da sessão, e não mais
+  todo o histórico disponível do Journal.
+- **Sem sessão válida:** quando não há início de sessão, a Wallet mostra uma janela vazia em vez de apresentar o
+  histórico inteiro como se fosse a sessão.
+- **Suíte com 218 testes** (9 de GUI rodam só com `ESS_GUI=1`), verde em Python 3.10/3.12/3.13 e Windows 3.12.
+
+## Novidades da 8.2.2
+
+- **Dashboard**: relatório detalhado da Wallet ESI no detalhamento de personagem, usando `format_wallet_report` com os dados já coletados, sem misturar valores observados às estimativas do Gamelog.
+- **Botão `ISK` substituído por `Reload`**: clique durante sessão ativa registra `payout-received` e reinicia o timer em `20:00`, com fase `ACTIVE` e nova âncora no instante atual.
+- **Botão `15m` removido** da interface, do menu e do atalho F12. A lógica interna de apoio a ciclos de 15 minutos não é alterada.
+- **Atalho F6 removido**. A confirmação pela Wallet compara o crédito ESI com 54% dos bounties do intervalo no Gamelog, com tolerância de 2%; divergências não movem o timer. Reload permanece disponível como declaração manual.
+- **O selo passa a exibir `WALLET`** quando a fase é conferida ou ajustada pela Wallet, sem alterar o cronômetro.
+
+## Novidades da 8.2.1
+
+- **Taxa de saque do ESS**: fixada em 70%, sem campo editável (#57).
+
+## Novidades da 8.2.0
+
+- **Configuração do Telegram na interface**: o menu do timer abre uma janela com token/chat, com botões Salvar e Testar.
+- **Aviso de app sem dados no dashboard**: linha "Sem eventos há N min." quando o último registro passa de 20 minutos.
+
 ## Novidades da 8.1.3
 
 - **O ESS saiu do total:** o dashboard passou a tratar como **total recebido** o **payout líquido
@@ -41,7 +66,7 @@ Aplicativo desktop em Python/Tkinter para acompanhar ciclos de ratting e a ativi
 - **Limpeza:** removidos o diálogo morto do antigo F11, o item de menu "Detectar pelo log" e ramos inalcançáveis. A configuração passou a ser cacheada por assinatura, sem leitura de disco a cada 3 s.
 - **Correção de autenticação ESI:** a validação do token agora tolera 60 s de diferença de relógio e o refresh token é gravado **antes** da validação. Isso evita `ImmatureSignatureError` em PCs alguns segundos atrasados e preserva a credencial mesmo se a validação falhar.
 - **Auditoria (correções):** renovação do token ESI serializada por personagem (duas telas não usam mais o mesmo refresh token ao mesmo tempo), estado de ciclo por personagem (uma instância em espera não apaga o ciclo da outra), retomada no modo `legacy` não restaura mais uma confirmação de Wallet pendente, e o modo ultra compacto mostra o último status no tooltip do cronômetro.
-- **Endurecimento:** o F6 seguido do mesmo payout na Wallet agora confirma o selo `WALLET` sem mover o cronômetro; a consulta à Wallet tem cadência proporcional à proximidade da virada (1 min perto do prazo, 2 min no ciclo, 5 min parado) e desiste de uma requisição sem resposta em 45 s; o aviso `Δ log × PC` não apaga mais a mensagem do ciclo (fica no selo/tooltip); gravações de configuração são serializadas; a suíte de testes não grava mais em `~/.evetimer`.
+- **Endurecimento:** a confirmação da Wallet do mesmo payout confirma o selo `WALLET` sem mover o cronômetro; a consulta à Wallet tem cadência proporcional à proximidade da virada (1 min perto do prazo, 2 min no ciclo, 5 min parado) e desiste de uma requisição sem resposta em 45 s; o aviso `Δ log × PC` não apaga mais a mensagem do ciclo (fica no selo/tooltip); gravações de configuração são serializadas; a suíte de testes não grava mais em `~/.evetimer`.
 - **Fase 2 — dashboard histórico:** janelas **1h · 6h · 24h · Sessão · 3d** sobre **todos** os Gamelogs, com índice incremental, sessões por lacuna de 30 min e painel **Acumulado (log) × Pago (Wallet)**. O histórico é limitado a **3 dias** (`HISTORY_MAX_HOURS`): 246 arquivos / 26 MB em vez de 1.084 / 328 MB, e os arquivos fora da janela são podados do índice — nada é apagado do disco.
 - **Sincronização pela Wallet em sessão ativa:** a cada payout novo (mesmo com o atraso de ~1 h do cache do ESI), o app projeta a fase a partir da primeira kill após o payout e compara com o cronômetro. Se a diferença for ≤ 15 s, aplica o ajuste fino (`✓ ajuste de +4,0s pela Wallet`); acima disso mantém o relógio e avisa (`⚠ Wallet diverge …`).
 - **Log do aplicativo:** cada linha de `~/.evetimer/app.log` agora tem **um** prefixo de data/hora. No `.pyw` (sem console) o prefixo aparecia também no fim da linha — `[hora] mensagem[hora] ` — porque o `print()` grava a mensagem e a quebra de linha em chamadas separadas. Arquivos de log antigos continuam legíveis; as linhas novas saem limpas.
@@ -182,8 +207,8 @@ O dashboard apresenta **estimativas** com as proporções definidas pelo usuári
 - Payout bruto: 60%; desconto sobre essa parcela: 10%; **payout líquido: 54% da base** —
   é esse valor que aparece como **Recebido líquido** e é o **total** do dashboard.
 - ESS acumulado: 40%, **fora do total recebido** (cartão **ESS acumulado**).
-- Saque do ESS: percentual configurável do acumulado (70% padrão = 28% da base),
-  mostrado em cartão próprio como **hipótese**.
+- Saque do ESS: taxa **fixa de 70%** do acumulado, regra do jogo (= 28% da base),
+  mostrada em cartão próprio como **hipótese**.
 
 Exemplo: 100.000.000 ISK de bounty bruto geram 60.000.000 de payout bruto,
 6.000.000 de desconto, **54.000.000 recebidos**, 40.000.000 acumulados no ESS
@@ -194,16 +219,13 @@ real atual do ESS**: o Gamelog não informa saques anteriores, roubos, saldo
 inicial, pagamentos efetivos nem retenções adicionais. A distribuição 60/40
 e os descontos são premissas configuradas no código, não uma leitura da Wallet.
 
-### Saque do ESS configurável
+### Saque do ESS
 
-O cartão **Saque do ESS** usa o percentual definido em **Simulação saque ESS (%)**.
-No Dashboard, altere o valor entre 0 e 100 e clique em **Aplicar**. O padrão é
-70%; a preferência é salva em `~/.evetimer/config.json` como
-`ess_withdrawal_simulation_rate`.
+O cartão **Saque do ESS** usa a taxa **fixa de 70% do ESS acumulado** (regra do jogo,
+40% × 70% = 28% da base). Não há campo editável no Dashboard e nada é gravado em
+`config.json`. O valor é uma projeção do Gamelog: **não representa saldo real nem
+payout confirmado**.
 
-Essa configuração afeta apenas o valor de saque simulado. Bounty bruto, payout
-líquido, desconto e ESS acumulado permanecem inalterados. **A simulação não
-representa saldo real nem payout confirmado.**
 ## F11 descontinuado
 
 A Wallet in-game exibe o payout com precisão de minuto; por isso o F11 (horário digitado) foi removido. O timer não supõe que o payout ocorreu no segundo zero.

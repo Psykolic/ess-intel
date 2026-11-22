@@ -1,4 +1,4 @@
-# Guia rápido de teste — EVE Timer 8.1.1
+# Guia rápido de teste — EVE Timer 8.2.3
 
 ## Requisitos
 
@@ -24,7 +24,7 @@ Mantenha a pasta `evetimer/` ao lado do launcher; não copie o launcher isoladam
 ## O que testar
 
 ### Layout
-- Engrenagem → **Visual: Ultra compacto**: `[▶] 20:00 [ISK] [15m]`, timer centralizado.
+- Engrenagem → **Visual: Ultra compacto**: `[▶] 20:00 [Reload]`, timer centralizado (o `Reload` só aparece com a sincronização ativa).
 - No ultra, passe o mouse sobre o cronômetro: o tooltip mostra o último status (payout confirmado, calibração, burst).
 - Teste também os visuais **Padrão** e **Compacto**.
 
@@ -51,8 +51,8 @@ Mantenha a pasta `evetimer/` ao lado do launcher; não copie o launcher isoladam
 
 ### Dashboard
 - Abra com **F4** e confira o **recebido líquido**, dano, eventos, heatmap e Fleet.
-- **ESS à parte:** o cartão **ESS acumulado** (40%) e o **Saque do ESS** (70% padrão,
-  configurável) ficam **fora** do total recebido. O **Bounty bruto** fica como referência.
+- **ESS à parte:** o cartão **ESS acumulado** (40%) e o **Saque do ESS** (taxa fixa
+  de 70%) ficam **fora** do total recebido. O **Bounty bruto** fica como referência.
   Confira que `Recebido + ESS + Desconto = Bounty bruto` (54% + 40% + 6% = 100%).
 - **Histórico:** as janelas **24h** e **3d** agregam **todos** os Gamelogs (limite de 3 dias).
   - Na primeira vez, o índice é construído: a barra mostra `Indexando Gamelogs N/246…` e leva ~3 s. Depois disso, abrir/atualizar leva menos de 1 s.

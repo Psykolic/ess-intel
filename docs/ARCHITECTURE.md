@@ -93,17 +93,17 @@ A publicação contém dois commits: extração dos módulos de base e integraç
 
 ```console
 python -m compileall -q evetimer tests EVETimer_Dashboard_Melhorado.py
-python -m unittest discover -s tests -v          # 158 testes, 6 de GUI pulados
+python -m unittest discover -s tests -v          # 218 testes (9 de GUI são pulados sem ESS_GUI=1)
 ESS_GUI=1 xvfb-run -a python -m unittest discover -s tests/gui -t . -q
 ```
 
-152 testes locais passam em **3.10, 3.12 e 3.13** (os 6 de GUI só com `ESS_GUI=1`), abrangendo F6 e detecção automática, UTC/meia-noite, primeiro bounty e tolerância, linhas parciais de Gamelog, continuidade sem deriva, pausa/retomada, retomada entre reinícios, calibração de relógio, gravação atômica, máquina de ciclo (IDLE/ACTIVE/WAIT/15 min/**rollover**), sinal de sessão por **combate com NPC**, **sincronização de fase pela Wallet**, confiança/inatividade, métricas/Fleet, dependências importadas e preservação estrutural das funções e dos três visuais. Os testes de `test_audit.py` cobrem as correções da revisão (estado por personagem, migração do arquivo antigo, retomada em `legacy`, renovação concorrente do token e status no modo ultra), `test_hardening.py` cobre o endurecimento (confirmação do Reload pela Wallet, cadência e watchdog da consulta, prioridade do status, configuração concorrente, ajuste de fase, log sem duplicação e isolamento da suíte) e `test_history.py` cobre o índice incremental (inclusive o **limite de 3 dias**) e a agregação histórica.
+218 testes passam em **3.10, 3.12 e 3.13** (9 deles, de GUI, só rodam com `ESS_GUI=1`), abrangendo detecção automática, UTC/meia-noite, primeiro bounty e tolerância, linhas parciais de Gamelog, continuidade sem deriva, pausa/retomada, retomada entre reinícios, calibração de relógio, gravação atômica, máquina de ciclo (IDLE/ACTIVE/WAIT/15 min/**rollover**), sinal de sessão por **combate com NPC**, **sincronização de fase pela Wallet**, confiança/inatividade, métricas/Fleet, dependências importadas e preservação estrutural das funções e dos três visuais. Os testes de `test_audit.py` cobrem as correções da revisão (estado por personagem, migração do arquivo antigo, retomada em `legacy`, renovação concorrente do token e status no modo ultra), `test_hardening.py` cobre o endurecimento (confirmação do Reload pela Wallet, cadência e watchdog da consulta, prioridade do status, configuração concorrente, ajuste de fase, log sem duplicação e isolamento da suíte) e `test_history.py` cobre o índice incremental (inclusive o **limite de 3 dias**) e a agregação histórica.
 
 Os fingerprints em `tests/migration_fingerprints.json` derivam do código original, não de uma cópia executada do monolito. São uma proteção da extração; alterações funcionais futuras devem atualizar conscientemente esses contratos — `tools/refresh_fingerprints.py` mostra o drift por símbolo e o diff do código normalizado antes de gravar.
 
 O Tkinter agora é exercitado de verdade: `tests/gui/` monta `TimerFrame` nos três modos, liga/pausa o ciclo, troca de status, destrói (verificando que nenhum `after` sobrevive) e abre `StartFrame`/`PickerFrame`. Roda sob `xvfb-run` na CI Linux e fica desligado por padrão para não abrir janelas na máquina de quem desenvolve. O diálogo do dashboard não é automatizado — ele dispara threads com ESI/Wallet; essa parte segue na validação manual do `TESTE.md`.
 
 O pacote dos testers é gerado por `tools/build_release.py`: ZIP com separador `/`, sem `__pycache__`, `MANIFEST.txt` com o sha256 de cada arquivo, e validação automática que extrai o ZIP e roda a suíte de dentro dele. Dois builds do mesmo commit produzem o mesmo hash.
-## F7 removido, F12 e ciclos de 15 min
+## Atalhos descontinuados e ciclos de 15 min
 
-F7 e F11 foram descontinuados. F12 continua como override manual de um ciclo de 900 s. Desde a 8.1, a Wallet também detecta ciclos de 15 min automaticamente (inclusive consecutivos) e o ciclo seguinte volta a 1.200 s quando a sequência termina. F8 e F9 permanecem inalterados.
+F6, F7, F11 e F12 foram descontinuados (o F12 e o botão `15m` saíram na 8.2.2; a ação manual é o `Reload`). Desde a 8.1, a Wallet também detecta ciclos de 15 min automaticamente (inclusive consecutivos) e o ciclo seguinte volta a 1.200 s quando a sequência termina. F8 e F9 permanecem inalterados.

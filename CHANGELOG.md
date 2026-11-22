@@ -3,6 +3,11 @@
 Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões em SemVer.
 Datas em UTC.
 
+## [Não lançado]
+
+### Alterado
+- Documentação alinhada à 8.2.3 (README, TESTE e ARCHITECTURE): saque do ESS fixo em 70%, 218 testes (9 de GUI exigem `ESS_GUI=1`), layout do modo ultra com `Reload` e F6/F12 como descontinuados.
+
 ## [8.2.3] — 2026-11-20
 
 ### Corrigido
