@@ -106,7 +106,7 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
 
     window_box = tk.Frame(controls, bg=TEMA["bg"])
     window_box.pack(side="left")
-    tk.Label(window_box, text="Janela:", font=("Segoe UI", 8, "bold"),
+    tk.Label(window_box, text="Período:", font=("Segoe UI", 8, "bold"),
              fg=TEMA["fg_hint"], bg=TEMA["bg"]).pack(side="left", padx=(0, 6))
     window_btns = {}
     def set_window(hours):
@@ -157,17 +157,17 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
     cards_row.pack(fill="x", padx=12, pady=(6, 6))
     card_isk = _StatCard(cards_row, "RECEBIDO LÍQUIDO", TEMA["fg_normal"])
     card_isk.pack(side="left", expand=True, fill="x", padx=(0, 4))
-    card_rate = _StatCard(cards_row, "ISK/HORA", TEMA["fg_live"])
+    card_rate = _StatCard(cards_row, "ISK POR HORA", TEMA["fg_live"])
     card_rate.pack(side="left", expand=True, fill="x", padx=4)
     card_kills = _StatCard(cards_row, "EVENTOS BOUNTY", TEMA["fg_sync"])
     card_kills.pack(side="left", expand=True, fill="x", padx=4)
-    card_dmg = _StatCard(cards_row, "DANO", TEMA["fg_orange"])
+    card_dmg = _StatCard(cards_row, "DANO CAUSADO", TEMA["fg_orange"])
     card_dmg.pack(side="left", expand=True, fill="x", padx=(4, 0))
-    card_minute = _StatCard(cards_row, "ISK / MIN", TEMA["fg_reset"])
-    card_peak = _StatCard(cards_row, "PICO POR MIN", TEMA["fg_warn"])
+    card_minute = _StatCard(cards_row, "ISK POR MINUTO", TEMA["fg_reset"])
+    card_peak = _StatCard(cards_row, "MAIOR PICO", TEMA["fg_warn"])
 
     card_payout = _StatCard(cards_row, "BOUNTY BRUTO", TEMA["fg_live"])
-    card_tax = _StatCard(cards_row, "DESCONTO 10%", TEMA["fg_warn"])
+    card_tax = _StatCard(cards_row, "DESCONTO NO PAYOUT", TEMA["fg_warn"])
     card_ess = _StatCard(cards_row, "ESS ACUMULADO", TEMA["fg_sync"])
     card_withdraw = _StatCard(cards_row, "SAQUE DO ESS", TEMA["fg_normal"])
     dashboard_cards = (card_isk, card_rate, card_kills, card_dmg, card_minute, card_peak,
@@ -194,7 +194,7 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
     # Wallet ESI observada fica em cartões separados das estimativas Gamelog.
     esi_row = tk.Frame(dlg, bg=TEMA["bg"])
     esi_row.pack(fill="x", padx=12, pady=(0, 5))
-    esi_credit_card = _StatCard(esi_row, "WALLET ESI · LÍQUIDO", TEMA["fg_live"])
+    esi_credit_card = _StatCard(esi_row, "ISK TOTAL", TEMA["fg_live"])
     esi_members_card = _StatCard(esi_row, "PERSONAGENS ESI", TEMA["fg_sync"])
     esi_health_card = _StatCard(esi_row, "COBERTURA ESI", TEMA["fg_warn"])
     for card in (esi_credit_card, esi_members_card, esi_health_card):
@@ -293,7 +293,7 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
         clear_detail()
         name = st.get('name', 'Personagem')
         selected_label.config(text=name)
-        section_title(detail_body, "💳 WALLET ESI · CRÉDITO OBSERVADO", "Por Character ID; crédito líquido não se soma às estimativas do Gamelog.")
+        section_title(detail_body, "💳 WALLET ESI · POR PERSONAGEM", "Por Character ID; crédito líquido não se soma às estimativas do Gamelog.")
         detail_line(detail_body, "Character ID", st.get("character_id", "—"))
         show_wallet_member(st.get("character_id"), name)
         summary = (state.get("wallet", {}).get(st.get("character_id")) or {}).get("summary")
@@ -321,7 +321,7 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
             ("ESS acumulado · 40%", _fmt_isk(eco["ess_accrued"]) + " ISK", TEMA["fg_sync"]),
             (f"Saque do ESS · {state['withdrawal_rate'] * 100:g}%", _fmt_isk(eco["ess_withdrawal"]) + " ISK", TEMA["fg_live"]),
         ])
-        section_title(detail_body, "💰 DESEMPENHO ECONÔMICO")
+        section_title(detail_body, "💰 DESEMPENHO (RECEBIDO)")
         metric_grid(detail_body, [
             ("Recebido líquido · 54%", _fmt_isk(eco["payout_net"]) + " ISK", TEMA["fg_normal"]),
             ("Recebido/h", _fmt_isk(_net(st.get('isk_per_hour', 0))) + " ISK", TEMA["fg_live"]),
@@ -376,7 +376,7 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
         agg = _aggregate_fleet(valid_stats)
         selected_label.config(text=f"{len(state['members'])} autorizado(s)")
         observed = summarize_fleet_wallet(state["members"], state.get("wallet", {}))
-        section_title(detail_body, "💳 CONSOLIDAÇÃO WALLET ESI · OBSERVADA", "Créditos líquidos de personagens autorizados; não se somam às estimativas Gamelog.")
+        section_title(detail_body, "💳 WALLET ESI · TOTAL DA FLEET", "Créditos líquidos de personagens autorizados; não se somam às estimativas Gamelog.")
         metric_grid(detail_body, [
             ("Crédito líquido ESI", f"{observed['wallet_credit']:,.2f} ISK", TEMA["fg_live"]),
             ("Personagens ESI", observed["members"], TEMA["fg_sync"]),
@@ -419,7 +419,7 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
             detail_line(detail_body, "Status", "Nenhum personagem com log válido", TEMA["fg_warn"])
             return
         eco = calculate_ess_economy(agg["total_isk"], state["withdrawal_rate"])
-        section_title(detail_body, "💰 ESTIMATIVA FINANCEIRA DA FLEET",
+        section_title(detail_body, "💰 DIVISÃO DA FLEET · BOUNTY / PAYOUT / ESS",
                       "O ESS fica fora do total recebido; só o payout líquido entra.")
         metric_grid(detail_body, [
             ("Bounty bruto · 100%", _fmt_isk(eco["bounty_gross"]) + " ISK", TEMA["fg_text"]),
@@ -429,7 +429,7 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
             ("ESS acumulado · 40%", _fmt_isk(eco["ess_accrued"]) + " ISK", TEMA["fg_sync"]),
             (f"Saque do ESS · {state['withdrawal_rate'] * 100:g}%", _fmt_isk(eco["ess_withdrawal"]) + " ISK", TEMA["fg_live"]),
         ])
-        section_title(detail_body, "💰 RESUMO DA FLEET")
+        section_title(detail_body, "💰 DESEMPENHO DA FLEET (RECEBIDO)")
         metric_grid(detail_body, [
             ("Recebido líquido · 54%", _fmt_isk(eco["payout_net"]) + " ISK", TEMA["fg_normal"]),
             ("Recebido por hora", _fmt_isk(_net(agg['isk_per_hour'])) + " ISK", TEMA["fg_live"]),
@@ -633,41 +633,41 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
         missing = [m['name'] for m in state['members'] if m.get('missing')]
         observed = summarize_fleet_wallet(state["members"], state.get("wallet", {}))
         esi_credit_card.set(_compact_number(float(observed["wallet_credit"])),
-                            "crédito líquido observado" if observed["complete"]
-                            else "crédito parcial · ver cobertura")
+                            "já pago na Wallet (ESI) · líquido" if observed["complete"]
+                            else "crédito parcial · veja COBERTURA ESI")
         esi_members_card.set(str(observed["members"]),
-                             f"{observed['payouts']} bounties ESI")
+                             f"{observed['payouts']} payouts de bounty na Wallet")
         esi_health_card.set(f"{observed['available']}/{observed['members']}",
-                            f"{observed['partial']} parcial · "
+                            f"com Wallet · {observed['partial']} parcial · "
                             f"{observed['unavailable']} indisponível")
 
         if valid:
             agg = _aggregate_fleet(valid)
             eco = calculate_ess_economy(agg["total_isk"], state["withdrawal_rate"])
             card_isk.set(_compact_number(eco['payout_net']),
-                         f"{agg['members']} membro(s) · payout líquido 54%")
-            card_rate.set(_compact_number(_net(agg['isk_per_hour'])), "ISK/h líquido · duração do log")
-            card_kills.set(str(agg['kills']), "eventos")
-            card_dmg.set(_compact_number(agg['damage_dealt']), "dano causado")
-            card_minute.set(_compact_number(_net(agg['isk_per_min'])), "ISK/min líquido · período observado")
+                         f"{agg['members']} membro(s) · 54% do bounty bruto")
+            card_rate.set(_compact_number(_net(agg['isk_per_hour'])), "média líquida por hora de log")
+            card_kills.set(str(agg['kills']), "bounties recebidos no período")
+            card_dmg.set(_compact_number(agg['damage_dealt']), "pelos membros, no período")
+            card_minute.set(_compact_number(_net(agg['isk_per_min'])), "mesma média líquida, por minuto de log")
             per_minute = {}
             for member in valid:
                 for stamp, isk in (member.get("bounty_isk_per_minute") or {}).items():
                     per_minute[stamp] = per_minute.get(stamp, 0) + isk
-            unit = "minuto(s)"
+            unit = "minuto"
             if not per_minute:
                 # Histórico: o índice guarda buckets horários, não minutos.
                 for member in valid:
                     for stamp, isk in (member.get("hour_isk") or {}).items():
                         per_minute[stamp] = per_minute.get(stamp, 0) + isk
-                unit = "hora(s)"
+                unit = "hora"
             card_peak.set(_compact_number(_net(max(per_minute.values(), default=0))),
-                          f"{len(per_minute)} {unit} com bounty · líquido")
-            card_payout.set(_compact_number(agg["total_isk"]), "100% bruto · inclui os 40% do ESS")
-            card_tax.set(_compact_number(eco["payout_tax"]), "10% sobre os 60%")
-            card_ess.set(_compact_number(eco["ess_accrued"]), "40% · fora do total recebido")
+                          f"maior ganho em 1 {unit} · líquido")
+            card_payout.set(_compact_number(agg["total_isk"]), "100% do bounty · inclui os 40% do ESS")
+            card_tax.set(_compact_number(eco["payout_tax"]), "10% sobre os 60% do bounty")
+            card_ess.set(_compact_number(eco["ess_accrued"]), "40% do bounty · fora do recebido")
             card_withdraw.set(_compact_number(eco["ess_withdrawal"]),
-                              "70% do acumulado · regra do jogo")
+                              "saque: 70% do ESS (regra do jogo)")
         else:
             for c in dashboard_cards:
                 c.set("—", "sem dados")
