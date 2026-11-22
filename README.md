@@ -172,7 +172,7 @@ Baixe o repositório completo: o arquivo principal agora é um launcher e depend
 py -m evetimer
 ```
 
-As responsabilidades estão separadas em `core`, `services`, `ui` e `config`; os testes ficam em `tests`. Veja [a arquitetura e os contratos preservados](docs/ARCHITECTURE.md).
+As responsabilidades estão separadas em `core`, `services`, `ui` e `config`; os testes ficam em `tests`. A arquitetura e os contratos preservados estão em `docs/ARCHITECTURE.md`. **A pasta `tests/` e os docs de arquitetura ficam só no repositório**: o pacote dos testers é enxuto e não os inclui. Para rodar a suíte, use o repositório:
 
 ```powershell
 py -m compileall -q evetimer tests EVETimer_Dashboard_Melhorado.py
@@ -289,6 +289,8 @@ cache/ETag da CCP, consulta no máximo 3 páginas por personagem e marca
 claramente totais incompletos. Não altera Reload, F8, F9 nem o cronômetro.
 
 ## CI
+
+> As seções **CI** e **Agente autônomo** descrevem o desenvolvimento e valem para o repositório.
 
 **Linux:** runner self-hosted `e52680v3-ess`, matriz 3.10/3.12/3.13, roda `make check` (lint + testes + GUI sob Xvfb) e gera o pacote.
 

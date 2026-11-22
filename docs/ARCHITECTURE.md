@@ -103,7 +103,7 @@ Os fingerprints em `tests/migration_fingerprints.json` derivam do código origin
 
 O Tkinter agora é exercitado de verdade: `tests/gui/` monta `TimerFrame` nos três modos, liga/pausa o ciclo, troca de status, destrói (verificando que nenhum `after` sobrevive) e abre `StartFrame`/`PickerFrame`. Roda sob `xvfb-run` na CI Linux e fica desligado por padrão para não abrir janelas na máquina de quem desenvolve. O diálogo do dashboard não é automatizado — ele dispara threads com ESI/Wallet; essa parte segue na validação manual do `TESTE.md`.
 
-O pacote dos testers é gerado por `tools/build_release.py`: ZIP com separador `/`, sem `__pycache__`, `MANIFEST.txt` com o sha256 de cada arquivo, e validação automática que extrai o ZIP e roda a suíte de dentro dele. Dois builds do mesmo commit produzem o mesmo hash.
+O pacote dos testers é gerado por `tools/build_release.py`: ZIP com separador `/`, sem `__pycache__`, `MANIFEST.txt` com o sha256 de cada arquivo, e validação automática que extrai o ZIP, confere o MANIFEST e roda a suíte contra o código extraído. O ZIP é enxuto: não leva `tests/` nem os docs internos (só `docs/ESI.md`); os testes do repositório são copiados para a cópia extraída apenas durante a validação (`verify(..., tests_source=)`). Dois builds do mesmo commit produzem o mesmo hash.
 ## Atalhos descontinuados e ciclos de 15 min
 
 F6, F7, F11 e F12 foram descontinuados (o F12 e o botão `15m` saíram na 8.2.2; a ação manual é o `Reload`). Desde a 8.1, a Wallet também detecta ciclos de 15 min automaticamente (inclusive consecutivos) e o ciclo seguinte volta a 1.200 s quando a sequência termina. F8 e F9 permanecem inalterados.

@@ -7,6 +7,8 @@ Datas em UTC.
 
 ### Alterado
 - Documentação alinhada à 8.2.3 (README, TESTE e ARCHITECTURE): saque do ESS fixo em 70%, 218 testes (9 de GUI exigem `ESS_GUI=1`), layout do modo ultra com `Reload` e F6/F12 como descontinuados.
+- **Pacote dos testers enxuto:** o ZIP não leva mais `tests/` nem os docs internos (`ARCHITECTURE`, `AGENTE`, `PLANO-LINUX`); do `docs/` fica só o `ESI.md`, que o README referencia. O pacote fica cerca de 38% menor (185 KB → 115 KB, 77 → 52 arquivos). A validação continua completa: o `MANIFEST.txt` é conferido e a suíte roda contra o código extraído do ZIP, com os testes do repositório copiados para a cópia extraída apenas durante a validação (`verify(..., tests_source=)`).
+- `MANIFEST.txt` ganhou a linha `nota:` explicando que `tests/` e os docs internos ficam no repositório.
 
 ## [8.2.3] — 2026-11-20
 

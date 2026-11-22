@@ -262,5 +262,90 @@ class VerifyManifestTests(unittest.TestCase):
                 self.mod.verify(zip_path, root_name)
 
 
+def _make_lean_zip(tmpdir: str, root_name: str) -> Path:
+    """ZIP enxuto valido: codigo + MANIFEST, sem tests/ (como o pacote dos testers)."""
+    files = {
+        "README.md": b"leia-me",
+        "EVETimer_Dashboard_Melhorado.py": b"x = 1\n",
+        "evetimer/__init__.py": b"",
+    }
+    lines = [f"pacote: {root_name}", "versao: 1.0.0", "commit: (vazio)", "python: 3.11", "",
+             f"{'sha256':<64}  {'bytes':>8}  arquivo"]
+    for rel, content in files.items():
+        lines.append(f"{hashlib.sha256(content).hexdigest():<64}  {len(content):>8}  {rel}")
+    zip_path = Path(tmpdir) / f"{root_name}.zip"
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
+        for rel, content in files.items():
+            z.writestr(f"{root_name}/{rel}", content)
+        z.writestr(f"{root_name}/MANIFEST.txt", ("\n".join(lines) + "\n").encode("utf-8"))
+    return zip_path
+
+
+def _make_tests_dir(tmpdir: str, body: str) -> Path:
+    tests = Path(tmpdir) / "tests_src"
+    tests.mkdir()
+    (tests / "test_pacote.py").write_text(body, encoding="utf-8")
+    return tests
+
+
+@unittest.skipUnless(
+    _BUILD_RELEASE_PATH.is_file(),
+    "tools/build_release.py nao vai no pacote de entrega",
+)
+class PacoteEnxutoTests(unittest.TestCase):
+    """O ZIP dos testers nao leva tests/ nem docs internos, mas continua validado."""
+
+    ROOT_NAME = "ess-eve-timer-1.0.0"
+
+    def setUp(self):
+        self.mod = _import_mod()
+
+    def test_collect_files_exclui_testes_e_docs_internos(self):
+        rels = {p.relative_to(self.mod.ROOT).as_posix() for p in self.mod.collect_files()}
+        self.assertFalse([r for r in rels if r.startswith("tests/")], "tests/ nao deve ir no ZIP")
+        for interno in ("docs/AGENTE.md", "docs/ARCHITECTURE.md", "docs/PLANO-LINUX.md"):
+            self.assertNotIn(interno, rels)
+        for presente in ("docs/ESI.md", "README.md", "TESTE.md", "CHANGELOG.md",
+                         "EVETimer_Dashboard_Melhorado.pyw", "evetimer/__init__.py"):
+            self.assertIn(presente, rels)
+
+    def test_validacao_roda_testes_do_repositorio_contra_o_codigo_extraido(self):
+        """Os testes vem de fora, rodam no diretorio do pacote e nao alteram o ZIP."""
+        with tempfile.TemporaryDirectory() as tmp:
+            zip_path = _make_lean_zip(tmp, self.ROOT_NAME)
+            tests = _make_tests_dir(tmp, (
+                "import unittest\nfrom pathlib import Path\n"
+                "class T(unittest.TestCase):\n"
+                "    def test_roda_no_pacote_extraido(self):\n"
+                "        self.assertTrue(Path('evetimer/__init__.py').is_file())\n"
+                "        self.assertFalse(Path('docs').exists())\n"))
+            antes = hashlib.sha256(zip_path.read_bytes()).hexdigest()
+            self.mod.verify(zip_path, self.ROOT_NAME, tests_source=tests)
+            self.assertEqual(antes, hashlib.sha256(zip_path.read_bytes()).hexdigest())
+            self.assertFalse([n for n in zipfile.ZipFile(zip_path).namelist() if "/tests/" in n])
+
+    def test_teste_que_falha_reprova_o_pacote(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            zip_path = _make_lean_zip(tmp, self.ROOT_NAME)
+            tests = _make_tests_dir(tmp, (
+                "import unittest\nclass T(unittest.TestCase):\n"
+                "    def test_falha(self):\n        self.fail('quebrado')\n"))
+            with self.assertRaises(SystemExit):
+                self.mod.verify(zip_path, self.ROOT_NAME, tests_source=tests)
+
+    def test_sem_tests_no_zip_e_sem_tests_source_falha(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            zip_path = _make_lean_zip(tmp, self.ROOT_NAME)
+            with self.assertRaises(SystemExit):
+                self.mod.verify(zip_path, self.ROOT_NAME)
+
+    def test_tests_source_inexistente_falha(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            zip_path = _make_lean_zip(tmp, self.ROOT_NAME)
+            with self.assertRaises(SystemExit):
+                self.mod.verify(zip_path, self.ROOT_NAME,
+                                tests_source=Path(tmp) / "nao-existe")
+
+
 if __name__ == "__main__":
     unittest.main()

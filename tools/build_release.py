@@ -5,8 +5,14 @@ O ZIP gerado no Windows pelo ``Compress-Archive`` usa ``\\`` como separador, o
 que quebra fora do Windows (``zipfile``, Java, Docker leem como nome literal).
 Aqui as entradas sao escritas sempre com ``/``, sem ``__pycache__``/``.pyc``.
 
-O pacote se valida sozinho: e extraido num diretorio temporario, passa por
-``compileall`` e roda a suite de testes **a partir do ZIP**.
+O pacote se valida sozinho: e extraido num diretorio temporario, tem o MANIFEST
+conferido (hash, tamanho e arquivos extras), passa por ``compileall`` e roda a
+suite de testes **contra o codigo extraido do ZIP**.
+
+O ZIP dos testers e enxuto: ``tests/`` e os docs internos (arquitetura, agente,
+plano Linux) ficam no repositorio e nao vao no pacote. Para continuar validando
+o que foi empacotado, os testes do repositorio sao copiados para a copia
+extraida apenas durante a validacao; o ZIP nao os contem.
 
 Uso:
     python3 tools/build_release.py                 # dist/ess-eve-timer-<versao>.zip
@@ -21,6 +27,7 @@ import argparse
 import hashlib
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -41,7 +48,12 @@ INCLUDE_FILES = (
     "TESTE.md",
     "requirements-esi.txt",
 )
-INCLUDE_DIRS = ("evetimer", "docs", "tests")
+# Docs que o tester le (README aponta para docs/ESI.md). Os demais docs/ sao
+# internos do desenvolvimento e ficam so no repositorio.
+INCLUDE_DOCS = ("docs/ESI.md",)
+INCLUDE_DIRS = ("evetimer",)
+# Testes: ficam fora do ZIP; sao usados so na validacao (ver verify()).
+TESTS_DIR = "tests"
 EXCLUDED_DIRS = {"__pycache__", ".git", ".venv", "venv", "dist", "build"}
 EXCLUDED_SUFFIXES = {".pyc", ".pyo"}
 
@@ -81,7 +93,7 @@ def git_commit_date() -> str:
 
 def collect_files() -> list[Path]:
     files = []
-    for name in INCLUDE_FILES:
+    for name in INCLUDE_FILES + INCLUDE_DOCS:
         path = ROOT / name
         if path.is_file():
             files.append(path)
@@ -114,6 +126,7 @@ def build_manifest(files: list[Path], version: str, root_name: str) -> str:
         f"versao: {version}",
         f"commit: {git_sha()} ({git_commit_date()})",
         f"python: {sys.version.split()[0]}",
+        "nota: pacote de teste; tests/ e docs internos ficam no repositorio",
         "",
         f"{'sha256':<64}  {'bytes':>8}  arquivo",
     ]
@@ -157,7 +170,12 @@ def write_zip(destination: Path, root_name: str, files: list[Path], manifest: st
         _add_entry(archive, f"{root_name}/MANIFEST.txt", manifest.encode("utf-8"), when)
 
 
-def verify(destination: Path, root_name: str) -> None:
+def verify(destination: Path, root_name: str, tests_source: Path | None = None) -> None:
+    """Valida o ZIP extraido num diretorio temporario.
+
+    ``tests_source``: pasta de testes a copiar para a copia extraida (o ZIP
+    enxuto nao leva ``tests/``). Sem ela, o pacote precisa trazer ``tests/``.
+    """
     with tempfile.TemporaryDirectory(prefix="ess-verify-") as tmp:
         with zipfile.ZipFile(destination) as archive:
             names = archive.namelist()
@@ -258,6 +276,17 @@ def verify(destination: Path, root_name: str) -> None:
 
         print(f"  manifest ok ({checked} arquivos)")
 
+        # --- testes: copiados so para validar; nao fazem parte do ZIP ---
+        # (depois da checagem de arquivos extras, para nao contar como extra)
+        if tests_source is not None:
+            if not Path(tests_source).is_dir():
+                raise SystemExit(f"pasta de testes nao encontrada: {tests_source}")
+            shutil.copytree(tests_source, package / TESTS_DIR, dirs_exist_ok=True,
+                            ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo"))
+            print("  testes do repositorio copiados para a validacao (nao vao no ZIP)")
+        elif not (package / TESTS_DIR).is_dir():
+            raise SystemExit("pacote sem tests/ e nenhuma pasta de testes informada para validar")
+
         # --- resto do verify ja existente ---
         compile_cmd = [sys.executable, "-B", "-m", "compileall", "-q",
                        "evetimer", "tests", "EVETimer_Dashboard_Melhorado.py"]
@@ -314,7 +343,7 @@ def main() -> int:
 
     if not args.no_verify:
         print("validando...")
-        verify(destination, root_name)
+        verify(destination, root_name, tests_source=ROOT / TESTS_DIR)
 
     if args.github_output:
         output = os.environ.get("GITHUB_OUTPUT")
