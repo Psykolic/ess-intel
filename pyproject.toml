@@ -1,6 +1,6 @@
 [project]
 name = "ess-eve-timer"
-version = "8.2.3"
+version = "8.2.4"
 description = "ESS EVE Timer - cronometro do ciclo ESS com Gamelog e Wallet ESI"
 requires-python = ">=3.10"
 license = { text = "Proprietary" }
