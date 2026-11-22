@@ -3,7 +3,7 @@
 Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões em SemVer.
 Datas em UTC.
 
-## [Não lançado]
+## [8.2.6] — 2026-11-22
 
 ### Alterado
 - **Rótulos do dashboard mais claros (#85, feedback dos testers da 8.2.5):** o cartão `WALLET ESI · LÍQUIDO` passa a `ISK TOTAL` (subtítulo "já pago na Wallet (ESI) · líquido": o que o ESI já registrou na carteira, não somado ao Gamelog); `ISK/HORA`, `ISK / MIN`, `PICO POR MIN`, `DESCONTO 10%` e `DANO` viram `ISK POR HORA`, `ISK POR MINUTO` (mesma média, por minuto de log), `MAIOR PICO` (minuto ou hora, conforme a janela), `DESCONTO NO PAYOUT` e `DANO CAUSADO`, com subtítulos explicando o cálculo. `PERSONAGENS ESI` agora diz "payouts de bounty na Wallet" e `COBERTURA ESI` "com Wallet · N parcial · N indisponível". `Janela:` vira `Período:`. Títulos de seção em pares (individual × fleet; Wallet por personagem × total da fleet). Só texto: nenhum cálculo mudou.
