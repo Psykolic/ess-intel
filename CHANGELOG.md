@@ -3,7 +3,7 @@
 Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões em SemVer.
 Datas em UTC.
 
-## [Não lançado]
+## [8.2.5] — 2026-11-22
 
 ### Alterado
 - `README.md`: as seções **CI** e **Agente autônomo** e o bloco de comandos de teste saíram do README, para o pacote dos testers não carregar texto de desenvolvimento. O conteúdo foi para `docs/AGENTE.md` (interno, fora do ZIP), com o caminho de `events.jsonl` corrigido para `~/ess-agent/events.jsonl`.
