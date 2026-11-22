@@ -21,6 +21,16 @@ from evetimer.ui.theme import _timer_color
 from evetimer.ui.widgets import _DashboardTooltip, _bind_drag, _make_close_btn, _make_gear_btn
 
 
+def _wallet_phase_suffix(owner):
+    """Marca curta e persistente quando a Wallet indica fase deslocada.
+
+    Função de módulo (e não método) para funcionar com qualquer objeto que
+    empreste os métodos de status do ``TimerFrame``.
+    """
+    div = getattr(owner, "_wallet_phase_divergence_s", None)
+    return "" if div is None else f" · ⚠ fase deslocada {div:+.0f}s"
+
+
 class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
     def __init__(self, root, app, sync):
         super().__init__(root, bg=TEMA["bg"])
@@ -60,6 +70,9 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
         self._status_color = None
         self._status_at = 0.0
         self._clock_diag = None
+        # Aviso persistente: a Wallet indica fase deslocada e o cronômetro foi mantido.
+        self._wallet_phase_divergence_s = None
+        self._wallet_payout_ts = None
         self._diag_pill = False
         self.confidence_label = None
         cfg = _load_config()
@@ -296,6 +309,10 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
         self.status_label.pack(fill="x")
 
     def _initial_status_text(self):
+        # Mantém a marca de fase deslocada ao recriar o rótulo (troca de visual).
+        return self._initial_status_base() + _wallet_phase_suffix(self)
+
+    def _initial_status_base(self):
         if self.sync_info:
             if self._first_anchor is None: return "aguardando bounty"
             if self._latest_anchor_source == "wallet": return "wallet"
@@ -526,6 +543,10 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
         _bind_drag(self.confidence_label, self.master)
 
     def _paint_status(self, text, color=None):
+        suffix = _wallet_phase_suffix(self)
+        # A mensagem do próprio aviso já traz "fase deslocada": não duplica.
+        if suffix and text and "fase deslocada" not in text:
+            text = f"{text}{suffix}"
         if self.status_label is not None:
             try: self.status_label.config(text=text, fg=color or TEMA["fg_status"])
             except tk.TclError: pass
@@ -545,6 +566,12 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
             text = (self._confidence_details() if self.sync_info
                     else "Sem status: o cronômetro não tem observação automática.")
         diag = getattr(self, "_clock_diag", None)
+        div = getattr(self, "_wallet_phase_divergence_s", None)
+        if div is not None:
+            ts = getattr(self, "_wallet_payout_ts", None)
+            quando = f" (payout {ts:%H:%M:%S} UTC)" if ts is not None else ""
+            text = (f"{text}\n⚠ Wallet indica fase deslocada {div:+.0f}s{quando}. "
+                    "Cronômetro mantido; use Reload logo após o próximo payout.")
         return f"{text}\n{diag}" if diag else text
 
     def _flash(self, step=0):

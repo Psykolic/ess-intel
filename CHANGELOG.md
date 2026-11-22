@@ -7,6 +7,7 @@ Datas em UTC.
 
 ### Alterado
 - `README.md`: as seções **CI** e **Agente autônomo** e o bloco de comandos de teste saíram do README, para o pacote dos testers não carregar texto de desenvolvimento. O conteúdo foi para `docs/AGENTE.md` (interno, fora do ZIP), com o caminho de `events.jsonl` corrigido para `~/ess-agent/events.jsonl`.
+- **Aviso persistente de fase deslocada (#82):** quando a Wallet confirma o valor de um payout mas a fase do cronômetro diverge acima de 15 s, o aviso deixa de sumir sob outras mensagens: a barra de status mantém a marca `· ⚠ fase deslocada ±Ns` e o tooltip do cronômetro (inclusive no modo ultra) explica o desvio. Some no `Reload`, ao parar, quando a Wallet aplica nova âncora ou quando a fase volta à tolerância. O texto não diz mais "Reload reancora" e passa a orientar a usar o `Reload` logo após o próximo payout. O cronômetro **não** é movido (a Wallet publica com mais de 1 h de atraso; decisão da #81).
 
 ### Corrigido
 - `TESTE.md`: o título deixa de citar a versão (no ZIP 8.2.4 ainda dizia "8.2.3"). A versão do pacote está no nome do arquivo e no `MANIFEST.txt`.

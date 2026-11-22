@@ -272,7 +272,16 @@ class TimerSyncMixin:
             return
         self._persist_cycle_state()
 
+    def _clear_wallet_phase_warning(self, reason):
+        """Limpa o aviso persistente de fase deslocada (só registra se estava ativo)."""
+        if getattr(self, "_wallet_phase_divergence_s", None) is None:
+            return
+        self._wallet_phase_divergence_s = None
+        self._wallet_payout_ts = None
+        _log(f"[sync] AVISO limpo: {reason}")
+
     def _reset_idle(self, text, color=None):
+        self._clear_wallet_phase_warning("cronômetro parado")
         self._cancel_job()
         self._cancel_payout_retry()
         self._set_phase(IDLE)
@@ -348,6 +357,7 @@ class TimerSyncMixin:
             self.log_path if (self.sync_info and self.log_path) else None)
         _log(f"[payout-received] anchor={now_eve:%H:%M:%S} delta={delta:+.1f}s")
         self._record_payout(now_eve, "payout-received")
+        self._clear_wallet_phase_warning("Reload")
         self._cancel_job(); self._paused_left = None
         if self.sync_info and self.log_path: self._refresh_log_path()
         if not restart_active and self._mode() == "log_wallet" and not self._recent_activity(90):
@@ -617,10 +627,17 @@ class TimerSyncMixin:
              f"ancora={anchor:%H:%M:%S} esperado={expected:.0f}s "
              f"atual={current:.0f}s delta={delta:+.1f}s")
         if abs(delta) > WALLET_SYNC_TOLERANCE_S:
+            # Só avisa: o relógio NÃO é movido (o ESI pode entregar o payout com >1 h
+            # de atraso). O aviso fica visível até Reload, parada ou nova âncora.
+            self._wallet_phase_divergence_s = delta
+            self._wallet_payout_ts = payout_ts
+            _log(f"[sync] AVISO: fase deslocada {delta:+.0f}s pela Wallet "
+                 f"(payout {payout_ts:%H:%M:%S})")
             self._update_status(
-                f"⚠ Wallet diverge {delta:+.0f}s · mantendo o ciclo (Reload reancora)",
-                TEMA["fg_warn"])
+                f"⚠ Wallet diverge {delta:+.0f}s (fase deslocada) · cronômetro mantido; "
+                "use Reload logo após o próximo payout", TEMA["fg_warn"])
             return
+        self._clear_wallet_phase_warning("fase dentro da tolerância")
         self._latest_anchor_source = "wallet"
         self._update_confidence_indicator()
         if abs(delta) < 1.0:
@@ -636,6 +653,7 @@ class TimerSyncMixin:
 
     def _apply_wallet_payout(self, payout_ts):
         """Payout confirmado: nova âncora = primeira kill após ele."""
+        self._clear_wallet_phase_warning("nova âncora pela Wallet")
         anchor = self._anchor_utc
         if (self._latest_anchor_source == "payout-received"
                 and self._phase() == ACTIVE and anchor is not None
