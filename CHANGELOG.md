@@ -3,6 +3,11 @@
 Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões em SemVer.
 Datas em UTC.
 
+## [Não lançado]
+
+### Corrigido
+- `TESTE.md`: o título deixa de citar a versão (no ZIP 8.2.4 ainda dizia "8.2.3"). A versão do pacote está no nome do arquivo e no `MANIFEST.txt`.
+
 ## [8.2.4] — 2026-11-22
 
 ### Alterado

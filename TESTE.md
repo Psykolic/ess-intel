@@ -1,4 +1,4 @@
-# Guia rápido de teste — EVE Timer 8.2.3
+# Guia rápido de teste — EVE Timer
 
 ## Requisitos
 
