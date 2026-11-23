@@ -10,6 +10,7 @@ Datas em UTC.
 
 ### Alterado
 - **Rótulos de dashboard: "Crédito líquido ESI" e "ISK TOTAL" passam a "Payout confirmado (ESI)"**: rename de rótulos de UI só de texto, sem alterar cálculos nem layout. Cartão `esi_credit_card` agora exibe "Payout confirmado (ESI)"; detalhes de membro e fleet atualizados; tooltip padronizado. `format_wallet_report` atualizado.
+- **Dashboard enxuto 2/4 (#85):** a tela principal passa a ter 4 cartões (Recebido líquido, ISK por hora, ESS acumulado, Payout confirmado (ESI)) e uma linha de status única. Nada foi removido: bruto, desconto, eventos, ISK/min, maior pico e saque foram para os tooltips; dano e cobertura ESI seguem nos detalhes. O cartão Payout confirmado (ESI) lê só a Wallet, nunca o Gamelog. Textos em `evetimer/ui/dashboard_text.py` (funções puras, testadas).
 
 ## [8.2.6] — 2026-11-22
 

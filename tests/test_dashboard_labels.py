@@ -26,37 +26,35 @@ class DashboardLabelsTest(unittest.TestCase):
         self.texts = _literals()
 
     def _has(self, text):
-        # A issue #5 renomeou o cartao de "ISK TOTAL" para "Payout confirmado
-        # (ESI)"; a assercao historica continua valida sem voltar o rotulo antigo.
-        if text == "ISK TOTAL":
-            text = "Payout confirmado (ESI)"
         return any(text in t for t in self.texts)
 
-    def test_wallet_card_is_isk_total(self):
-        self.assertTrue(self._has("ISK TOTAL"))
-        self.assertTrue(self._has("já pago na Wallet (ESI) · líquido"))
+    def test_wallet_card_says_payout_confirmado(self):
+        # #5 renomeou "ISK TOTAL"; #85 parte 2 deixou o cartao em caixa alta, como os demais.
+        self.assertIn("PAYOUT CONFIRMADO (ESI)", self.texts)
+        self.assertFalse(self._has("ISK TOTAL"))
+        self.assertFalse(self._has("Crédito líquido ESI"))
         self.assertFalse(self._has("WALLET ESI · LÍQUIDO"))
 
-    def test_wallet_card_now_says_payout_confirmado(self):
-        self.assertIn("Payout confirmado (ESI)", self.texts)
-        self.assertFalse(any("ISK TOTAL" in t for t in self.texts))
-        self.assertFalse(any("Crédito líquido ESI" in t for t in self.texts))
-
-    def test_new_card_labels(self):
-        for label in ("ISK POR HORA", "ISK POR MINUTO", "MAIOR PICO",
-                      "DESCONTO NO PAYOUT", "DANO CAUSADO"):
+    def test_main_screen_has_exactly_four_cards(self):
+        # Tela principal enxuta: o resto foi para tooltips e detalhes.
+        for label in ("RECEBIDO LÍQUIDO", "ISK POR HORA", "ESS ACUMULADO",
+                      "PAYOUT CONFIRMADO (ESI)"):
             with self.subTest(label=label):
                 self.assertIn(label, self.texts)
+        for label in ("EVENTOS BOUNTY", "DANO CAUSADO", "ISK POR MINUTO", "MAIOR PICO",
+                      "BOUNTY BRUTO", "DESCONTO NO PAYOUT", "SAQUE DO ESS",
+                      "PERSONAGENS ESI", "COBERTURA ESI"):
+            with self.subTest(label=label):
+                self.assertNotIn(label, self.texts)
 
     def test_old_ambiguous_card_labels_are_gone(self):
         for label in ("ISK/HORA", "ISK / MIN", "PICO POR MIN", "DESCONTO 10%", "DANO"):
             with self.subTest(label=label):
                 self.assertNotIn(label, self.texts)
 
-    def test_wallet_subtitles_explain_the_numbers(self):
-        self.assertTrue(self._has("payouts de bounty na Wallet"))
-        self.assertTrue(self._has("com Wallet ·"))
-        self.assertFalse(self._has("bounties ESI"))
+    def test_status_line_and_withdrawal_rule_stay(self):
+        self.assertIn("Hoje: sem ciclos", self.texts)
+        self.assertIn("Taxa de saque do ESS: 70% (regra do jogo)", self.texts)
 
     def test_period_label_and_section_titles(self):
         self.assertIn("Período:", self.texts)

@@ -21,6 +21,8 @@ from evetimer.services import history
 from evetimer.services.report import cycle_report
 from evetimer.ui.widgets import _BarChart, _DashboardTooltip, _HeatmapChart, _TimelineChart, _ScrollFrame, _StatCard, _compact_number
 from evetimer.ui.esi_accounts import show_esi_accounts
+from evetimer.ui.dashboard_text import (ess_tooltip, peak_per_minute, rate_tooltip,
+                                        received_tooltip, wallet_card)
 
 
 def _net(value):
@@ -94,15 +96,19 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
     controls = tk.Frame(dlg, bg=TEMA["bg"])
     controls.pack(fill="x", padx=12, pady=(10, 4))
 
-    daily_summary_label = tk.Label(dlg, text="Hoje: sem ciclos",
+    # Linha de status única: "Hoje: ..." e o aviso de dados parados lado a lado.
+    status_line = tk.Frame(dlg, bg=TEMA["bg"])
+    status_line.pack(fill="x", padx=12, pady=(0, 4))
+
+    daily_summary_label = tk.Label(status_line, text="Hoje: sem ciclos",
                                    bg=TEMA["bg"], fg=TEMA["fg_text"],
                                    font=("Segoe UI", 9), anchor="w", padx=12)
-    daily_summary_label.pack(fill="x", padx=12, pady=(0, 4))
+    daily_summary_label.pack(side="left")
 
-    parada_label = tk.Label(dlg, text="",
+    parada_label = tk.Label(status_line, text="",
                             bg=TEMA["bg"], fg=TEMA["fg_hint"],
                             font=("Segoe UI", 9), anchor="w", padx=12)
-    parada_label.pack(fill="x", padx=12, pady=(0, 4))
+    parada_label.pack(side="left")
 
     window_box = tk.Frame(controls, bg=TEMA["bg"])
     window_box.pack(side="left")
@@ -152,55 +158,28 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
              bg=TEMA["bg"], fg=TEMA["fg_hint"], font=("Segoe UI", 8),
              anchor="w").pack(fill="x", padx=12, pady=(0, 5))
 
-    # Cards
+    # Cards: 4 principais. O que saiu (bruto, desconto, ISK/min, pico, eventos, dano,
+    # saque) está nos tooltips e nos detalhes (abas Economia/Combate e Wallet ESI).
     cards_row = tk.Frame(dlg, bg=TEMA["bg"])
     cards_row.pack(fill="x", padx=12, pady=(6, 6))
     card_isk = _StatCard(cards_row, "RECEBIDO LÍQUIDO", TEMA["fg_normal"])
-    card_isk.pack(side="left", expand=True, fill="x", padx=(0, 4))
     card_rate = _StatCard(cards_row, "ISK POR HORA", TEMA["fg_live"])
-    card_rate.pack(side="left", expand=True, fill="x", padx=4)
-    card_kills = _StatCard(cards_row, "EVENTOS BOUNTY", TEMA["fg_sync"])
-    card_kills.pack(side="left", expand=True, fill="x", padx=4)
-    card_dmg = _StatCard(cards_row, "DANO CAUSADO", TEMA["fg_orange"])
-    card_dmg.pack(side="left", expand=True, fill="x", padx=(4, 0))
-    card_minute = _StatCard(cards_row, "ISK POR MINUTO", TEMA["fg_reset"])
-    card_peak = _StatCard(cards_row, "MAIOR PICO", TEMA["fg_warn"])
-
-    card_payout = _StatCard(cards_row, "BOUNTY BRUTO", TEMA["fg_live"])
-    card_tax = _StatCard(cards_row, "DESCONTO NO PAYOUT", TEMA["fg_warn"])
     card_ess = _StatCard(cards_row, "ESS ACUMULADO", TEMA["fg_sync"])
-    card_withdraw = _StatCard(cards_row, "SAQUE DO ESS", TEMA["fg_normal"])
-    dashboard_cards = (card_isk, card_rate, card_kills, card_dmg, card_minute, card_peak,
-                       card_payout, card_tax, card_ess, card_withdraw)
-    for card in dashboard_cards: card.pack_forget()
+    # Wallet ESI observada: separada das estimativas Gamelog (nunca se somam).
+    card_wallet = _StatCard(cards_row, "PAYOUT CONFIRMADO (ESI)", TEMA["fg_warn"])
+    dashboard_cards = (card_isk, card_rate, card_ess, card_wallet)
     def layout_cards(event=None):
         width = cards_row.winfo_width()
-        columns = 5 if width >= 1050 else 3 if width >= 750 else 2
-        for column in range(5):
+        columns = 4 if width >= 760 else 2
+        for column in range(4):
             cards_row.columnconfigure(column, weight=1 if column < columns else 0, uniform="kpi")
         for index, card in enumerate(dashboard_cards):
             card.grid(row=index // columns, column=index % columns, sticky="nsew", padx=4, pady=4)
     cards_row.bind("<Configure>", layout_cards)
-    _DashboardTooltip(card_rate, "ISK/h líquido = payout líquido (54% do bounty bruto) / duração entre o primeiro e o último registro do log no período. Inclui pausas; não estima tempo ativo. Fleet usa a maior duração individual.")
-    _DashboardTooltip(card_kills, "Eventos agrupam entradas de bounty em janelas de até 2 segundos. Não representam uma contagem confirmada de NPCs destruídos.")
-    _DashboardTooltip(card_isk, lambda: "Payout líquido estimado: 54% do bounty bruto do Gamelog (" + _fmt_isk(_aggregate_fleet(state.get('stats', []))['total_isk']) + " ISK brutos). O ESS acumulado fica em cartão separado e NÃO entra neste total.")
-    _DashboardTooltip(card_minute, "Payout líquido por minuto, estimado pela duração observada no Gamelog. Não mede apenas o tempo ativo de combate.")
-    _DashboardTooltip(card_peak, "Maior soma de bounties registrada em um único minuto UTC da Fleet no período, já convertida em payout líquido (54%).")
-    _DashboardTooltip(card_payout, "Bounty bruto registrado no Gamelog: base de todas as estimativas. Inclui os 40% que vão para o ESS — por isso não é o valor recebido.")
-    _DashboardTooltip(card_tax, "Desconto estimado: 10% dos 60% destinados ao payout = 6% do bounty bruto.")
-    _DashboardTooltip(card_ess, "Acumulado teórico no período filtrado: 40% do bounty bruto. Fica fora do total recebido. NÃO representa saldo atual da Main Bank ou Reserve Bank.")
-    _DashboardTooltip(card_withdraw, "Taxa fixa: regra do jogo (70%). O valor em ISK é projeção do Gamelog (40% do bounty bruto × 70%), não saldo do banco do ESS.")
-
-    # Wallet ESI observada fica em cartões separados das estimativas Gamelog.
-    esi_row = tk.Frame(dlg, bg=TEMA["bg"])
-    esi_row.pack(fill="x", padx=12, pady=(0, 5))
-    esi_credit_card = _StatCard(esi_row, "Payout confirmado (ESI)", TEMA["fg_live"])
-    esi_members_card = _StatCard(esi_row, "PERSONAGENS ESI", TEMA["fg_sync"])
-    esi_health_card = _StatCard(esi_row, "COBERTURA ESI", TEMA["fg_warn"])
-    for card in (esi_credit_card, esi_members_card, esi_health_card):
-        card.pack(side="left", expand=True, fill="x", padx=3)
-    _DashboardTooltip(esi_credit_card, "Soma das entradas bounty_prizes (payout líquido de bounty já creditado) no diário da Wallet ESI. Não é o ISK total do personagem. Não se soma às estimativas do Gamelog.")
-    _DashboardTooltip(esi_health_card, "Parcial: mais páginas do que as consultadas ou falha após páginas recebidas. Indisponível: nenhuma página lida. Não interpretar como total completo.")
+    _DashboardTooltip(card_isk, lambda: received_tooltip(state.get("summary"), _fmt_isk))
+    _DashboardTooltip(card_rate, lambda: rate_tooltip(state.get("summary"), _fmt_isk))
+    _DashboardTooltip(card_ess, lambda: ess_tooltip(state.get("summary"), _fmt_isk, state["withdrawal_rate"]))
+    _DashboardTooltip(card_wallet, "Soma das entradas bounty_prizes (payout líquido de bounty já creditado) no diário da Wallet ESI. Não é o ISK total do personagem. Não se soma às estimativas do Gamelog. Parcial: mais páginas do que as consultadas, falha após páginas recebidas ou personagem sem Wallet. Cobertura por personagem na aba Wallet ESI dos detalhes.")
 
     # Área dividida: gráficos (esquerda) | detalhes (direita)
     paned = tk.PanedWindow(dlg, orient="horizontal", sashwidth=6,
@@ -632,44 +611,23 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
         valid = [s for s in stats_list if not s.get('error')]
         missing = [m['name'] for m in state['members'] if m.get('missing')]
         observed = summarize_fleet_wallet(state["members"], state.get("wallet", {}))
-        esi_credit_card.set(_compact_number(float(observed["wallet_credit"])),
-                            "já pago na Wallet (ESI) · líquido" if observed["complete"]
-                            else "crédito parcial · veja COBERTURA ESI")
-        esi_members_card.set(str(observed["members"]),
-                             f"{observed['payouts']} payouts de bounty na Wallet")
-        esi_health_card.set(f"{observed['available']}/{observed['members']}",
-                            f"com Wallet · {observed['partial']} parcial · "
-                            f"{observed['unavailable']} indisponível")
+        card_wallet.set(*wallet_card(observed, _compact_number))
 
         if valid:
             agg = _aggregate_fleet(valid)
             eco = calculate_ess_economy(agg["total_isk"], state["withdrawal_rate"])
+            peak, peak_unit = peak_per_minute(valid)
+            state["summary"] = {"eco": eco, "kills": agg["kills"],
+                                "net_per_min": _net(agg["isk_per_min"]),
+                                "net_peak": _net(peak), "peak_unit": peak_unit}
             card_isk.set(_compact_number(eco['payout_net']),
                          f"{agg['members']} membro(s) · 54% do bounty bruto")
             card_rate.set(_compact_number(_net(agg['isk_per_hour'])), "média líquida por hora de log")
-            card_kills.set(str(agg['kills']), "bounties recebidos no período")
-            card_dmg.set(_compact_number(agg['damage_dealt']), "pelos membros, no período")
-            card_minute.set(_compact_number(_net(agg['isk_per_min'])), "mesma média líquida, por minuto de log")
-            per_minute = {}
-            for member in valid:
-                for stamp, isk in (member.get("bounty_isk_per_minute") or {}).items():
-                    per_minute[stamp] = per_minute.get(stamp, 0) + isk
-            unit = "minuto"
-            if not per_minute:
-                # Histórico: o índice guarda buckets horários, não minutos.
-                for member in valid:
-                    for stamp, isk in (member.get("hour_isk") or {}).items():
-                        per_minute[stamp] = per_minute.get(stamp, 0) + isk
-                unit = "hora"
-            card_peak.set(_compact_number(_net(max(per_minute.values(), default=0))),
-                          f"maior ganho em 1 {unit} · líquido")
-            card_payout.set(_compact_number(agg["total_isk"]), "100% do bounty · inclui os 40% do ESS")
-            card_tax.set(_compact_number(eco["payout_tax"]), "10% sobre os 60% do bounty")
-            card_ess.set(_compact_number(eco["ess_accrued"]), "40% do bounty · fora do recebido")
-            card_withdraw.set(_compact_number(eco["ess_withdrawal"]),
-                              "saque: 70% do ESS (regra do jogo)")
+            card_ess.set(_compact_number(eco["ess_accrued"]),
+                         f"40% do bounty · saque 70%: {_compact_number(eco['ess_withdrawal'])}")
         else:
-            for c in dashboard_cards:
+            state["summary"] = None
+            for c in (card_isk, card_rate, card_ess):
                 c.set("—", "sem dados")
 
         palette = [TEMA["fg_live"], TEMA["fg_sync"], TEMA["fg_orange"],
