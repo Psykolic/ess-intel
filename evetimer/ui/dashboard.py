@@ -21,7 +21,7 @@ from evetimer.services import history
 from evetimer.services.report import cycle_report
 from evetimer.ui.widgets import _BarChart, _DashboardTooltip, _HeatmapChart, _MemberTable, _TimelineChart, _ScrollFrame, _StatCard, _compact_number
 from evetimer.ui.esi_accounts import show_esi_accounts
-from evetimer.ui.dashboard_text import (damage_items, ess_tooltip, member_table_rows, peak_per_minute, rate_tooltip,
+from evetimer.ui.dashboard_text import (DETAIL_TABS, detail_tab_for, missing_logs_notice, damage_items, ess_tooltip, member_table_rows, peak_per_minute, rate_tooltip,
                                         received_tooltip, wallet_card)
 
 
@@ -109,6 +109,10 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
                             bg=TEMA["bg"], fg=TEMA["fg_hint"],
                             font=("Segoe UI", 9), anchor="w", padx=12)
     parada_label.pack(side="left")
+    logs_notice = tk.Label(status_line, text="", font=("Segoe UI", 8, "bold"), fg=TEMA["fg_warn"],
+                           bg=TEMA["bg"], cursor="hand2")
+    logs_notice.pack(side="left", padx=(12, 0))
+    logs_notice.bind("<Button-1>", lambda _e: toggle_details(show=True, tab="Combate"))
 
     window_box = tk.Frame(controls, bg=TEMA["bg"])
     window_box.pack(side="left")
@@ -208,6 +212,7 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
 
     detail_frame = tk.Frame(paned, bg=TEMA["bg"])
     paned.add(detail_frame, minsize=300, width=420)
+    paned.forget(detail_frame)  # Detalhes começa recolhido; o botão do rodapé abre.
     detail_header = tk.Frame(detail_frame, bg=TEMA["bg"])
     detail_header.pack(fill="x", pady=(4, 6))
     tk.Label(detail_header, text="📋 DETALHAMENTO", font=("Segoe UI", 9, "bold"),
@@ -223,12 +228,12 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
     notebook = ttk.Notebook(detail_frame, style="Analytics.TNotebook")
     notebook.pack(fill="both", expand=True)
     tab_bodies = {}
-    for tab_name in ("Economia", "Combate", "NPCs", "Eventos"):
+    for tab_name in DETAIL_TABS:
         page = _ScrollFrame(notebook, bg=TEMA["bg_header"])
         notebook.add(page, text=tab_name)
         tab_bodies[tab_name] = page.inner
     detail_body = tab_bodies["Economia"]
-    detail_state = {'selected': '__fleet__', 'buttons': []}
+    detail_state = {'selected': '__fleet__', 'buttons': [], 'open': False}
 
     def clear_detail():
         nonlocal detail_body
@@ -238,7 +243,7 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
 
     def section_title(parent_, title, subtitle=None):
         nonlocal detail_body
-        category = "Combate" if "COMBATE" in title else "NPCs" if "ALVOS" in title else "Eventos" if any(word in title for word in ("ALERTAS", "PAYOUTS", "LOGS")) else "Economia"
+        category = detail_tab_for(title)
         detail_body = tab_bodies[category]
         parent_ = detail_body
         box = tk.Frame(parent_, bg=TEMA["bg_header"])
@@ -274,6 +279,18 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
                  fg=color or TEMA["fg_text"], bg=TEMA["bg_header"],
                  anchor="e", justify="right", wraplength=190).pack(side="right")
 
+    def economy_lines(eco, rate_lines):
+        """Economia como cascata: bruto -> ESS -> payout -> desconto -> recebido."""
+        detail_line(detail_body, "Bounty bruto · 100%", _fmt_isk(eco["bounty_gross"]) + " ISK")
+        detail_line(detail_body, "− ESS · 40% (fora do total)", _fmt_isk(eco["ess_accrued"]) + " ISK", TEMA["fg_sync"])
+        detail_line(detail_body, "= Payout bruto · 60%", _fmt_isk(eco["payout_gross"]) + " ISK")
+        detail_line(detail_body, "− Desconto · 10% do payout", _fmt_isk(eco["payout_tax"]) + " ISK", TEMA["fg_warn"])
+        detail_line(detail_body, "= RECEBIDO LÍQUIDO · 54%", _fmt_isk(eco["payout_net"]) + " ISK", TEMA["fg_live"])
+        detail_line(detail_body, f"Saque do ESS · {state['withdrawal_rate'] * 100:g}%",
+                    _fmt_isk(eco["ess_withdrawal"]) + " ISK", TEMA["fg_sync"])
+        for label, value in rate_lines:
+            detail_line(detail_body, label, value)
+
     def render_member_detail(st):
         clear_detail()
         name = st.get('name', 'Personagem')
@@ -296,34 +313,19 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
             section_title(detail_body, "⚠ SEM DADOS")
             detail_line(detail_body, "Status", st['error'], TEMA["fg_warn"])
             return
-        section_title(detail_body, "💰 DIVISÃO BOUNTY / PAYOUT / ESS",
-                      "O ESS fica fora do total. Só o payout líquido entra como recebido.")
-        metric_grid(detail_body, [
-            ("Bounty bruto · 100%", _fmt_isk(eco["bounty_gross"]) + " ISK", TEMA["fg_text"]),
-            ("Payout bruto · 60%", _fmt_isk(eco["payout_gross"]) + " ISK", TEMA["fg_live"]),
-            ("Desconto · 10% do payout", _fmt_isk(eco["payout_tax"]) + " ISK", TEMA["fg_warn"]),
-            ("Payout líquido · 54%", _fmt_isk(eco["payout_net"]) + " ISK", TEMA["fg_normal"]),
-            ("ESS acumulado · 40%", _fmt_isk(eco["ess_accrued"]) + " ISK", TEMA["fg_sync"]),
-            (f"Saque do ESS · {state['withdrawal_rate'] * 100:g}%", _fmt_isk(eco["ess_withdrawal"]) + " ISK", TEMA["fg_live"]),
-        ])
-        section_title(detail_body, "💰 DESEMPENHO (RECEBIDO)")
-        metric_grid(detail_body, [
-            ("Recebido líquido · 54%", _fmt_isk(eco["payout_net"]) + " ISK", TEMA["fg_normal"]),
-            ("Recebido/h", _fmt_isk(_net(st.get('isk_per_hour', 0))) + " ISK", TEMA["fg_live"]),
-            ("Recebido/min", _fmt_isk(_net(st.get('isk_per_min', 0))) + " ISK", TEMA["fg_text"]),
-            ("Maior bounty (bruto)", _fmt_isk(st.get('biggest_bounty', (0,))[0]) + " ISK" if st.get('biggest_bounty') else "—", TEMA["fg_sync"]),
+        section_title(detail_body, "💰 ECONOMIA")
+        biggest = st.get('biggest_bounty')
+        economy_lines(eco, [
+            ("Recebido/h", _fmt_isk(_net(st.get('isk_per_hour', 0))) + " ISK"),
+            ("Recebido/min", _fmt_isk(_net(st.get('isk_per_min', 0))) + " ISK"),
+            ("Maior bounty (bruto)", _fmt_isk(biggest[0]) + " ISK" if biggest else "—"),
         ])
         section_title(detail_body, "📈 ATIVIDADE")
         detail_line(detail_body, "Período", (f"{st['session_start']:%d/%m %H:%M} – {st['session_end']:%H:%M}" if st.get('session_start') else "—"))
         detail_line(detail_body, "Duração analisada", _fmt_duration(st.get('duration_s', 0)))
         detail_line(detail_body, "Ciclos de 20 min", st.get('cycle_count', 0))
-        if st.get('history'):
-            detail_line(detail_body, "Sessões no período", st.get('sessions', 0))
-            detail_line(detail_body, "Gamelogs agregados", st.get('files', 0))
-        detail_line(detail_body, "Entradas de bounty", st.get('bounty_entries', 0))
         detail_line(detail_body, "Eventos de bounty",
                     st.get('kill_events', len(st.get('bounty_events', []))))
-        detail_line(detail_body, "Segundos com bounty", st.get('bounty_seconds', 0))
         section_title(detail_body, "⚔ COMBATE")
         metric_grid(detail_body, [
             ("Dano causado", f"{int(st.get('damage_dealt', 0)):,}".replace(',', '.'), TEMA["fg_orange"]),
@@ -332,6 +334,12 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
             ("Acertos recebidos", st.get('hits_taken', 0), TEMA["fg_text"]),
         ])
         detail_line(detail_body, "Tipos de NPC", len(st.get('enemies', {})))
+        section_title(detail_body, "🗂 DADOS DOS LOGS")
+        if st.get('history'):
+            detail_line(detail_body, "Sessões no período", st.get('sessions', 0))
+            detail_line(detail_body, "Gamelogs agregados", st.get('files', 0))
+        detail_line(detail_body, "Entradas de bounty", st.get('bounty_entries', 0))
+        detail_line(detail_body, "Segundos com bounty", st.get('bounty_seconds', 0))
         section_title(detail_body, "🎯 TOP 5 ALVOS", "Ordenados pelo dano causado")
         enemies = sorted(st.get('enemies', {}).items(), key=lambda kv: -kv[1].get('damage', 0))[:5]
         if enemies:
@@ -404,40 +412,20 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
             detail_line(detail_body, "Status", "Nenhum personagem com log válido", TEMA["fg_warn"])
             return
         eco = calculate_ess_economy(agg["total_isk"], state["withdrawal_rate"])
-        section_title(detail_body, "💰 DIVISÃO DA FLEET · BOUNTY / PAYOUT / ESS",
-                      "O ESS fica fora do total recebido; só o payout líquido entra.")
-        metric_grid(detail_body, [
-            ("Bounty bruto · 100%", _fmt_isk(eco["bounty_gross"]) + " ISK", TEMA["fg_text"]),
-            ("Payout bruto · 60%", _fmt_isk(eco["payout_gross"]) + " ISK", TEMA["fg_live"]),
-            ("Desconto · 10% payout", _fmt_isk(eco["payout_tax"]) + " ISK", TEMA["fg_warn"]),
-            ("Payout líquido · 54%", _fmt_isk(eco["payout_net"]) + " ISK", TEMA["fg_normal"]),
-            ("ESS acumulado · 40%", _fmt_isk(eco["ess_accrued"]) + " ISK", TEMA["fg_sync"]),
-            (f"Saque do ESS · {state['withdrawal_rate'] * 100:g}%", _fmt_isk(eco["ess_withdrawal"]) + " ISK", TEMA["fg_live"]),
+        section_title(detail_body, "💰 ECONOMIA DA FLEET")
+        economy_lines(eco, [
+            ("Recebido por hora", _fmt_isk(_net(agg['isk_per_hour'])) + " ISK"),
+            ("Eventos bounty", agg['kills']),
         ])
-        section_title(detail_body, "💰 DESEMPENHO DA FLEET (RECEBIDO)")
-        metric_grid(detail_body, [
-            ("Recebido líquido · 54%", _fmt_isk(eco["payout_net"]) + " ISK", TEMA["fg_normal"]),
-            ("Recebido por hora", _fmt_isk(_net(agg['isk_per_hour'])) + " ISK", TEMA["fg_live"]),
-            ("Eventos bounty", agg['kills'], TEMA["fg_sync"]),
-            ("Dano causado", f"{agg['damage_dealt']:,}".replace(',', '.'), TEMA["fg_orange"]),
-        ])
-        section_title(detail_body, "👥 PRODUÇÃO POR PERSONAGEM", "Valores já em payout líquido (54%); o ESS não entra")
-        ranked = sorted(valid_stats, key=lambda x: -int(x.get('total_isk', 0) or 0))
+        # Uma lista só por personagem (antes: produção + ranking repetiam a tabela principal).
+        section_title(detail_body, "👥 POR PERSONAGEM", "Líquido · ISK/h · % da fleet · ciclos")
+        cycles = {m['name']: m['cycles'] for m in character_ranking(valid_stats)}
         net_total = float(eco["payout_net"]) or 1.0
-        max_isk = max((_net(x.get('total_isk', 0)) for x in ranked), default=1) or 1
-        for idx, member in enumerate(ranked, 1):
-            row = tk.Frame(detail_body, bg=TEMA["card_bg"], padx=8, pady=6)
-            row.pack(fill="x", padx=8, pady=2)
-            tk.Label(row, text=f"{idx}. {member.get('name', '?')}",
-                     font=("Segoe UI", 8, "bold"), fg=TEMA["fg_text"],
-                     bg=TEMA["card_bg"], anchor="w").pack(fill="x")
+        for member in sorted(valid_stats, key=lambda x: -int(x.get('total_isk', 0) or 0)):
             amount = _net(member.get('total_isk', 0))
-            bar = tk.Frame(row, bg=TEMA["progress_bg"], height=6)
-            bar.pack(fill="x", pady=(4, 3)); bar.pack_propagate(False)
-            tk.Frame(bar, bg=TEMA["fg_live"]).place(x=0, y=0, relwidth=amount / max_isk, relheight=1)
-            tk.Label(row, text=f"{_fmt_isk(amount)} ISK  ·  {_fmt_isk(_net(member.get('isk_per_hour', 0)))} ISK/h  ·  {amount / net_total * 100 if net_total else 0:.1f}%",
-                     font=("Segoe UI", 7), fg=TEMA["fg_hint"],
-                     bg=TEMA["card_bg"], anchor="w").pack(fill="x")
+            detail_line(detail_body, member.get('name', '?'),
+                        f"{_fmt_isk(amount)} ISK · {_fmt_isk(_net(member.get('isk_per_hour', 0)))}/h · "
+                        f"{amount / net_total * 100:.1f}% · {cycles.get(member.get('name'), 0)} ciclos")
         section_title(detail_body, "⚔ COMBATE CONSOLIDADO")
         # O gráfico de dano por personagem saiu da tela principal: vive aqui.
         dmg_chart = _BarChart(detail_body, "⚔ Dano por personagem")
@@ -453,16 +441,6 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
             section_title(detail_body, "⚠ LOGS NÃO ENCONTRADOS")
             for name in missing:
                 detail_line(detail_body, "Personagem", name, TEMA["fg_alerta"])
-
-        ranking = character_ranking(valid_stats)
-        section_title(detail_body, "RANKING POR PERSONAGEM")
-        if not ranking:
-            detail_line(detail_body, "", "Sem dados no período.", TEMA["fg_hint"])
-        else:
-            for member in ranking[:6]:
-                detail_line(detail_body, member['name'],
-                            f"{_fmt_isk(member['isk_per_hour'])} · {member['cycles']} ciclos",
-                            TEMA["fg_sync"])
 
     def render_selector(stats_list):
         for widget in selector_frame.winfo_children(): widget.destroy()
@@ -495,6 +473,19 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
         else:
             selected = next((x for x in stats_list if x.get('character_id') == key), None)
             if selected: render_member_detail(selected)
+
+    def toggle_details(show=None, tab=None):
+        """Abre/recolhe o painel Detalhes; ``tab`` seleciona uma aba ao abrir."""
+        visible = detail_state['open']
+        show = (not visible) if show is None else show
+        detail_state['open'] = show
+        if show and not visible:
+            paned.add(detail_frame, minsize=300, width=420)
+        elif not show and visible:
+            paned.forget(detail_frame)
+        details_btn.config(text="Detalhes ▾" if show else "Detalhes ▸")
+        if show and tab in DETAIL_TABS:
+            notebook.select(DETAIL_TABS.index(tab))
 
     # Footer
     footer = tk.Frame(dlg, bg=TEMA["bg"])
@@ -539,6 +530,8 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
         status_label.config(text="Relatório copiado para a área de transferência")
 
     mk_btn("🔄 Recalcular (F5)", lambda: refresh(), primary=True).pack(side="right")
+    details_btn = mk_btn("Detalhes ▸", lambda: toggle_details())
+    details_btn.pack(side="right", padx=(0, 6))
     mk_btn("Exportar CSV", export_csv_action).pack(side="right", padx=(0, 6))
     mk_btn("Copiar relatório", copy_report_action).pack(side="right", padx=(0, 6))
     mk_btn("Fechar", dlg.destroy).pack(side="right", padx=(0, 6))
@@ -621,6 +614,7 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
         state["since"] = since
         valid = [s for s in stats_list if not s.get('error')]
         missing = [m['name'] for m in state['members'] if m.get('missing')]
+        logs_notice.config(text=missing_logs_notice(missing))
         observed = summarize_fleet_wallet(state["members"], state.get("wallet", {}))
         card_wallet.set(*wallet_card(observed, _compact_number))
 

@@ -103,3 +103,25 @@ def damage_items(valid, palette):
     ranked = sorted(valid, key=lambda s: -(s.get("damage_dealt") or 0))
     return [(s.get("name", "?")[:18], int(s.get("damage_dealt") or 0),
              palette[i % len(palette)]) for i, s in enumerate(ranked)]
+
+
+DETAIL_TABS = ("Economia", "Wallet ESI", "Combate")
+
+
+def detail_tab_for(title):
+    """Aba do painel Detalhes de uma secao, decidida por palavras do titulo."""
+    if "WALLET" in title or "ESI" in title:
+        return "Wallet ESI"
+    # Combate reúne combate, NPCs (alvos), eventos, alertas, payouts e dados dos logs.
+    if any(word in title for word in ("COMBATE", "ALVOS", "ALERTAS", "PAYOUTS", "LOGS")):
+        return "Combate"
+    return "Economia"
+
+
+def missing_logs_notice(names):
+    """Aviso no topo da tela principal quando faltam Gamelogs (vazio se nao faltam)."""
+    names = [n for n in names if n]
+    if not names:
+        return ""
+    shown = ", ".join(n[:16] for n in names[:2]) + (f" +{len(names) - 2}" if len(names) > 2 else "")
+    return f"⚠ Log não encontrado: {shown} · clique para ver em Combate"

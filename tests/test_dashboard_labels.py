@@ -60,8 +60,7 @@ class DashboardLabelsTest(unittest.TestCase):
         self.assertIn("Período:", self.texts)
         self.assertNotIn("Janela:", self.texts)
         for title in ("💳 WALLET ESI · POR PERSONAGEM", "💳 WALLET ESI · TOTAL DA FLEET",
-                      "💰 DESEMPENHO (RECEBIDO)", "💰 DESEMPENHO DA FLEET (RECEBIDO)",
-                      "💰 DIVISÃO DA FLEET · BOUNTY / PAYOUT / ESS"):
+                      "💰 ECONOMIA", "💰 ECONOMIA DA FLEET", "👥 POR PERSONAGEM"):
             with self.subTest(title=title):
                 self.assertIn(title, self.texts)
 
@@ -69,8 +68,7 @@ class DashboardLabelsTest(unittest.TestCase):
         # A aba de cada secao e decidida por palavras do titulo (Combate/Alvos/Eventos):
         # os titulos novos de Economia nao podem cair nas outras abas por engano.
         for title in ("💳 WALLET ESI · POR PERSONAGEM", "💳 WALLET ESI · TOTAL DA FLEET",
-                      "💰 DESEMPENHO (RECEBIDO)", "💰 DESEMPENHO DA FLEET (RECEBIDO)",
-                      "💰 DIVISÃO DA FLEET · BOUNTY / PAYOUT / ESS"):
+                      "💰 ECONOMIA", "💰 ECONOMIA DA FLEET", "👥 POR PERSONAGEM"):
             with self.subTest(title=title):
                 self.assertNotIn("COMBATE", title)
                 self.assertNotIn("ALVOS", title)
