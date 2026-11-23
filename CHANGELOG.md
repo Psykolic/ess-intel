@@ -3,6 +3,11 @@
 Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões em SemVer.
 Datas em UTC.
 
+## [Não lançado]
+
+### Corrigido
+- **Arrastar a janela não levanta mais `AttributeError` (#90):** o `move` de `_bind_drag` ignora o movimento quando o arrasto não começou naquele widget (o `<B1-Motion>` chegava sem o `<Button-1>`, e `_dx`/`_dy` ainda não existiam). Só afetava o `app.log`; o arrasto normal não muda.
+
 ## [8.2.6] — 2026-11-22
 
 ### Alterado

@@ -257,6 +257,8 @@ class _HeatmapChart(tk.Frame):
 def _bind_drag(widget, root):
     def start(e): widget._dx, widget._dy = e.x, e.y
     def move(e):
+        if not hasattr(widget, "_dx") or not hasattr(widget, "_dy"):
+            return
         x = root.winfo_x() + (e.x - widget._dx)
         y = root.winfo_y() + (e.y - widget._dy)
         root.geometry(f"+{x}+{y}")

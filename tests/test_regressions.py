@@ -260,6 +260,52 @@ class DashboardV2Regressions(unittest.TestCase):
         self.assertTrue(callable(_TimelineChart.set_data))
         self.assertTrue(callable(_TimelineChart._redraw))
 
+class BindDragTests(unittest.TestCase):
+    """_bind_drag sem Tk: widget e raiz falsos capturam os handlers."""
+
+    class _Widget:
+        def __init__(self):
+            self.handlers = {}
+
+        def bind(self, seq, fn):
+            self.handlers[seq] = fn
+
+    class _Root:
+        def __init__(self):
+            self.geometry_calls = []
+
+        def winfo_x(self):
+            return 100
+
+        def winfo_y(self):
+            return 50
+
+        def geometry(self, spec):
+            self.geometry_calls.append(spec)
+
+    class _Event:
+        def __init__(self, x, y):
+            self.x, self.y = x, y
+
+    def _make(self):
+        from evetimer.ui.widgets import _bind_drag
+        widget, root = self._Widget(), self._Root()
+        _bind_drag(widget, root)
+        return widget, root
+
+    def test_move_without_start_is_ignored(self):
+        # <B1-Motion> chega sem <Button-1> quando o arrasto comeca em outro widget
+        widget, root = self._make()
+        widget.handlers["<B1-Motion>"](self._Event(7, 9))
+        self.assertEqual(root.geometry_calls, [])
+
+    def test_drag_after_start_moves_window(self):
+        widget, root = self._make()
+        widget.handlers["<Button-1>"](self._Event(10, 20))
+        widget.handlers["<B1-Motion>"](self._Event(15, 28))
+        self.assertEqual(root.geometry_calls, ["+105+58"])
+
+
 class EconomyDashboardTests(unittest.TestCase):
     def test_ess_financial_breakdown(self):
         from evetimer.services.economy import calculate_ess_economy
