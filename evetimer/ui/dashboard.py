@@ -19,9 +19,9 @@ from evetimer.services.esi_fleet_wallet import collect_fleet_wallet, summarize_f
 from evetimer.services.gamelogs import find_gamelog_dir, scan_listeners
 from evetimer.services import history
 from evetimer.services.report import cycle_report
-from evetimer.ui.widgets import _BarChart, _DashboardTooltip, _HeatmapChart, _TimelineChart, _ScrollFrame, _StatCard, _compact_number
+from evetimer.ui.widgets import _BarChart, _DashboardTooltip, _HeatmapChart, _MemberTable, _TimelineChart, _ScrollFrame, _StatCard, _compact_number
 from evetimer.ui.esi_accounts import show_esi_accounts
-from evetimer.ui.dashboard_text import (ess_tooltip, peak_per_minute, rate_tooltip,
+from evetimer.ui.dashboard_text import (damage_items, ess_tooltip, member_table_rows, peak_per_minute, rate_tooltip,
                                         received_tooltip, wallet_card)
 
 
@@ -191,14 +191,20 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
     charts_scroll = _ScrollFrame(charts_frame, bg=TEMA["bg"])
     charts_scroll.pack(fill="both", expand=True)
 
-    bar_isk = _BarChart(charts_scroll.inner, "💰 ISK por personagem")
-    bar_isk.pack(fill="x", pady=(4, 8))
-    timeline = _TimelineChart(charts_scroll.inner, "📈 EVOLUÇÃO DE ISK · FLEET")
-    timeline.pack(fill="x", pady=(0, 8))
+    # Gráfico de evolução + tabela única por personagem (lado a lado se couber).
+    top_row = tk.Frame(charts_scroll.inner, bg=TEMA["bg"])
+    top_row.pack(fill="x", pady=(4, 8))
+    timeline = _TimelineChart(top_row, "📈 EVOLUÇÃO DE ISK · FLEET")
+    member_table = _MemberTable(top_row, "👥 POR PERSONAGEM")
+    def layout_top(event=None):
+        side = top_row.winfo_width() >= 760
+        for column in range(2):
+            top_row.columnconfigure(column, weight=1 if side or column == 0 else 0)
+        timeline.grid(row=0, column=0, sticky="nsew", padx=(0, 4 if side else 0), pady=(0, 0 if side else 8))
+        member_table.grid(row=0 if side else 1, column=1 if side else 0, sticky="nsew")
+    top_row.bind("<Configure>", layout_top)
     heatmap = _HeatmapChart(charts_scroll.inner, "🔥 Atividade de bounty")
     heatmap.pack(fill="x", pady=(0, 8))
-    bar_dmg = _BarChart(charts_scroll.inner, "⚔ Dano por personagem")
-    bar_dmg.pack(fill="x", pady=(0, 8))
 
     detail_frame = tk.Frame(paned, bg=TEMA["bg"])
     paned.add(detail_frame, minsize=300, width=420)
@@ -433,6 +439,11 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
                      font=("Segoe UI", 7), fg=TEMA["fg_hint"],
                      bg=TEMA["card_bg"], anchor="w").pack(fill="x")
         section_title(detail_body, "⚔ COMBATE CONSOLIDADO")
+        # O gráfico de dano por personagem saiu da tela principal: vive aqui.
+        dmg_chart = _BarChart(detail_body, "⚔ Dano por personagem")
+        dmg_chart.pack(fill="x", padx=8, pady=(2, 6))
+        dmg_chart.set_data(damage_items(valid_stats, [TEMA["fg_live"], TEMA["fg_sync"], TEMA["fg_orange"],
+                                                      TEMA["fg_normal"], TEMA["accent_alert"], TEMA["fg_warn"]]))
         detail_line(detail_body, "Dano causado", f"{agg['damage_dealt']:,}".replace(',', '.'), TEMA["fg_orange"])
         detail_line(detail_body, "Dano recebido", f"{agg['damage_taken']:,}".replace(',', '.'), TEMA["fg_warn"])
         detail_line(detail_body, "Acertos causados", agg['hits_dealt'])
@@ -630,23 +641,11 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
             for c in (card_isk, card_rate, card_ess):
                 c.set("—", "sem dados")
 
-        palette = [TEMA["fg_live"], TEMA["fg_sync"], TEMA["fg_orange"],
-                   TEMA["fg_normal"], TEMA["accent_alert"], TEMA["fg_warn"]]
-        items_isk = []
-        for i, s in enumerate(sorted(valid,
-                                     key=lambda x: -(x.get('total_isk') or 0))):
-            items_isk.append((s.get('name', '?')[:18],
-                              _net(s.get('total_isk')),
-                              palette[i % len(palette)]))
-        bar_isk.set_data(items_isk)
-
-        items_dmg = []
-        for i, s in enumerate(sorted(valid,
-                                     key=lambda x: -(x.get('damage_dealt') or 0))):
-            items_dmg.append((s.get('name', '?')[:18],
-                              int(s.get('damage_dealt') or 0),
-                              palette[i % len(palette)]))
-        bar_dmg.set_data(items_dmg)
+        if valid:
+            rows, fleet_row = member_table_rows(valid, state.get("wallet", {}), agg, observed, _net)
+            member_table.set_data(rows, fleet_row)
+        else:
+            member_table.set_data([], None)
 
         if valid:
             if since is not None:
@@ -705,7 +704,7 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
 
         for c in dashboard_cards:
             c.set("⏳", "")
-        bar_isk.set_data([]); bar_dmg.set_data([])
+        member_table.set_data([], None)
         heatmap.set_data([], None, None)
         timeline.set_data([], None, None)
         clear_detail()

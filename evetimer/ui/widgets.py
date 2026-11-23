@@ -436,3 +436,49 @@ class _TimelineChart(tk.Frame):
             c.create_text(x, h - 16, text=t.strftime("%d/%m %H:%M"),
                           anchor="w" if fraction == 0 else "e" if fraction == 1 else "center",
                           fill=TEMA["fg_hint"], font=("Segoe UI", 7))
+
+
+class _MemberTable(tk.Frame):
+    """Tabela unica por personagem: Personagem, Liquido, ISK/h, Eventos, Payout ESI."""
+
+    HEADERS = ("Personagem", "Líquido", "ISK/h", "Eventos", "Payout ESI")
+
+    def __init__(self, parent, title=""):
+        super().__init__(parent, bg=TEMA["bg"])
+        if title:
+            tk.Label(self, text=title, font=("Segoe UI", 9, "bold"), fg=TEMA["fg_text"],
+                     bg=TEMA["bg"], anchor="w").pack(fill="x", pady=(0, 4))
+        self.body = tk.Frame(self, bg=TEMA["card_bg"])
+        self.body.pack(fill="x")
+        self._tips = []
+        self.set_data([], None)
+
+    def set_data(self, rows, fleet):
+        for widget in self.body.winfo_children():
+            widget.destroy()
+        self._tips = []
+        self.body.columnconfigure(0, weight=1)
+        for col, text in enumerate(self.HEADERS):
+            tk.Label(self.body, text=text.upper(), font=("Segoe UI", 7, "bold"),
+                     fg=TEMA["fg_hint"], bg=TEMA["card_bg"],
+                     anchor="w" if col == 0 else "e").grid(row=0, column=col, sticky="ew",
+                                                           padx=6, pady=(6, 2))
+        if not rows:
+            tk.Label(self.body, text="Sem dados no período", font=("Segoe UI", 9),
+                     fg=TEMA["fg_hint"], bg=TEMA["card_bg"]).grid(row=1, column=0,
+                                                                  columnspan=5, pady=10)
+            return
+        for index, row in enumerate(list(rows) + [fleet], 1):
+            is_fleet = row is fleet
+            font = ("Segoe UI", 8, "bold") if is_fleet else ("Segoe UI", 8)
+            color = TEMA["fg_text"] if is_fleet else TEMA["fg_normal"]
+            payout = "—" if row["payout"] is None else _compact_number(row["payout"])
+            cells = (row["name"][:18], _compact_number(row["net"]),
+                     _compact_number(row["per_hour"]), str(row["events"]), payout)
+            for col, text in enumerate(cells):
+                label = tk.Label(self.body, text=text, font=font, bg=TEMA["card_bg"],
+                                 fg=TEMA["fg_warn"] if col == 4 else color,
+                                 anchor="w" if col == 0 else "e")
+                label.grid(row=index, column=col, sticky="ew", padx=6, pady=2)
+                if col == 4 and row["payout"] is None:
+                    self._tips.append(_DashboardTooltip(label, "Sem dados ESI"))
