@@ -1,0 +1,40 @@
+name: CI (Forgejo, Linux)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  linux:
+    name: Linux (Python ${{ matrix.python }})
+    runs-on: ess-linux
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.12", "3.13"]
+    timeout-minutes: 10
+    steps:
+      - name: Checkout (git puro, sem depender de actions externas)
+        run: |
+          git init -q .
+          git fetch -q --depth 1 "https://oauth2:${{ github.token }}@192.168.18.24:3000/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          git log --oneline -1
+
+      - name: Versao do interpretador
+        run: python${{ matrix.python }} -V
+
+      - name: Byte-compile
+        run: python${{ matrix.python }} -B -m compileall -q evetimer tests EVETimer_Dashboard_Melhorado.py
+
+      - name: Suite de testes
+        run: python${{ matrix.python }} -B -m unittest discover -s tests -q
+
+      - name: Fingerprints de migracao
+        run: python${{ matrix.python }} tools/refresh_fingerprints.py
+
+      - name: GUI sob Xvfb (3.12)
+        if: matrix.python == '3.12'
+        run: ESS_GUI=1 xvfb-run -a python${{ matrix.python }} -B -m unittest discover -s tests/gui -t . -q
