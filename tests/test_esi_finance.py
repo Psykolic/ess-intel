@@ -24,6 +24,15 @@ class WalletFinanceTests(unittest.TestCase):
         self.assertIn("não há lançamento separado", report)
         self.assertIn("ESS ESCROW TRANSFER", report)
 
+    def test_report_uses_payout_confirmado_label(self):
+        rows = [
+            {"id": 1, "date": "2026-11-10T04:29:17Z",
+             "ref_type": "bounty_prizes", "amount": 100},
+        ]
+        report = format_wallet_report(summarize_wallet(rows), "Test")
+        self.assertIn("Payout confirmado (ESI)", report)
+        self.assertNotIn("Crédito líquido", report)
+
     def test_tax_journal_line_is_not_double_subtracted(self):
         rows = [
             {"id": 1, "date": "2026-11-10T04:29:17Z",

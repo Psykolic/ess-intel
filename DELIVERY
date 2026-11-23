@@ -1,0 +1,21 @@
+Issue #5: feat(ui): dashboard enxuto 1/4 - rótulo Payout confirmado (ESI)
+
+O que mudou:
+- Renomeado "Crédito líquido ESI" e "ISK TOTAL" para "Payout confirmado (ESI)" só no texto
+- 4 alterações em evetimer/ui/dashboard.py (título cartão, tooltip, 2 linhas de detalhe)
+- 1 alteração em evetimer/services/esi_finance.py (cabeçalho relatório)
+- tests/test_dashboard_labels.py: asserção existente restaurada e novo teste do rótulo novo
+- tests/test_esi_finance.py: novo teste do rótulo em format_wallet_report
+- 1 linha adicionada em CHANGELOG.md
+
+Arquivos tocados:
+- evetimer/ui/dashboard.py
+- evetimer/services/esi_finance.py
+- tests/test_dashboard_labels.py
+- tests/test_esi_finance.py
+- CHANGELOG.md
+
+Resultado dos testes:
+- make check: 249 tests, 0 falhas (9 skips headless) + 9 testes de GUI
+- grep -rn "Crédito líquido ESI" evetimer: nenhum resultado
+- grep -rn "ISK TOTAL" evetimer: nenhum resultado

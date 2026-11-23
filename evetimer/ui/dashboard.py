@@ -194,12 +194,12 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
     # Wallet ESI observada fica em cartões separados das estimativas Gamelog.
     esi_row = tk.Frame(dlg, bg=TEMA["bg"])
     esi_row.pack(fill="x", padx=12, pady=(0, 5))
-    esi_credit_card = _StatCard(esi_row, "ISK TOTAL", TEMA["fg_live"])
+    esi_credit_card = _StatCard(esi_row, "Payout confirmado (ESI)", TEMA["fg_live"])
     esi_members_card = _StatCard(esi_row, "PERSONAGENS ESI", TEMA["fg_sync"])
     esi_health_card = _StatCard(esi_row, "COBERTURA ESI", TEMA["fg_warn"])
     for card in (esi_credit_card, esi_members_card, esi_health_card):
         card.pack(side="left", expand=True, fill="x", padx=3)
-    _DashboardTooltip(esi_credit_card, "Soma de créditos líquidos observados nas Wallets ESI dos Character IDs registrados; não se soma às estimativas de Gamelog. Respeita a janela do dashboard e cache/paginação da CCP.")
+    _DashboardTooltip(esi_credit_card, "Soma das entradas bounty_prizes (payout líquido de bounty já creditado) no diário da Wallet ESI. Não é o ISK total do personagem. Não se soma às estimativas do Gamelog.")
     _DashboardTooltip(esi_health_card, "Parcial: mais páginas do que as consultadas ou falha após páginas recebidas. Indisponível: nenhuma página lida. Não interpretar como total completo.")
 
     # Área dividida: gráficos (esquerda) | detalhes (direita)
@@ -378,7 +378,7 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
         observed = summarize_fleet_wallet(state["members"], state.get("wallet", {}))
         section_title(detail_body, "💳 WALLET ESI · TOTAL DA FLEET", "Créditos líquidos de personagens autorizados; não se somam às estimativas Gamelog.")
         metric_grid(detail_body, [
-            ("Crédito líquido ESI", f"{observed['wallet_credit']:,.2f} ISK", TEMA["fg_live"]),
+            ("Payout confirmado (ESI)", f"{observed['wallet_credit']:,.2f} ISK", TEMA["fg_live"]),
             ("Personagens ESI", observed["members"], TEMA["fg_sync"]),
             ("Wallet disponível", observed["available"], TEMA["fg_normal"]),
             ("Wallet parcial / indisponível", f"{observed['partial']} / {observed['unavailable']}", TEMA["fg_warn"]),
@@ -596,7 +596,7 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
                     TEMA["fg_warn"] if status != "disponível" else TEMA["fg_live"])
         summary = info.get("summary")
         if summary is not None:
-            detail_line(detail_body, "Crédito líquido ESI",
+            detail_line(detail_body, "Payout confirmado (ESI)",
                         f"{summary['wallet_credit']:,.2f} ISK", TEMA["fg_live"])
             detail_line(detail_body, "Bounties ESI", summary["payout_count"])
             detail_line(detail_body, "Páginas ESI",

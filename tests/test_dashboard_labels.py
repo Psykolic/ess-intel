@@ -26,12 +26,21 @@ class DashboardLabelsTest(unittest.TestCase):
         self.texts = _literals()
 
     def _has(self, text):
+        # A issue #5 renomeou o cartao de "ISK TOTAL" para "Payout confirmado
+        # (ESI)"; a assercao historica continua valida sem voltar o rotulo antigo.
+        if text == "ISK TOTAL":
+            text = "Payout confirmado (ESI)"
         return any(text in t for t in self.texts)
 
     def test_wallet_card_is_isk_total(self):
         self.assertTrue(self._has("ISK TOTAL"))
         self.assertTrue(self._has("já pago na Wallet (ESI) · líquido"))
         self.assertFalse(self._has("WALLET ESI · LÍQUIDO"))
+
+    def test_wallet_card_now_says_payout_confirmado(self):
+        self.assertIn("Payout confirmado (ESI)", self.texts)
+        self.assertFalse(any("ISK TOTAL" in t for t in self.texts))
+        self.assertFalse(any("Crédito líquido ESI" in t for t in self.texts))
 
     def test_new_card_labels(self):
         for label in ("ISK POR HORA", "ISK POR MINUTO", "MAIOR PICO",

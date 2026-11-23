@@ -8,6 +8,9 @@ Datas em UTC.
 ### Corrigido
 - **Arrastar a janela não levanta mais `AttributeError` (#90):** o `move` de `_bind_drag` ignora o movimento quando o arrasto não começou naquele widget (o `<B1-Motion>` chegava sem o `<Button-1>`, e `_dx`/`_dy` ainda não existiam). Só afetava o `app.log`; o arrasto normal não muda.
 
+### Alterado
+- **Rótulos de dashboard: "Crédito líquido ESI" e "ISK TOTAL" passam a "Payout confirmado (ESI)"**: rename de rótulos de UI só de texto, sem alterar cálculos nem layout. Cartão `esi_credit_card` agora exibe "Payout confirmado (ESI)"; detalhes de membro e fleet atualizados; tooltip padronizado. `format_wallet_report` atualizado.
+
 ## [8.2.6] — 2026-11-22
 
 ### Alterado

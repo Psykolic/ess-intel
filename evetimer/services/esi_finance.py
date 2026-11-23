@@ -97,7 +97,7 @@ def format_wallet_report(summary, character, page_count=1, expires=None):
         lines.append("Imposto corporativo: não há lançamento separado nos dados consultados.")
     lines += [
         "", "PAGAMENTOS OBSERVADOS — DATA E HORA UTC (COM SEGUNDOS)",
-        "UTC                 | Crédito líquido registrado",
+        "UTC                 | Payout confirmado (ESI) registrado",
     ]
     if not summary["payouts"]:
         lines.append("Nenhum bounty_prizes encontrado nas páginas consultadas.")
