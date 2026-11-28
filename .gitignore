@@ -12,3 +12,6 @@ build/
 htmlcov/
 .idea/
 .vscode/
+
+# artefatos do agent-hub
+.agent-task/
