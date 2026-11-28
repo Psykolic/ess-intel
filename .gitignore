@@ -15,3 +15,6 @@ htmlcov/
 
 # artefatos do agent-hub
 .agent-task/
+
+# artefatos do aider
+.aider*
