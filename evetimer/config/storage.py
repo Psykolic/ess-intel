@@ -22,10 +22,12 @@ _LOG_DIR = os.path.join(os.path.expanduser("~"), ".evetimer")
 _RUNNING_TESTS = "unittest" in sys.modules
 
 
+if _RUNNING_TESTS:
+    _DATA_DIR = tempfile.mkdtemp(prefix="evetimer-tests-")
+else:
+    _DATA_DIR = _LOG_DIR
 try:
     os.makedirs(_LOG_DIR, exist_ok=True)
-    _DATA_DIR = (tempfile.mkdtemp(prefix="evetimer-tests-") if _RUNNING_TESTS
-                 else _LOG_DIR)
     _LOG_PATH = None if _RUNNING_TESTS else os.path.join(_DATA_DIR, "app.log")
     _CONFIG_PATH = os.path.join(_DATA_DIR, "config.json")
     _PAYOUTS_PATH = os.path.join(_DATA_DIR, "payouts.json")
