@@ -10,10 +10,10 @@ Aplicativo desktop em Python/Tkinter para acompanhar ciclos de ratting e a ativi
   histórico inteiro como se fosse a sessão.
 - **Suíte com 218 testes** (9 de GUI rodam só com `ESS_GUI=1`), verde em Python 3.10/3.12/3.13 e Windows 3.12.
 
-## Novidades da 8.2.2
+## Novidades da 8.2.6
 
-- **Dashboard**: relatório detalhado da Wallet ESI no detalhamento de personagem, usando `format_wallet_report` com os dados já coletados, sem misturar valores observados às estimativas do Gamelog.
-- **Botão `ISK` substituído por `Reload`**: clique durante sessão ativa registra `payout-received` e reinicia o timer em `20:00`, com fase `ACTIVE` e nova âncora no instante atual.
+- **Dashboard**: relatório detalhado da Wallet ESI no detalhamento de personagem, usando os dados já coletados, sem misturar valores observados às estimativas do Gamelog.
+- **Botão `ISK` substituído por `Reload`**: clique durante sessão ativa registra o payout recebido e reinicia o timer em `20:00`, com fase `ACTIVE` e nova âncora no instante atual.
 - **Botão `15m` removido** da interface, do menu e do atalho F12. A lógica interna de apoio a ciclos de 15 minutos não é alterada.
 - **Atalho F6 removido**. A confirmação pela Wallet compara o crédito ESI com 54% dos bounties do intervalo no Gamelog, com tolerância de 2%; divergências não movem o timer. Reload permanece disponível como declaração manual.
 - **O selo passa a exibir `WALLET`** quando a fase é conferida ou ajustada pela Wallet, sem alterar o cronômetro.
