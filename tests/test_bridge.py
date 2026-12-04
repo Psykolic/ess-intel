@@ -122,6 +122,28 @@ class BuildBridgeTest(BridgeDataCase):
 
         self.assertEqual([alert["event_id"] for alert in data["alerts"]], [1])
 
+    def test_old_alert_does_not_return_with_new_sighting(self) -> None:
+        # o sistema volta a ficar ativo, mas o alerta antigo já expirou
+        self.add_sighting(1, HOME_ID, EXPIRED, text="JZV-F4 +1 neuts")
+        self.add_sighting(2, HOME_ID, NEWER, text="JZV-F4 +3 neuts")
+        self.conn.commit()
+
+        data = build_bridge(self.conn, self.prefs, now=NOW)
+
+        self.assertEqual([alert["event_id"] for alert in data["alerts"]], [2])
+
+    def test_alert_before_clear_is_left_out_with_new_sighting(self) -> None:
+        # o sistema reativou depois do clear, mas o alerta é anterior a ele
+        self.add_sighting(1, HOME_ID, OLDER, text="JZV-F4 +1 neuts")
+        self.add_event(2, "JZV-F4 clr", "2026-11-26T13:22:00")
+        self.add_mention(2, HOME_ID, CLEAR, "2026-11-26T13:22:00")
+        self.add_sighting(3, HOME_ID, NEWER, text="JZV-F4 +3 neuts")
+        self.conn.commit()
+
+        data = build_bridge(self.conn, self.prefs, now=NOW)
+
+        self.assertEqual([alert["event_id"] for alert in data["alerts"]], [3])
+
     def test_system_cleared_later_is_left_out(self) -> None:
         self.add_sighting(1, HOME_ID, RECENT)
         self.add_sighting(2, NEAR_ID, RECENT, text="I60-9Q +2")

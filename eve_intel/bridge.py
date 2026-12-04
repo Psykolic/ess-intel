@@ -5,7 +5,11 @@ alertas ativos. O ESS lê o arquivo; não há servidor, socket nem rede — é u
 mão única de disco para disco.
 
 Um alerta está **ativo** quando o sistema da linha de `alerts` continua ativo
-em `intel.state.system_states_from_db` (avistamento não expirado e não limpo).
+em `intel.state.system_states_from_db` (avistamento não expirado e não limpo)
+**e** o próprio alerta está dentro da janela de expiração: a ocorrência da
+menção não é mais velha que `expiry_minutes` e é posterior ao último clear do
+sistema, quando houver. Sem isso, um avistamento novo no sistema faria
+reaparecer alertas antigos daquele sistema só porque ele voltou a ficar ativo.
 Cada item traz o evento, o sistema, a distância, a classe da menção
 (avistamento/direção), o texto original do relato e o horário EVE da
 ocorrência em ISO com `Z`.
@@ -21,7 +25,7 @@ import os
 import sqlite3
 import tempfile
 from contextlib import suppress
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .config import Preferences
@@ -61,12 +65,13 @@ def build_bridge(
     prefs: Preferences,
     now: datetime | None = None,
 ) -> dict:
-    """Monta o dicionário do schema 1 com os alertas cujo sistema está ativo."""
+    """Monta o schema 1 com os alertas ainda vigentes (sistema e alerta)."""
     reference = now or eve_clock_now()
+    reference_naive = _as_naive(reference) or reference
+    cutoff = reference_naive - timedelta(minutes=prefs.expiry_minutes)
     states = system_states_from_db(
         conn, expiry_minutes=prefs.expiry_minutes, now=reference,
     )
-    active = {system_id for system_id, state in states.items() if state.active}
 
     rows = conn.execute(
         _MENTIONS_SQL, (SIGHTING, DIRECTION, SIGHTING),
@@ -76,9 +81,18 @@ def build_bridge(
     seen: set[tuple[int, int]] = set()
     for row in rows:
         key = (int(row["event_id"]), int(row["system_id"]))
-        if key in seen or key[1] not in active:
+        if key in seen:
             continue
         seen.add(key)
+        state = states.get(key[1])
+        if state is None or not state.active:
+            continue
+        occurred = _as_naive(row["occurred_at"])
+        if occurred is None or occurred < cutoff:
+            continue  # alerta antigo: sistema reativado não o ressuscita
+        cleared = _as_naive(state.cleared_at)
+        if cleared is not None and occurred <= cleared:
+            continue  # avistamento anterior ao clear do sistema
         alerts.append({
             "event_id": key[0],
             "system": str(row["system"]),
@@ -118,11 +132,25 @@ def write_bridge(path: Path | str, data: dict) -> Path:
     return target
 
 
-def _iso_z(value: object) -> str:
-    """Datetime ou ISO do banco → ISO em UTC com sufixo `Z` (EVE é UTC ingênuo)."""
-    moment = value if isinstance(value, datetime) else datetime.fromisoformat(str(value))
+def _as_naive(value: object) -> datetime | None:
+    """Datetime ou ISO do banco → datetime em UTC ingênuo (None se ilegível)."""
+    if isinstance(value, datetime):
+        moment = value
+    else:
+        try:
+            moment = datetime.fromisoformat(str(value))
+        except (TypeError, ValueError):
+            return None
     if moment.tzinfo is not None:
         moment = moment.astimezone(timezone.utc).replace(tzinfo=None)
+    return moment
+
+
+def _iso_z(value: object) -> str:
+    """Datetime ou ISO do banco → ISO em UTC com sufixo `Z` (EVE é UTC ingênuo)."""
+    moment = _as_naive(value)
+    if moment is None:
+        raise ValueError(f"horário inválido: {value!r}")
     return moment.isoformat(timespec="seconds") + "Z"
 
 
