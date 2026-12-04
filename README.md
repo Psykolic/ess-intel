@@ -71,6 +71,7 @@ Entregue nestas fases:
   Estado na barra ("ao vivo: seguindo N arquivo(s) com escrita recente" / pasta não encontrada /
   erro). O `--process-logs` continua existindo, mas não precisa mais rodar
   ao lado da janela
+- **ponte de alertas**: o pipeline ao vivo exporta os alertas ativos em `ess-bridge.json` (schema 1, JSON compacto, escrita atômica) no diretório de dados, para o ESS EVE Timer ler — arquivo local, sem rede
 - CLI de manutencao (nao requer Qt): `--print-config`, `--init-db`, `--import-sde`,
   `--set-home`, `--distance`, `--scan-logs [pasta]`, `--process-logs [pasta]`
   (`--dry-run`), `--poll-killboard`, `--kills [sistema]`, `--dotlan-check`,

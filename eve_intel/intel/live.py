@@ -28,6 +28,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from ..bridge import bridge_path, build_bridge, write_bridge
 from ..config import Preferences
 from ..db import Database
 from ..logs.discover import eve_clock_now
@@ -43,6 +44,8 @@ log = get_logger("intel.live")
 STATE_OK = "ok"
 STATE_NO_FOLDER = "sem-pasta"
 STATE_ERROR = "erro"
+
+BRIDGE_HEARTBEAT_SECONDS = 10.0
 
 
 @dataclass
@@ -106,6 +109,7 @@ class LivePipeline:
         self._ignored: list[str] = []
         self._round_errors: list[str] = []
         self._logged_errors: set[str] = set()
+        self._last_bridge_write: float | None = None
         self._dirty = True   # processor precisa ser (re)montado
 
     # ------------------------------------------------------------------ #
@@ -162,33 +166,54 @@ class LivePipeline:
             folder = self._resolve_folder()
             if folder is None or not folder.is_dir():
                 self._watcher = None
-                return LiveRound(state=STATE_NO_FOLDER,
-                                 folder=str(folder) if folder else None)
-
-            if self._watcher is None or folder != self._folder:
-                self._start_watcher(conn, folder, processor)
+                result = LiveRound(state=STATE_NO_FOLDER,
+                                   folder=str(folder) if folder else None)
             else:
-                self._maybe_rescan(folder)
+                if self._watcher is None or folder != self._folder:
+                    self._start_watcher(conn, folder, processor)
+                else:
+                    self._maybe_rescan(folder)
 
-            before_events = processor.stats.events_new
-            emitted = self._watcher.poll_once()
-            return LiveRound(
-                state=STATE_ERROR if self._round_errors else STATE_OK,
-                folder=str(folder),
-                files=len(self._watcher.active_paths()),
-                lines=len(emitted),
-                events_new=processor.stats.events_new - before_events,
-                alerts=list(self._pending_alerts),
-                errors=list(self._round_errors),
-                timings=list(self._timings),
-                ignored=list(self._ignored),
-                unresolved_tokens=list(processor.stats.unresolved_tokens),
-            )
+                before_events = processor.stats.events_new
+                emitted = self._watcher.poll_once()
+                result = LiveRound(
+                    state=STATE_ERROR if self._round_errors else STATE_OK,
+                    folder=str(folder),
+                    files=len(self._watcher.active_paths()),
+                    lines=len(emitted),
+                    events_new=processor.stats.events_new - before_events,
+                    alerts=list(self._pending_alerts),
+                    errors=list(self._round_errors),
+                    timings=list(self._timings),
+                    ignored=list(self._ignored),
+                    unresolved_tokens=list(processor.stats.unresolved_tokens),
+                )
         except (sqlite3.Error, OSError) as exc:
             self._note_error(f"{type(exc).__name__}: {exc}")
-            return LiveRound(state=STATE_ERROR, folder=str(self._folder or ""),
-                             alerts=list(self._pending_alerts),
-                             errors=list(self._round_errors))
+            result = LiveRound(state=STATE_ERROR, folder=str(self._folder or ""),
+                               alerts=list(self._pending_alerts),
+                               errors=list(self._round_errors))
+        self._write_bridge_if_due()
+        return result
+
+    def _write_bridge_if_due(self) -> None:
+        """Alerta novo ou heartbeat de 10 s: regrava a ponte sem quebrar a rodada."""
+        try:
+            now = self._clock()
+            if (
+                not self._pending_alerts
+                and self._last_bridge_write is not None
+                and now - self._last_bridge_write < BRIDGE_HEARTBEAT_SECONDS
+            ):
+                return
+            data = build_bridge(
+                self._ensure_connection(), self._prefs, now=eve_clock_now()
+            )
+            write_bridge(bridge_path(), data)
+        except Exception:
+            log.exception("falha ao gravar a ponte de alertas (seguindo sem ponte)")
+            return
+        self._last_bridge_write = now
 
     def _start_watcher(self, conn, folder: Path, processor: IntelProcessor) -> None:
         self._folder = folder
@@ -257,4 +282,11 @@ def _load_vocabulary(prefs: Preferences) -> Vocabulary:
     return Vocabulary.load_or_seed(vocabulary_path(), seed=prefs.vocabulary)
 
 
-__all__ = ["LivePipeline", "LiveRound", "STATE_ERROR", "STATE_NO_FOLDER", "STATE_OK"]
+__all__ = [
+    "BRIDGE_HEARTBEAT_SECONDS",
+    "LivePipeline",
+    "LiveRound",
+    "STATE_ERROR",
+    "STATE_NO_FOLDER",
+    "STATE_OK",
+]

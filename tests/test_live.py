@@ -68,6 +68,10 @@ class _LiveCase(unittest.TestCase):
         database.close()
         self.logs = base / "logs"
         self.logs.mkdir()
+        # a ponte de alertas também é isolada: nada de escrever no diretório real
+        self._home = mock.patch.dict(os.environ, {"EVE_INTEL_HOME": str(base / "home")})
+        self._home.start()
+        self.addCleanup(self._home.stop)
 
     def pipeline(self, **options) -> LivePipeline:
         options.setdefault("started_at", eve_utc() - timedelta(minutes=5))
