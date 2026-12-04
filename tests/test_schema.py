@@ -170,6 +170,7 @@ class SchemaTest(unittest.TestCase):
         self.assertEqual([r["distance"] for r in rows], [0, 1])
 
         # NULL permitido = sem rota por gates
+        self._insert_system(30000145, name="Renyn")
         self.conn.execute(
             "INSERT INTO distances (home_system_id, system_id, distance, computed_at) "
             "VALUES (30000142, 30000145, NULL, '2026-11-26T10:00:00Z')"
