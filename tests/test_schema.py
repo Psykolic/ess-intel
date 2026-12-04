@@ -152,7 +152,7 @@ class SchemaTest(unittest.TestCase):
         self.conn.rollback()
 
 
-def test_distances_table_shape(self) -> None:
+    def test_distances_table_shape(self) -> None:
         self._insert_system()
         self._insert_system(30000144, name="Perimeter")
         self.conn.execute(
