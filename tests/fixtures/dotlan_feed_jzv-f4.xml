@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0">
+  <channel>
+    <title>DOTLAN EveMaps Live Ticker - JZV-F4</title>
+    <link>http://evemaps.dotlan.net</link>
+    <description>DOTLAN EveMaps is the leading online/interactive map/alliance/corporation resource database for the MMORP (Massive Multiplayer Online Roleplaying Game) Eve Online by CCP Games.</description>
+    <copyright>DOTLAN EveMaps - Wollari</copyright>
+    <lastBuildDate>Fri, 24 Apr 2026 12:28:47 +0000</lastBuildDate>
+    <language>en</language>
+    <generator>DOTLAN EveMaps Feed Generator</generator>
+
+    <item>
+      <title>System JZV-F4 (Vale of the Silent) held by Blades of Grass has been upgraded (4 -> 5)</title>
+      <description><![CDATA[System <span class="igb link-5-30000325"><b><a href="/system/JZV-F4">JZV-F4</a></b></span> (<span class="igb link-3-10000003"><b><a href="/map/Vale_of_the_Silent/JZV-F4">Vale of the Silent</a></b></span>) held by <span class="igb link-16159-99005393"><b><a href="/alliance/Blades_of_Grass">Blades of Grass</a></b></span> has been upgraded (<b>4</b> -> <b>5</b>)]]></description>
+      <link>http://evemaps.dotlan.net/ticker/10024568</link>
+      <category><![CDATA[Sovereignty: Upgrade]]></category>
+      <pubDate>Fri, 24 Apr 2026 12:28:47 +0000</pubDate>
+    </item>
+
+    <item>
+      <title>Alliance Blades of Grass transfered ownership of the system JZV-F4 (Vale of the Silent) from A Game of Gnomes to Love All Woodland Nymphs.</title>
+      <description><![CDATA[Alliance <span class="igb link-16159-99005393"><b><a href="/alliance/Blades_of_Grass">Blades of Grass</a></b></span> transfered ownership of the system <span class="igb link-5-30000325"><b><a href="/system/JZV-F4">JZV-F4</a></b></span> (<span class="igb link-3-10000003"><b><a href="/map/Vale_of_the_Silent/JZV-F4">Vale of the Silent</a></b></span>) from <span class="igb link-2-98391282"><b><a href="/corp/A_Game_of_Gnomes">A Game of Gnomes</a></b></span> to <span class="igb link-2-98139285"><b><a href="/corp/Love_All_Woodland_Nymphs">Love All Woodland Nymphs</a></b></span>.]]></description>
+      <link>http://evemaps.dotlan.net/ticker/9828837</link>
+      <category><![CDATA[Sovereignty: Transfer]]></category>
+      <pubDate>Tue, 17 Feb 2026 11:05:33 +0000</pubDate>
+    </item>
+
+    <item>
+      <title>Alliance Blades of Grass has gained control over the system JZV-F4 (Vale of the Silent)</title>
+      <description><![CDATA[Alliance <span class="igb link-16159-99005393"><b><a href="/alliance/Blades_of_Grass">Blades of Grass</a></b></span> has gained control over the system <span class="igb link-5-30000325"><b><a href="/system/JZV-F4">JZV-F4</a></b></span> (<span class="igb link-3-10000003"><b><a href="/map/Vale_of_the_Silent/JZV-F4">Vale of the Silent</a></b></span>)]]></description>
+      <link>http://evemaps.dotlan.net/ticker/9726336</link>
+      <category><![CDATA[Sovereignty: Gain]]></category>
+      <pubDate>Wed, 14 Jan 2026 11:27:07 +0000</pubDate>
+    </item>
+
+    <item>
+      <title>Alliance Fraternity. has lost control over the system JZV-F4 (Vale of the Silent)</title>
+      <description><![CDATA[Alliance <span class="igb link-16159-99003581"><b><a href="/alliance/Fraternity.">Fraternity.</a></b></span> has lost control over the system <span class="igb link-5-30000325"><b><a href="/system/JZV-F4">JZV-F4</a></b></span> (<span class="igb link-3-10000003"><b><a href="/map/Vale_of_the_Silent/JZV-F4">Vale of the Silent</a></b></span>)]]></description>
+      <link>http://evemaps.dotlan.net/ticker/9726332</link>
+      <category><![CDATA[Sovereignty: Lost]]></category>
+      <pubDate>Wed, 14 Jan 2026 11:27:06 +0000</pubDate>
+    </item>
+
+    <item>
+      <title>The incursion in 88G-M4 (Vale of the Silent) came to an end</title>
+      <description><![CDATA[The incursion in <span class="igb link-4-20000046"><b><a href="/map/Vale_of_the_Silent/88G-M4">88G-M4</a></b></span> (<span class="igb link-3-10000003"><b><a href="/map/Vale_of_the_Silent/JZV-F4">Vale of the Silent</a></b></span>) came to an end]]></description>
+      <link>http://evemaps.dotlan.net/ticker/9509748</link>
+      <category><![CDATA[Incursions: AttackEnd]]></category>
+      <pubDate>Fri, 07 Nov 2025 13:55:32 +0000</pubDate>
+    </item>
+
+    <item>
+      <title>The state of the incursion in 88G-M4 (Vale of the Silent) has changed from Mobilizing to Withdrawing</title>
+      <description><![CDATA[The state of the incursion in <span class="igb link-4-20000046"><b><a href="/map/Vale_of_the_Silent/88G-M4">88G-M4</a></b></span> (<span class="igb link-3-10000003"><b><a href="/map/Vale_of_the_Silent/JZV-F4">Vale of the Silent</a></b></span>) has changed from <b>Mobilizing</b> to <b>Withdrawing</b>]]></description>
+      <link>http://evemaps.dotlan.net/ticker/9509660</link>
+      <category><![CDATA[Incursions: State]]></category>
+      <pubDate>Fri, 07 Nov 2025 13:10:23 +0000</pubDate>
+    </item>
+
+    <item>
+      <title>The boss of the incursion has been spotted in 88G-M4 (Vale of the Silent)</title>
+      <description><![CDATA[The boss of the incursion has been spotted in <span class="igb link-4-20000046"><b><a href="/map/Vale_of_the_Silent/88G-M4">88G-M4</a></b></span> (<span class="igb link-3-10000003"><b><a href="/map/Vale_of_the_Silent/JZV-F4">Vale of the Silent</a></b></span>)]]></description>
+      <link>http://evemaps.dotlan.net/ticker/9491118</link>
+      <category><![CDATA[Incursions: Boss]]></category>
+      <pubDate>Sat, 01 Nov 2025 06:46:41 +0000</pubDate>
+    </item>
+
+    <item>
+      <title>A new Incursion has been spotted in the constellation 88G-M4 (Vale of the Silent)</title>
+      <description><![CDATA[A new Incursion has been spotted in the constellation <span class="igb link-4-20000046"><b><a href="/map/Vale_of_the_Silent/88G-M4">88G-M4</a></b></span> (<span class="igb link-3-10000003"><b><a href="/map/Vale_of_the_Silent/JZV-F4">Vale of the Silent</a></b></span>)]]></description>
+      <link>http://evemaps.dotlan.net/ticker/9490356</link>
+      <category><![CDATA[Incursions: AttackStart]]></category>
+      <pubDate>Sat, 01 Nov 2025 00:10:14 +0000</pubDate>
+    </item>
+  </channel>
+</rss>

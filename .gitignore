@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+
+# Testes / lint
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Dados locais do app
+*.db
+*.db-wal
+*.db-shm
+*.log
+
+# SO / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+instalacao.log
+erro_ao_abrir.log
