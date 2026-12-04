@@ -16,8 +16,9 @@ das contas de EVE Online do usuário e responde numa olhada de segundo monitor:
 - Especificação completa: `EVE_Intel_Documentacao_Final.md` (manda sobre qualquer
   rascunho), proposta original em `Proposta_Painel_Intel_EVE.md` e o plano de
   implementação em `PROPOSTA_IMPLEMENTACAO.md`.
-- Repositório: a pasta `intel/` **não é** um repo git (não rodar `git init` sem
-  pedir). CI já configurado em `.github/workflows/ci.yml` para quando for.
+- Repositório: git desde 2026-12-04 (`git init` autorizado pelo dono; `main` =
+  snapshot inicial). Destino canônico: `ess/eve-intel` no Forgejo, na esteira do
+  agent-hub (contrato `AGENTS.md` + `scripts/verify.sh`). CI em `.github/workflows/ci.yml`.
 
 ## 2. Estado atual — o que está pronto e verificado
 
