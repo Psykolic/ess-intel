@@ -33,6 +33,11 @@ def test_closure_has_only_runtime_code():
     assert any(a.endswith("OFL-Inter.txt") for a in arcs)
 
 
+def test_character_picker_is_in_the_package():
+    """A tela de escolha é importada pelo __main__: tem de ir para a prévia."""
+    assert "app/ess_intel/character_picker.py" in _package_arcs()
+
+
 def test_runtime_data_files_are_in_the_package():
     """Schema e ícone lidos por caminho relativo ao módulo vão no zip."""
     arcs = _package_arcs()

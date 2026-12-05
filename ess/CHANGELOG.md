@@ -5,6 +5,26 @@ Datas em UTC.
 
 ## [Não lançado]
 
+### Adicionado
+- **Tela de escolha de personagem ao iniciar (ESS-Intel 9.0):** sem `--char`
+  e sem `--sem-personagem`, o app abre primeiro a tela de escolha (Qt, no
+  lugar do `PickerFrame` do Tk) e só depois o cronômetro; o personagem
+  escolhido passa a alimentar o cronômetro e o Dashboard (antes o início
+  pegava sozinho o Gamelog mais recente e a Wallet podia ficar sem
+  personagem). A lista vem de `scan_listeners()`, lida numa thread e devolvida
+  pela agenda Qt (contador de geração descarta leituras antigas), com o nome e
+  "Sessão ativa (há X)" quando há âncora ou "Sem sessão ativa no log"; botão de
+  atualizar e as mensagens "lendo Gamelogs…" e "Nenhum Gamelog encontrado.".
+  "Iniciar" só habilita com um personagem selecionado (duplo clique na linha
+  também inicia) e "Continuar sem personagem" equivale a `--sem-personagem`,
+  inclusive sem Gamelog. X/Esc na tela encerra o app e desliga o intel (o
+  `IntelService` nasce na abertura, sem esperar a escolha); fechar para abrir
+  o cronômetro não encerra nada (`quitOnLastWindowClosed` falso). `--char
+  NOME` e `--sem-personagem` continuam pulando a tela (nome inválido em
+  `--char` sai antes de o intel subir), e a janela some com
+  `deleteLater` ao fechar (threads de leitura). O módulo novo entra na prévia
+  pelo grafo de imports. Ciclo, payout, Wallet e o Tk não mudam.
+
 ### Corrigido
 - **Prévia: lançador instala as dependências do login ESI (ESS-Intel):** o
   `.venv` criado por `app/launcher/ESS-Intel.pyw` passou a instalar também
