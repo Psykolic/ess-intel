@@ -7,6 +7,7 @@ Configuração (em breve). As pílulas do cabeçalho refletem o estado real da
 
 from __future__ import annotations
 
+import shiboken6
 from PySide6.QtCore import Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
@@ -22,6 +23,7 @@ from PySide6.QtWidgets import (
 from . import __version__
 from . import palette as P
 from .dashboard_page import DashboardPage
+from .esi_accounts import EsiAccountsDialog
 
 CHIP_COLORS = {"ok": "CONFIRMED", "parcial": "ESTIMATE", "off": "MUTED", "alerta": "HOSTILE"}
 
@@ -38,6 +40,7 @@ class MainWindow(QMainWindow):
         self.resize(1240, 860)
         self.dashboard: DashboardPage | None = None
         self.chips: dict[str, QLabel] = {}
+        self.esi_dialog: EsiAccountsDialog | None = None
         self._build()
         QShortcut(QKeySequence("F5"), self, activated=lambda: self.dashboard.refresh())
         QShortcut(QKeySequence("Esc"), self, activated=self.close)
@@ -101,7 +104,23 @@ class MainWindow(QMainWindow):
             chip.setFont(P.font(P.TEXT_FONT, 12, 500))
             self.chips[key] = chip
             row.addWidget(chip)
+        self.esi_btn = QPushButton("Contas ESI")
+        self.esi_btn.setFixedHeight(32)
+        self.esi_btn.setFont(P.font(P.TEXT_FONT, 13, 600))
+        self.esi_btn.setStyleSheet(
+            f"QPushButton{{border-radius:6px;padding:0 12px;border:1px solid {P.BUTTON_BORDER};"
+            f"background:{P.BUTTON};color:{P.TEXT}}}QPushButton:hover{{border-color:{P.SYNC}}}")
+        self.esi_btn.clicked.connect(self.open_esi_accounts)
+        row.addWidget(self.esi_btn)
         return bar
+
+    def open_esi_accounts(self) -> None:
+        """Uma janela Contas ESI por vez; conectar/desconectar relê o dashboard."""
+        if self.esi_dialog is None or not shiboken6.isValid(self.esi_dialog):
+            self.esi_dialog = EsiAccountsDialog(self.active_name, self)
+            self.esi_dialog.changed.connect(lambda: self.dashboard.refresh())
+        self.esi_dialog.show()
+        self.esi_dialog.raise_()
 
     def set_chips(self, chips: dict) -> None:
         for key, label in self.chips.items():

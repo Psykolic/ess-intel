@@ -209,3 +209,22 @@ def test_main_keeps_running_after_dashboard_closes(qapp, monkeypatch):
     QTimer.singleShot(100, step1)
     assert entry.main(["--sem-personagem"]) == 0
     assert events == [True, True]
+
+
+def test_esi_button_opens_single_dialog(qapp, monkeypatch):
+    import shiboken6
+
+    monkeypatch.setattr("ess_intel.esi_accounts.esi_auth.list_characters", lambda: [])
+    window = MainWindow(collect=fake_collect())
+    window.open_esi_accounts()
+    first = window.esi_dialog
+    window.open_esi_accounts()
+    assert window.esi_dialog is first
+    first.close()
+    qapp.processEvents()
+    QTest.qWait(20)
+    assert not shiboken6.isValid(first)
+    window.open_esi_accounts()
+    assert window.esi_dialog is not first
+    window.esi_dialog.close()
+    window.shutdown()
