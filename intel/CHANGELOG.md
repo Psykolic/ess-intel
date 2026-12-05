@@ -5,6 +5,10 @@ Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 ## [Não lançado]
 
 ### Adicionado
+- **Céu estrelado no mapa (etapa 3/3):** o fundo do mapa agora é um céu
+  estrelado gerado em código (semente fixa, sem imagem externa) com uma grade
+  hexagonal fraca alinhada às células, no lugar da grade quadrada. O mapa
+  continua escuro nos dois temas.
 - **Disposição do mapa em grade hexagonal (etapa 1/3, sem Qt):** novo
   `eve_intel/map/hexgrid.py` com `hex_distance`, `hex_center` e `hex_layout`
   (system_id → célula axial, home em `(0, 0)`, uma célula por sistema). A
@@ -34,6 +38,14 @@ Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
   opções e, em tela mais estreita que a faixa, ela encosta na borda esquerda.
 
 ### Alterado
+- **Enquadramento legível no mapa (etapa 3/3):** `fit_to_bounds` (inclusive no
+  `resizeEvent` com `auto_fit`) nunca reduz abaixo de `styles.MIN_FIT_ZOOM =
+  0.75`; quando o mapa não cabe, mantém esse piso e centraliza no home. A roda
+  do mouse continua podendo afastar até `MIN_ZOOM`. O home passou a ter uma
+  única estrela, dourada e um pouco maior, desenhada no próprio hexágono (o
+  `HomeStarItem` sobreposto foi removido). As ligações tracejadas entre não
+  vizinhos ganharam largura cosmética de 1,6 px e a cor da face acesa, seguindo
+  por baixo das células.
 - **Mapa em hexágonos (etapa 2/3):** cada sistema agora é desenhado no
   hexágono inteiro da grade; clique, hover e menu do botão direito valem em
   qualquer ponto dele (a forma do item é o próprio hexágono). Dentro ficam a

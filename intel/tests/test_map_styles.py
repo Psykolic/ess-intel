@@ -46,6 +46,13 @@ class StylesTest(unittest.TestCase):
         self.assertEqual(styles.clamp_zoom(1000.0), styles.MAX_ZOOM)
         self.assertEqual(styles.clamp_zoom(1.0), 1.0)
 
+    def test_fit_zoom_floor_is_above_manual_min_zoom(self) -> None:
+        # o enquadramento automático não reduz abaixo de 0,75 (nome legível);
+        # a roda do mouse continua podendo afastar até MIN_ZOOM.
+        self.assertGreaterEqual(styles.MIN_FIT_ZOOM, 0.75)
+        self.assertLess(styles.MIN_ZOOM, styles.MIN_FIT_ZOOM)
+        self.assertEqual(styles.clamp_zoom(styles.MIN_FIT_ZOOM), styles.MIN_FIT_ZOOM)
+
     def test_with_alpha(self) -> None:
         self.assertEqual(styles.with_alpha((1, 2, 3), 128), (1, 2, 3, 128))
 

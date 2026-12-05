@@ -92,23 +92,40 @@ class MapSceneTest(unittest.TestCase):
 
     # ------------------------------------------------------------------ #
 
-    def test_rebuild_creates_nodes_edges_and_home_star(self) -> None:
+    def test_rebuild_creates_nodes_edges_and_home(self) -> None:
         scene, layout = self._scene()
         self.assertEqual(scene.node_count, len(layout.nodes))
         self.assertEqual(scene.edge_count, len(layout.edges))
         # proximidade 0-5 + folga 2 → 101..107 + 201 (dist 7) = 8 nós; 7 arestas
         self.assertEqual(scene.node_count, 8)
         self.assertEqual(scene.edge_count, 7)
-        self.assertTrue(scene._home_star is not None)
-        self.assertEqual(scene._home_star.parentItem().system_id, 101)
+        home = scene.node_item(101)
+        self.assertIsNotNone(home)
+        self.assertTrue(home.is_home)
+        self.assertEqual(home.childItems(), [])   # uma única estrela, no nó
+
+    def test_home_star_is_golden_bigger_and_single(self) -> None:
+        from eve_intel.map import styles
+
+        scene, _ = self._scene()
+        home = scene.node_item(101)
+        other = next(
+            item for item in scene._nodes.values() if not item.is_home
+        )
+        self.assertEqual(
+            home.star_color.getRgb()[:3], styles.COLOR_HOME, "estrela do home"
+        )
+        self.assertGreater(home._star_size, other._star_size)
+        self.assertEqual(home.childItems(), [])
+        self.assertFalse(hasattr(scene, "_home_star"))
 
     def test_rebuild_is_repeatable_without_leaking_items(self) -> None:
         scene, _ = self._scene()
         first = scene.node_count
         scene.rebuild(self.data)
         self.assertEqual(scene.node_count, first)
-        # nós (com nome dentro) + faces/tracejados + estrela do home
-        self.assertEqual(len(scene.items()), first + scene.edge_count + 1)
+        # nós + faces/tracejados (o home não tem item filho)
+        self.assertEqual(len(scene.items()), first + scene.edge_count)
 
     def test_each_node_occupies_one_hex_cell(self) -> None:
         from eve_intel.map import styles
@@ -285,8 +302,23 @@ class MapSceneTest(unittest.TestCase):
         for item in overlays:
             self.assertFalse(item.acceptedMouseButtons())
             self.assertFalse(item.acceptHoverEvents())
-        self.assertFalse(scene._home_star.acceptedMouseButtons())
-        self.assertFalse(scene._home_star.acceptHoverEvents())
+
+    def test_dashed_links_are_thick_cosmetic_and_bright(self) -> None:
+        from PySide6.QtCore import Qt
+
+        from eve_intel.map import styles
+        from eve_intel.map.scene import MapScene
+
+        scene = MapScene()
+        scene.rebuild(k4_data())
+        self.assertTrue(scene._dashes)
+        for dashed in scene._dashes:
+            pen = dashed.pen()
+            self.assertTrue(pen.isCosmetic())
+            self.assertGreaterEqual(pen.widthF(), 1.6)
+            self.assertNotEqual(pen.style(), Qt.PenStyle.SolidLine)
+            self.assertEqual(pen.color().getRgb()[:3], styles.COLOR_GATE_DASH)
+            self.assertGreaterEqual(pen.color().alpha(), 180)
 
     def test_dashed_links_pass_below_cells_and_faces_above(self) -> None:
         from eve_intel.map.scene import MapScene
@@ -378,6 +410,35 @@ class MapViewTest(unittest.TestCase):
         self.view.fit_to_bounds()
         self.assertGreater(self.view.zoom, 0.0)
 
+    def test_fit_real_region_keeps_min_zoom_and_centers_home(self) -> None:
+        from eve_intel.map import styles
+        from eve_intel.map.scene import MapScene
+        from eve_intel.map.view import MapView
+        from tests.test_map_hexgrid import build_layout, load_region
+
+        layout = build_layout(load_region())
+        scene = MapScene()
+        scene.rebuild(self.data, layout)
+        view = MapView(scene)
+        try:
+            view.resize(800, 500)
+            view.show()
+            self._app.processEvents()
+            view.fit_to_bounds()
+            self._app.processEvents()
+
+            self.assertGreaterEqual(view.zoom, styles.MIN_FIT_ZOOM)
+            home = scene.node_item(layout.home_id)
+            self.assertIsNotNone(home)
+            viewport = view.viewport().rect()
+            point = view.mapFromScene(home.scenePos())
+            # centralizado no home até onde o sceneRect permite; visível de fato
+            self.assertLessEqual(abs(point.x() - viewport.center().x()), 2)
+            self.assertTrue(viewport.contains(point), f"home em {point}")
+        finally:
+            view.close()
+            view.deleteLater()
+
     def test_context_menu_actions_emit_signals(self) -> None:
         item = self.scene.node_item(101)
         menu = self.view._build_node_menu(item)
@@ -395,7 +456,7 @@ class MapViewTest(unittest.TestCase):
             action.trigger()
             self.assertEqual(received, [101], f"acao {action.text()}")
 
-    def test_node_item_at_resolves_node_and_home_star(self) -> None:
+    def test_node_item_at_resolves_node_and_home(self) -> None:
         self.view.fit_to_bounds()
         self._app.processEvents()
 
@@ -410,11 +471,8 @@ class MapViewTest(unittest.TestCase):
         view_pos = viewport_point(item.scenePos())
         self.assertIs(self.view._node_item_at(view_pos), item)
 
-        home_star = self.scene._home_star
-        star_pos = viewport_point(
-            home_star.mapToScene(home_star.boundingRect().center())
-        )
-        self.assertIs(self.view._node_item_at(star_pos), self.scene.node_item(101))
+        home = self.scene.node_item(101)
+        self.assertIs(self.view._node_item_at(viewport_point(home.scenePos())), home)
 
     def test_node_item_at_ignores_the_gate_face_on_top(self) -> None:
         from PySide6.QtCore import QPointF

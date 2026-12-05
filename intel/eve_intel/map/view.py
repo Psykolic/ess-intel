@@ -6,7 +6,7 @@ são reencaminhados à janela, que conhece prefs, banco e clipboard.
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QPointF, Qt, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QGraphicsView, QMenu
 
@@ -95,7 +95,12 @@ class MapView(QGraphicsView):
     # ------------------------------------------------------------------ #
 
     def fit_to_bounds(self) -> None:
-        """Enquadra o conteúdo da cena (após rebuild/troca de modo)."""
+        """Enquadra o conteúdo, sem reduzir abaixo do zoom legível.
+
+        Se o mapa não couber em ``MIN_FIT_ZOOM``, mantém esse piso e centraliza
+        no home (o usuário arrasta ou usa a roda; o zoom manual continua indo
+        até ``MIN_ZOOM``).
+        """
         rect = self._map_scene.sceneRect()
         if rect.isNull():
             return
@@ -107,8 +112,23 @@ class MapView(QGraphicsView):
             Qt.AspectRatioMode.KeepAspectRatio,
         )
         scale = self.transform().m11()  # zoom efetivo aplicado pelo fit
-        self._zoom = styles.clamp_zoom(scale) if scale > 0 else 1.0
+        if scale < styles.MIN_FIT_ZOOM:
+            self.resetTransform()
+            self.scale(styles.MIN_FIT_ZOOM, styles.MIN_FIT_ZOOM)
+            self._zoom = styles.MIN_FIT_ZOOM
+            home = self._home_scene_pos()
+            if home is not None:
+                self.centerOn(home)
+        else:
+            self._zoom = styles.clamp_zoom(scale) if scale > 0 else 1.0
         self._map_scene.set_zoom(self._zoom)
+
+    def _home_scene_pos(self) -> QPointF | None:
+        layout = self._map_scene.layout
+        if layout is None:
+            return None
+        item = self._map_scene.node_item(layout.home_id)
+        return item.scenePos() if item is not None else None
 
     # ------------------------------------------------------------------ #
     # Menu de contexto                                                    #
@@ -145,7 +165,7 @@ class MapView(QGraphicsView):
 
         Resolve pela cena (`mapToScene` + hit-test): imune à diferença entre
         coordenadas de frame e de viewport que `itemAt` puro exige acertar —
-        a estrela do home é filha do nó, então sobe para o nó.
+        um item filho do nó (se houver) sobe para o nó.
         """
         scene = self.scene()
         if scene is None:

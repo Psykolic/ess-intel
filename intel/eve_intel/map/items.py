@@ -5,10 +5,11 @@ Decisões de performance:
   um único `boundingRect` e `shape()` = o próprio hexágono: clique, hover e
   menu do botão direito valem em qualquer ponto dele);
 - `QGraphicsObject` para ter sinais sem wrapper;
-- estrela do home com `ItemIgnoresTransformations` (tamanho de tela estável).
+- o home tem uma única estrela, dourada e um pouco maior, desenhada no próprio
+  hexágono (sem item filho por cima).
 
-Itens desenhados por cima do hexágono (faces, tracejados e estrela do home)
-não aceitam botão nem hover: o evento sempre cai no `SystemNodeItem` embaixo.
+Itens desenhados por cima do hexágono (faces de stargate) não aceitam botão
+nem hover: o evento sempre cai no `SystemNodeItem` embaixo.
 """
 
 from __future__ import annotations
@@ -97,9 +98,13 @@ class SystemNodeItem(QGraphicsObject):
         self._shape = QPainterPath()
         self._shape.addPolygon(self._polygon)
         self._shape.closeSubpath()
-        self._star = star_polygon(styles.HEX_STAR_SIZE).translated(
+        self._star_size = (
+            styles.HEX_HOME_STAR_SIZE if node.is_home else styles.HEX_STAR_SIZE
+        )
+        self._star = star_polygon(self._star_size).translated(
             0.0, styles.HEX_STAR_Y
         )
+        self.star_color = self._star_color()
         self._name_font = _scene_font(styles.HEX_NAME_FONT, bold=node.is_home)
         self._jumps_font = _scene_font(styles.HEX_JUMPS_FONT, bold=node.is_home)
         self._jumps = self._jumps_text()
@@ -171,14 +176,21 @@ class SystemNodeItem(QGraphicsObject):
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawPolygon(self._polygon)
 
+    def _star_color(self) -> QColor:
+        """Cor da estrela: dourada no home, segurança nos demais."""
+        if self.is_home:
+            return QColor(*styles.COLOR_HOME)
+        if self.distance is None:
+            return QColor(*styles.COLOR_UNREACHABLE)
+        return QColor(*styles.security_color(self.security))
+
     def _paint_star(self, painter: QPainter) -> None:
-        color = QColor(*styles.security_color(self.security))
-        if self.distance is None and not self.is_home:
-            color = QColor(*styles.COLOR_UNREACHABLE)
+        color = self.star_color
         painter.save()
         painter.setClipPath(self._shape)   # brilho não vaza para o hexágono vizinho
         painter.setPen(Qt.PenStyle.NoPen)
-        glow = QRadialGradient(QPointF(0.0, styles.HEX_STAR_Y), styles.HEX_STAR_SIZE * 2.4)
+        glow_radius = self._star_size * 2.4
+        glow = QRadialGradient(QPointF(0.0, styles.HEX_STAR_Y), glow_radius)
         inner = QColor(color)
         inner.setAlpha(90)
         outer = QColor(color)
@@ -188,8 +200,8 @@ class SystemNodeItem(QGraphicsObject):
         painter.setBrush(glow)
         painter.drawEllipse(
             QPointF(0.0, styles.HEX_STAR_Y),
-            styles.HEX_STAR_SIZE * 2.4,
-            styles.HEX_STAR_SIZE * 2.4,
+            glow_radius,
+            glow_radius,
         )
         painter.setBrush(color)
         painter.drawPolygon(self._star)
@@ -342,7 +354,9 @@ class GateEdgeItem(QGraphicsLineItem):
     """Stargate entre sistemas que **não** são vizinhos na grade: tracejado.
 
     Fica abaixo das células: o trecho que cruzaria o hexágono (e o nome) fica
-    escondido pelo preenchimento, então o nome continua legível.
+    escondido pelo preenchimento, então o nome continua legível. O traço é
+    cosmético (largura em px de tela) e usa a cor da face acesa para aparecer
+    no enquadramento mínimo.
     """
 
     def __init__(
@@ -357,10 +371,13 @@ class GateEdgeItem(QGraphicsLineItem):
         self.from_id = from_id
         self.to_id = to_id
         self._zoom = 1.0
-        pen = QPen(QColor(*styles.COLOR_EDGE))
+        pen = QPen(
+            QColor(*styles.with_alpha(styles.COLOR_GATE_DASH, styles.GATE_DASH_ALPHA))
+        )
         pen.setStyle(Qt.PenStyle.DashLine)
-        pen.setDashPattern([4.0, 4.0])
-        pen.setWidthF(styles.EDGE_WIDTH)
+        pen.setDashPattern([5.0, 4.0])
+        pen.setWidthF(styles.GATE_DASH_WIDTH)
+        pen.setCosmetic(True)
         self.setPen(pen)
         self.setZValue(styles.Z_DASH)
         self.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
@@ -368,10 +385,7 @@ class GateEdgeItem(QGraphicsLineItem):
         self.setFlag(QGraphicsItem.ItemIsSelectable, False)
 
     def set_zoom(self, zoom: float) -> None:
-        self._zoom = zoom
-        pen = self.pen()
-        pen.setWidthF(styles.edge_width(zoom))
-        self.setPen(pen)
+        self._zoom = zoom   # o traço é cosmético: a largura não muda com o zoom
 
 
 class GateFaceItem(QGraphicsLineItem):
@@ -399,24 +413,3 @@ class GateFaceItem(QGraphicsLineItem):
 
     def set_zoom(self, zoom: float) -> None:  # interface comum com as arestas
         return
-
-
-class HomeStarItem(QGraphicsObject):
-    """Estrela dourada que marca o home (filha do nó, não rouba o clique)."""
-
-    def __init__(self, size: float = styles.HEX_HOME_STAR_SIZE, parent=None) -> None:
-        super().__init__(parent)
-        self._size = size
-        self._star = star_polygon(size)
-        self.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
-        self.setAcceptHoverEvents(False)
-        self.setZValue(styles.Z_HOME_STAR)
-
-    def boundingRect(self) -> QRectF:
-        return QRectF(-self._size, -self._size, self._size * 2, self._size * 2)
-
-    def paint(self, painter: QPainter, option, widget=None) -> None:
-        painter.setRenderHint(QPainter.Antialiasing, True)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(*styles.COLOR_HOME))
-        painter.drawPolygon(self._star)

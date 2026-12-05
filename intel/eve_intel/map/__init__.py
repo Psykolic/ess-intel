@@ -30,7 +30,6 @@ __all__ = [
     "SystemNodeItem",
     "GateEdgeItem",
     "GateFaceItem",
-    "HomeStarItem",
 ]
 
 _LAZY = {
@@ -39,7 +38,6 @@ _LAZY = {
     "SystemNodeItem": ("eve_intel.map.items", "SystemNodeItem"),
     "GateEdgeItem": ("eve_intel.map.items", "GateEdgeItem"),
     "GateFaceItem": ("eve_intel.map.items", "GateFaceItem"),
-    "HomeStarItem": ("eve_intel.map.items", "HomeStarItem"),
 }
 
 
