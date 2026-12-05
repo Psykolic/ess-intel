@@ -23,6 +23,15 @@ Python 3.10+ · pip/venv (`pyproject.toml`) · PySide6 (Qt) + SQLite (WAL) · te
 | smoke | `EVE_INTEL_HOME=$(mktemp -d) python -m eve_intel --print-config` e `--init-db` | ~2s |
 | verificação completa | `./scripts/verify.sh` (`FAST=1` = só lint) | ~25s |
 
+## ⭐ Regra de atuação da pasta-mãe (paridade Claude/OpenCode, 05/12/2026)
+
+> Regra permanente do dono — completa em `../../CLAUDE.md` e `../../AGENTS.md`
+> (raiz de `agentic-projects/`), espelhada em `../CLAUDE.md`. Ao executar da
+> pasta-mãe: **(1) assumir a gestão** (verificar → planejar → executar →
+> verificar com `./scripts/verify.sh` → atualizar bastão → reportar) ou
+> **(2) verificar o andamento e apontar soluções** sem implementar. Declare a
+> postura numa frase. Não-negociáveis abaixo continuam mandando.
+
 ## Não-negociáveis
 
 O revisor confere estes itens primeiro. Se a mudança viola um deles, ela está errada,

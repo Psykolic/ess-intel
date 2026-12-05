@@ -13,7 +13,17 @@ timer em janela pequena separada sempre no topo, **design novo unificado** (apro
 |---|---|
 | `ess/` | ESS EVE Timer 8.3.0 (motor do ciclo, Gamelog, Wallet ESI, dashboard Tk legado) |
 | `intel/` | EVE Intel 1.0.0.0 (PySide6 + SQLite: chatlogs, mapa, radar, zKill, DOTLAN) |
-| `app/` | app Qt conjunto (`ess_intel`): cronômetro (F2), janela principal + Dashboard (F3); Intel e shell na F4. Prévia: `app/tools/build_preview.py` (pacote pelo grafo de imports). Roda com `python -m ess_intel` a partir de `app/` |
+| `app/` | app Qt conjunto (`ess_intel`): cronômetro (`timer_window`), janela principal (`main_window`) com Dashboard (`dashboard_page`, dados de `evetimer.services.dashboard_model`) e Contas ESI (`esi_accounts`); Intel e shell na F4. Prévia: `app/tools/build_preview.py` (pacote pelo grafo de imports). Roda com `python -m ess_intel` a partir de `app/` |
+
+## ⭐ Regra de atuação da pasta-mãe (paridade Claude/OpenCode, 05/12/2026)
+
+> Regra permanente do dono — texto completo em `../CLAUDE.md` e `../AGENTS.md`
+> (raiz de `agentic-projects/`), espelhada no `../CLAUDE.md` deste projeto.
+> Ao executar a partir da pasta-mãe: **(1) assumir a gestão** (verificar
+> estado → planejar → executar/delegar → verificar → atualizar bastão →
+> reportar) ou **(2) verificar o andamento e apontar soluções** sem
+> implementar. Declare a postura numa frase. Os não-negociáveis abaixo
+> continuam mandando (nunca push/tag/`.forgejo/`; intel nunca mexe no ciclo).
 
 ## Comandos
 
@@ -37,4 +47,8 @@ timer em janela pequena separada sempre no topo, **design novo unificado** (apro
    reescrita em `app/`).
 5. Todo comportamento novo vem com teste novo — e o teste falha no main sem a mudança.
 6. Toda mudança de comportamento tem linha no `CHANGELOG.md` do subprojeto em [Não lançado].
-7. Nunca `git push`, nunca tag, nunca mexer em `.forgejo/` (o dispatch recusa o diff).
+7. Qt: trabalho lento (Gamelog, ESI, SSO) roda em thread e volta pela agenda (`QtScheduleMixin.after` +
+   fila + contador de geração); widget nunca é tocado fora da thread da interface. Janela fechável com
+   closures de thread se destrói com `deleteLater` ao fechar (senão o GC pode coletá-la numa thread de
+   trabalho e derrubar o processo). Testes do app rodam offscreen e não usam rede nem o cofre real.
+8. Nunca `git push`, nunca tag, nunca mexer em `.forgejo/` (o dispatch recusa o diff).

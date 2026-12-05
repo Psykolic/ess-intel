@@ -20,6 +20,15 @@ Python puro (stdlib, >=3.10) · Tkinter · unittest (sem pytest) · sem dependê
 | smoke de GUI (Xvfb) | `make gui` | ~30s |
 | verificação completa | `./scripts/verify.sh` | ~2min |
 
+## ⭐ Regra de atuação da pasta-mãe (paridade Claude/OpenCode, 05/12/2026)
+
+> Regra permanente do dono — completa em `../../CLAUDE.md` e `../../AGENTS.md`
+> (raiz de `agentic-projects/`), espelhada em `../CLAUDE.md`. Ao executar da
+> pasta-mãe: **(1) assumir a gestão** (verificar → planejar → executar →
+> verificar com `./scripts/verify.sh` → atualizar bastão → reportar) ou
+> **(2) verificar o andamento e apontar soluções** sem implementar. Declare a
+> postura numa frase. Não-negociáveis abaixo continuam mandando.
+
 ## Não-negociáveis
 
 O revisor confere estes itens primeiro. Se a mudança viola um deles, ela está errada,
