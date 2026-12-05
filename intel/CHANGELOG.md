@@ -5,6 +5,15 @@ Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 ## [Não lançado]
 
 ### Adicionado
+- **Disposição do mapa em grade hexagonal (etapa 1/3, sem Qt):** novo
+  `eve_intel/map/hexgrid.py` com `hex_distance`, `hex_center` e `hex_layout`
+  (system_id → célula axial, home em `(0, 0)`, uma célula por sistema). A
+  colocação é em largura a partir do home, orientada pelo SDE, seguida de
+  recozimento simulado curto; o resultado é determinístico, independente da
+  ordem de `nodes`/`edges`, e fica em cache de memória. Na região real da
+  fixture (`tests/fixtures/hex_region.json`, 68 sistemas, 81 ligações): 78
+  ligações em células vizinhas e no máximo 1 ligação não vizinha no recorte
+  de 5 jumps.
 - **Janela embutida no app conjunto (ESS-Intel F4b):** `MainWindow` ganhou
   `write_bridge_file=True` (repassado à `LivePipeline`), `embedded=False` (com
   `True`, nem a criação nem `apply_config` chamam `apply_theme` no
