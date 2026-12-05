@@ -37,6 +37,16 @@ TIME_DIAG_MS = 3000
 VISUAL_MODES = ("full", "compact", "ultra")
 
 
+def wallet_phase_suffix(owner):
+    """Marca curta e persistente quando a Wallet indica fase deslocada.
+
+    Função de módulo (e não método) para funcionar com qualquer objeto que
+    empreste os métodos de status do cronômetro (Tk ou Qt).
+    """
+    div = getattr(owner, "_wallet_phase_divergence_s", None)
+    return "" if div is None else f" · ⚠ fase deslocada {div:+.0f}s"
+
+
 def timer_role(remaining):
     """Papel de cor do cronômetro (mesmos limiares de ``ui.theme._timer_color``)."""
     if remaining > int(TOTAL_SECONDS * 0.75): return "fg_normal"

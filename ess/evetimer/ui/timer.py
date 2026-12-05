@@ -9,19 +9,10 @@ from evetimer.core.timer import TimerCycleMixin, format_remaining
 from evetimer.platform import apply_round_corners
 from evetimer.services.synchronization import TimerSyncMixin
 from evetimer.services.timer_engine import TimerEngineMixin, initial_status_role
+from evetimer.services.timer_engine import wallet_phase_suffix as _wallet_phase_suffix
 from evetimer.ui.dashboard import show_dashboard_dialog
 from evetimer.ui.theme import _timer_color
 from evetimer.ui.widgets import _DashboardTooltip, _bind_drag, _make_close_btn, _make_gear_btn
-
-
-def _wallet_phase_suffix(owner):
-    """Marca curta e persistente quando a Wallet indica fase deslocada.
-
-    Função de módulo (e não método) para funcionar com qualquer objeto que
-    empreste os métodos de status do ``TimerFrame``.
-    """
-    div = getattr(owner, "_wallet_phase_divergence_s", None)
-    return "" if div is None else f" · ⚠ fase deslocada {div:+.0f}s"
 
 
 # Botao Reload: so o icone no botao (feedback dos testers 8.2.5, #85); o tooltip explica quando usar.

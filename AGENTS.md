@@ -13,7 +13,7 @@ timer em janela pequena separada sempre no topo, **design novo unificado** (apro
 |---|---|
 | `ess/` | ESS EVE Timer 8.3.0 (motor do ciclo, Gamelog, Wallet ESI, dashboard Tk legado) |
 | `intel/` | EVE Intel 1.0.0.0 (PySide6 + SQLite: chatlogs, mapa, radar, zKill, DOTLAN) |
-| `app/` | (F2+) shell Qt conjunto |
+| `app/` | app Qt conjunto (`ess_intel`): cronômetro (F2); dashboard e shell nas próximas fases. Roda com `python -m ess_intel` a partir de `app/` |
 
 ## Comandos
 
@@ -22,6 +22,7 @@ timer em janela pequena separada sempre no topo, **design novo unificado** (apro
 | verificação completa | `./scripts/verify.sh` |
 | só ESS | `cd ess && ./scripts/verify.sh` |
 | só intel | `cd intel && ./scripts/verify.sh` |
+| só app Qt | `cd app && ./scripts/verify.sh` (usa o Python do intel) |
 
 ## Não-negociáveis
 
@@ -31,8 +32,9 @@ timer em janela pequena separada sempre no topo, **design novo unificado** (apro
 2. **O intel nunca mexe no ciclo**: alerta de intel só gera aviso (texto/beep); timer, payout e Wallet não mudam.
 3. Intel: um som por evento; uma transação por linha; DOTLAN e kills nunca são presença; local apenas
    (sem servidor/nuvem/telemetria); horário EVE é UTC ingênuo; **um único log por canal** (decisão 05/12).
-4. `ess/evetimer/core` e `ess/evetimer/services` e os módulos Qt-free do intel não importam PySide6/tkinter
-   (o motor do ciclo fala com a UI por um protocolo de host).
+4. `ess/` continua só stdlib: PySide6 vive em `intel/` e `app/`. `ess/evetimer/core` e `ess/evetimer/services` e os módulos Qt-free do intel não importam PySide6/tkinter
+   (o motor do ciclo fala com a UI pelo protocolo `CycleHost` + `TimerEngineMixin`; nenhuma regra do ciclo é
+   reescrita em `app/`).
 5. Todo comportamento novo vem com teste novo — e o teste falha no main sem a mudança.
 6. Toda mudança de comportamento tem linha no `CHANGELOG.md` do subprojeto em [Não lançado].
 7. Nunca `git push`, nunca tag, nunca mexer em `.forgejo/` (o dispatch recusa o diff).

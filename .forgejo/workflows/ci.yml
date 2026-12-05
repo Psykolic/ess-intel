@@ -48,3 +48,5 @@ jobs:
           git checkout -q FETCH_HEAD
       - name: verify do intel (ruff + pytest offscreen, venv em cache)
         run: intel/scripts/verify.sh
+      - name: verify do app Qt (ruff + pytest offscreen, mesmo venv)
+        run: app/scripts/verify.sh

@@ -25,7 +25,7 @@ jobs:
           python -m compileall -q evetimer tests EVETimer_Dashboard_Melhorado.py
           python -m unittest discover -s tests -q
           python tools/refresh_fingerprints.py
-      - name: Intel - venv em cache e pytest offscreen
+      - name: Intel e app Qt - venv em cache e pytest offscreen
         shell: powershell
         run: |
           $ErrorActionPreference = "Stop"
@@ -42,5 +42,8 @@ jobs:
           $env:EVE_INTEL_HOME = Join-Path ([IO.Path]::GetTempPath()) ("eve-intel-ci-" + [guid]::NewGuid())
           $env:PYTHONPATH = (Resolve-Path intel).Path
           Set-Location intel
+          & "$venv\Scripts\python.exe" -m pytest -q -p no:cacheprovider
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Set-Location ..\app
           & "$venv\Scripts\python.exe" -m pytest -q -p no:cacheprovider
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
