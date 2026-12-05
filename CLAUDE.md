@@ -55,10 +55,17 @@ corte da F5** — não quebre o Tk nem o intel standalone durante a migração.
 
 ## Estado atual (05/12/2026)
 
-- **F4 completa no código** (`main` = `397dba7`; PRs #22, #23, #26, #27).
-  Prévia publicada em 05/12: `/dev/pacotes/ess-intel-9.0-preview-f4.zip`
-  (smoke no Linux e na VM Windows, sem tela). **Aguardando o teste do dono.**
-  Se aprovado: F5 (empacotamento e release 9.0.0, com autorização do dono).
+- **F4 em teste pelo dono** (`main` = `b6869a5`). O teste da prévia F4 achou dois
+  defeitos, corrigidos: lançador sem PyJWT/keyring (PR #29) e falta da tela de
+  escolha de personagem (PR #30). Prévia atual:
+  `/dev/pacotes/ess-intel-9.0-preview-f4c.zip`. Confirmado pelo dono: Wallet baixa
+  dados em Contas ESI. **Falta:** sincronização no cronômetro numa sessão real e a
+  aprovação da prévia; só então F5.
+- **Em desenho:** novo mapa do intel (pedido do dono: clique nos sistemas difícil,
+  nomes pouco legíveis; referência em grade hexagonal). Exemplos em
+  `/dev/pacotes/ess-intel-mapa-exemplos.html`; o dono escolheu **A (casas vizinhas)**.
+  Desenho em `docs/superpowers/specs/2026-12-05-mapa-hexagonal-design.md`, aguardando
+  aprovação. Não implementar antes.
 - Árvore limpa. Remote: `https://192.168.18.24:3000/ess/ess-intel.git`.
 
 | Fase | Entrega | Situação |
@@ -72,12 +79,11 @@ corte da F5** — não quebre o Tk nem o intel standalone durante a migração.
 | F3a | Janela principal + Dashboard Qt (períodos 1h/6h/24h/Sessão/3d, 4 cartões, tabela + Fleet, barras 20 min) | **Feita** (PR #5) |
 | F3b | Contas ESI Qt; Copiar relatório e Exportar CSV no Dashboard | **Feita** (PRs #6 e #7) |
 | F3b (resto) | Ver checklist abaixo | **Feita** — aprovada pelo dono em 05/12 |
-| F4 | Shell único: 1 QApplication, timer + janela principal + aba Intel (alertas em memória via `IntelMonitor`, sem arquivo-ponte) | **Feita no código** — falta o teste do dono |
+| F4 | Shell único: 1 QApplication, timer + janela principal + aba Intel (alertas em memória via `IntelMonitor`, sem arquivo-ponte) | **Em teste** pelo dono (PRs #29 e #30 corrigem o que ele achou) |
 | F5 | Empacotamento final e release **9.0.0** (gate: pacote validado + teste do dono + autorização) | Pendente |
 
-Hoje a janela principal já tem o cabeçalho com chips de estado e a aba
-Dashboard ativa; as abas **Intel** e **Configuração** estão desabilitadas com
-tooltip ("chega na F4" / "em breve").
+A janela principal tem o cabeçalho com chips de estado e as abas Dashboard e
+Intel; **Configuração** segue desabilitada ("em breve").
 
 ### F4 — fatias (05/12/2026)
 
@@ -162,7 +168,7 @@ de imports (base do empacotador da F5). A prévia F2 já foi publicada no painel
 Pré-requisito: Python com PySide6 ≥ 6.7 (o venv do `intel/` serve).
 
 ```bash
-cd app && python -m ess_intel                    # personagem = Gamelog mais recente
+cd app && python -m ess_intel                    # abre a escolha de personagem
 cd app && python -m ess_intel --char NOME        # personagem específico
 cd app && python -m ess_intel --sem-personagem   # cronômetro manual, sem Gamelog/Wallet
 ```
@@ -187,7 +193,8 @@ o app termina com o cronômetro). F8/F9/Esc: partida/parada e compacto.
 
 | Arquivo | Papel |
 |---|---|
-| `app/ess_intel/__main__.py` | Entrada provisória: cronômetro + abre a janela principal (shell único é a F4) |
+| `app/ess_intel/__main__.py` | Entrada: escolha de personagem, cronômetro, intel e janela principal |
+| `app/ess_intel/character_picker.py` | Escolha de personagem ao iniciar |
 | `app/ess_intel/timer_window.py` | Cronômetro Qt (host do `TimerEngineMixin`/`TimerSyncMixin`) |
 | `app/ess_intel/main_window.py` | Janela principal: cabeçalho, abas, chips de estado, botão Contas ESI |
 | `app/ess_intel/dashboard_page.py` | Dashboard Qt (dados de `evetimer.services.dashboard_model`) |

@@ -13,7 +13,7 @@ timer em janela pequena separada sempre no topo, **design novo unificado** (apro
 |---|---|
 | `ess/` | ESS EVE Timer 8.3.0 (motor do ciclo, Gamelog, Wallet ESI, dashboard Tk legado) |
 | `intel/` | EVE Intel 1.0.0.0 (PySide6 + SQLite: chatlogs, mapa, radar, zKill, DOTLAN) |
-| `app/` | app Qt conjunto (`ess_intel`): cronômetro (`timer_window`), janela principal (`main_window`) com Dashboard (`dashboard_page`, dados de `evetimer.services.dashboard_model`) e Contas ESI (`esi_accounts`); Shell (F4): `intel_service.IntelService` nasce na abertura do app com a janela do intel escondida (alerta em memória); a aba Intel de `main_window` embute essa mesma janela, que pertence ao serviço. Prévia: `app/tools/build_preview.py` (pacote pelo grafo de imports). Roda com `python -m ess_intel` a partir de `app/` |
+| `app/` | app Qt conjunto (`ess_intel`): cronômetro (`timer_window`), janela principal (`main_window`) com Dashboard (`dashboard_page`, dados de `evetimer.services.dashboard_model`) e Contas ESI (`esi_accounts`), escolha de personagem ao iniciar (`character_picker`); Shell (F4): `intel_service.IntelService` nasce na abertura do app com a janela do intel escondida (alerta em memória); a aba Intel de `main_window` embute essa mesma janela, que pertence ao serviço. Prévia: `app/tools/build_preview.py` (pacote pelo grafo de imports). Roda com `python -m ess_intel` a partir de `app/` |
 
 ## ⭐ Regra de atuação da pasta-mãe (paridade Claude/OpenCode, 05/12/2026)
 
