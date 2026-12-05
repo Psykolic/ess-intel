@@ -159,7 +159,9 @@ class TimerWindow(QtScheduleMixin, TimerEngineMixin, TimerSyncMixin, TimerCycleM
                  parent: QWidget | None = None) -> None:
         QWidget.__init__(self, parent)
         self._init_schedule()
-        self._init_engine_state(sync, _load_config() if cfg is None else cfg)
+        cfg = _load_config() if cfg is None else cfg
+        self._init_engine_state(sync, cfg)
+        P.apply_theme(P.theme_from_config(cfg))
         self._drag_from: QPoint | None = None
         self.panel: Panel | None = None
         self.time_label: QLabel | None = None
@@ -258,7 +260,7 @@ class TimerWindow(QtScheduleMixin, TimerEngineMixin, TimerSyncMixin, TimerCycleM
             self.reload_btn.setFixedHeight(height)
             self.reload_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             self.reload_btn.setStyleSheet(_button_style(P.BUTTON, P.BUTTON_BORDER)
-                                          + f"QPushButton{{color:{P.SYNC};font-size:16px}}")
+                                          + f"QPushButton{{color:{P.SYNC_TEXT};font-size:16px}}")
             self.reload_btn.clicked.connect(self._reload_timer)
             row.addWidget(self.reload_btn, 1 if not with_dashboard else 0)
         if with_dashboard:
@@ -281,7 +283,7 @@ class TimerWindow(QtScheduleMixin, TimerEngineMixin, TimerSyncMixin, TimerCycleM
         box.setSpacing(4)
         head = QHBoxLayout()
         title = "ESS · CICLO" if not self.char_name else f"ESS · {self.char_name.upper()}"
-        head_label = self._elided(P.TITLE_FONT, 12, P.CYCLE)
+        head_label = self._elided(P.TITLE_FONT, 12, P.CYCLE_TEXT)
         head_label.setFont(P.font(P.TITLE_FONT, 12, 700))
         head_label.setText(title)
         head.addWidget(head_label, 1)
@@ -393,14 +395,14 @@ class TimerWindow(QtScheduleMixin, TimerEngineMixin, TimerSyncMixin, TimerCycleM
         label = self.confidence_label
         if label is None:
             return
-        color = P.badge_color(role)
+        fill, ink = P.badge_colors(role)
         if self.visual_mode == "ultra":
-            label.setStyleSheet(f"background:{color};border-radius:4px")
+            label.setStyleSheet(f"background:{fill};border-radius:4px")
             label.setToolTip(text)
             return
         label.setText(text)
         label.setToolTip(text)
-        label.setStyleSheet(f"color:{P.BG};background:{color};border-radius:4px;padding:2px 6px")
+        label.setStyleSheet(f"color:{ink};background:{fill};border-radius:4px;padding:2px 6px")
         label.setVisible(bool(text))
 
     def _show_error(self, title: str, message: str) -> None:
@@ -413,7 +415,7 @@ class TimerWindow(QtScheduleMixin, TimerEngineMixin, TimerSyncMixin, TimerCycleM
         self.start_btn.setAccessibleName("Pausar" if running else "Iniciar")
         self.start_btn.setToolTip("Pausar (F9)" if running else "Iniciar (F8)")
         self.start_btn.setStyleSheet(
-            _button_style(P.CYCLE) + f"QPushButton{{color:{P.BG};font-size:13px}}")
+            _button_style(P.CYCLE) + f"QPushButton{{color:{P.ON_CYCLE};font-size:13px}}")
 
     def _paint_intel(self) -> None:
         level = getattr(self, "_intel_level", "nada")
@@ -462,6 +464,13 @@ class TimerWindow(QtScheduleMixin, TimerEngineMixin, TimerSyncMixin, TimerCycleM
         update_config(visual_mode=mode)
         self._build_ui()
 
+    def _set_theme(self, name: str) -> None:
+        if name not in P.THEMES or name == P.theme_name:
+            return
+        P.apply_theme(name)
+        update_config(theme=name)
+        self._build_ui()
+
     def _show_menu(self, global_pos: QPoint) -> QMenu:
         menu = QMenu(self)
         group = QActionGroup(menu)
@@ -471,6 +480,13 @@ class TimerWindow(QtScheduleMixin, TimerEngineMixin, TimerSyncMixin, TimerCycleM
             action.triggered.connect(lambda _c=False, m=mode: self._set_visual(m))
             group.addAction(action)
             menu.addAction(action)
+        themes = menu.addMenu("Tema")
+        theme_group = QActionGroup(themes)
+        for name, label in (("claro", "Claro"), ("escuro", "Escuro")):
+            action = QAction(label, themes, checkable=True, checked=name == P.theme_name)
+            action.triggered.connect(lambda _c=False, n=name: self._set_theme(n))
+            theme_group.addAction(action)
+            themes.addAction(action)
         menu.addSeparator()
         menu.addAction("Iniciar / pausar (F9)", self.toggle)
         menu.addAction("Dashboard (F4)", self._open_dashboard)

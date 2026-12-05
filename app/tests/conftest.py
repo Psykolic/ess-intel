@@ -35,3 +35,13 @@ def quiet_bridge(monkeypatch):
     """A linha de intel lê o arquivo-ponte numa thread: aqui ela vem vazia."""
     monkeypatch.setattr("evetimer.services.timer_engine.read_bridge",
                         lambda: ("off", [], None))
+
+
+@pytest.fixture(autouse=True)
+def default_theme():
+    """A paleta é estado de módulo: cada teste começa no tema padrão."""
+    from ess_intel import palette
+
+    palette.apply_theme(palette.DEFAULT_THEME)
+    yield
+    palette.apply_theme(palette.DEFAULT_THEME)
