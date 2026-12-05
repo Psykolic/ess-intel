@@ -38,6 +38,7 @@ Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
   opções e, em tela mais estreita que a faixa, ela encosta na borda esquerda.
 
 ### Alterado
+- **Zoom do mapa calibrado:** os botões "Zoom +/−" e a roda do mouse passam a multiplicar o zoom atual pelo fator correto (1,25 por clique nos botões; `ZOOM_WHEEL_FACTOR` por notch de 120, proporcional em deltas fracionários), mantendo os limites e `self.zoom` igual à transformação aplicada.
 - **Disposição do mapa fora da thread da interface:** `build_layout` + `hex_layout`
   agora rodam numa thread de trabalho (`ui/map_layout_loader.py`) e voltam para a
   interface por um coletor em QTimer; a janela não congela mais na abertura, na

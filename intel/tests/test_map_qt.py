@@ -406,6 +406,56 @@ class MapViewTest(unittest.TestCase):
             self.view.zoom_out()
         self.assertGreaterEqual(self.view.zoom, 0.08)
 
+    def _send_wheel(self, delta: int) -> None:
+        from PySide6.QtCore import QPoint, QPointF, Qt
+        from PySide6.QtGui import QWheelEvent
+
+        event = QWheelEvent(
+            QPointF(10.0, 10.0),
+            QPointF(10.0, 10.0),
+            QPoint(),
+            QPoint(0, delta),
+            Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.NoModifier,
+            Qt.ScrollPhase.NoScrollPhase,
+            False,
+        )
+        self._app.sendEvent(self.view.viewport(), event)
+
+    def test_zoom_buttons_scale_from_current_zoom(self) -> None:
+        # o "Zoom +" multiplica o zoom atual por 1,25 (não por zoom * fator).
+        for start in (0.75, 1.0, 2.0):
+            self.view.set_zoom(start, absolute=True)
+            self.view.zoom_in()
+            self.assertAlmostEqual(self.view.zoom, start * 1.25)
+            self.assertAlmostEqual(self.view.transform().m11(), start * 1.25)
+            self.view.zoom_out()
+            self.assertAlmostEqual(self.view.zoom, start)
+            self.assertAlmostEqual(self.view.transform().m11(), start)
+
+    def test_wheel_notch_uses_factor_per_click(self) -> None:
+        from eve_intel.map import styles
+
+        self.view.set_zoom(1.0, absolute=True)
+        self._send_wheel(120)
+        self.assertAlmostEqual(self.view.zoom, styles.ZOOM_WHEEL_FACTOR)
+        self.assertAlmostEqual(
+            self.view.transform().m11(), styles.ZOOM_WHEEL_FACTOR
+        )
+        self._send_wheel(-120)
+        self.assertAlmostEqual(self.view.zoom, 1.0)
+        self.assertAlmostEqual(self.view.transform().m11(), 1.0)
+
+    def test_wheel_fractional_delta_is_proportional(self) -> None:
+        from eve_intel.map import styles
+
+        self.view.set_zoom(1.0, absolute=True)
+        self._send_wheel(15)
+        self.assertAlmostEqual(
+            self.view.zoom, styles.ZOOM_WHEEL_FACTOR ** (15.0 / 120.0)
+        )
+        self.assertAlmostEqual(self.view.transform().m11(), self.view.zoom)
+
     def test_fit_to_bounds_sets_scene_rect_and_zoom(self) -> None:
         self.view.fit_to_bounds()
         self.assertGreater(self.view.zoom, 0.0)

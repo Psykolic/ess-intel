@@ -50,6 +50,7 @@ class MapView(QGraphicsView):
         return self._zoom
 
     def set_zoom(self, zoom: float, absolute: bool = False) -> None:
+        """Aplica ``zoom`` como fator (ou valor absoluto com ``absolute=True``)."""
         target = styles.clamp_zoom(zoom if absolute else self._zoom * zoom)
         if abs(target - self._zoom) < 1e-9:
             return
@@ -60,24 +61,26 @@ class MapView(QGraphicsView):
 
     def zoom_in(self) -> None:
         self.auto_fit = False
-        self.set_zoom(self._zoom * 1.25)
+        self.set_zoom(1.25)
 
     def zoom_out(self) -> None:
         self.auto_fit = False
-        self.set_zoom(self._zoom / 1.25)
+        self.set_zoom(1.0 / 1.25)
 
     def reset_zoom(self) -> None:
         self.set_zoom(1.0, absolute=True)
 
     def wheelEvent(self, event) -> None:
-        steps = event.angleDelta().y()
-        if steps == 0:
-            steps = event.angleDelta().x()
-        if steps == 0:
+        delta = event.angleDelta().y()
+        if delta == 0:
+            delta = event.angleDelta().x()
+        if delta == 0:
             return
-        factor = styles.ZOOM_WHEEL_FACTOR**steps
+        # ZOOM_WHEEL_FACTOR já é o passo por clique (120); deltas fracionários
+        # (touchpad) entram proporcionalmente.
+        factor = styles.ZOOM_WHEEL_FACTOR ** (delta / 120.0)
         self.auto_fit = False
-        self.set_zoom(self._zoom * factor)
+        self.set_zoom(factor)
         event.accept()
 
     def mousePressEvent(self, event) -> None:
