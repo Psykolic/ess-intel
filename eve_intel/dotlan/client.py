@@ -14,12 +14,13 @@ import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
+from .. import __version__
 from ..utils.links import dotlan_feed_url
 from ..utils.logging import get_logger
 
 log = get_logger("intel.dotlan")
 
-USER_AGENT = "eve-intel/0.1.0 (painel pessoal de intel EVE Online)"
+USER_AGENT = f"eve-intel/{__version__} (painel pessoal de intel EVE Online)"
 MIN_INTERVAL_S = 2.0
 HTTP_TIMEOUT_S = 30.0
 

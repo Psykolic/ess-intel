@@ -26,11 +26,12 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from .. import __version__
 from ..utils.logging import get_logger
 
 log = get_logger("intel.zkill")
 
-USER_AGENT = "eve-intel/0.1.0 (painel pessoal de intel EVE Online)"
+USER_AGENT = f"eve-intel/{__version__} (painel pessoal de intel EVE Online)"
 SEQUENCE_URL = "https://r2-z2.zkillboard.com/ephemeral/sequence.json"
 PACKAGE_URL = "https://r2-z2.zkillboard.com/{sequence}.json"
 

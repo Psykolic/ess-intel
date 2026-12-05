@@ -1,0 +1,29 @@
+# Changelog — EVE Intel
+
+Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Datas em UTC.
+
+## [1.0.0.0] — 2026-12-05
+
+Primeira versão publicada. Testada pelo dono no Windows 11.
+
+### Adicionado
+- Painel local (PySide6 + SQLite) das fases 0 a 4.4: importação do SDE, grafo de stargates e
+  distâncias ao home, mapa interativo com pulso de avistamento, leitura de chatlogs (encoding,
+  sessão, truncamento, offsets), parser de intel, alerta sonoro por faixa de jumps (um som por
+  evento), feed, faixa de radar sobre o jogo, kills do zKillboard e contexto do DOTLAN.
+- **Ponte com o ESS EVE Timer:** `ess-bridge.json` (schema 1) no diretório de dados, com os
+  alertas ativos, regravado a cada alerta novo e a cada 10 s (#3, #4).
+- Contrato do agent-hub: `AGENTS.md` e `scripts/verify.sh` (#1).
+
+### Alterado
+- **Um único log por canal** (decisão do dono, 05/12): com vários personagens no mesmo canal, o
+  modo ao vivo lê o arquivo de um só e troca para outro em até ~15 s quando ele para de ser
+  escrito, sem perder relatos. Só os canais configurados são abertos (#5).
+- Faixa de radar a 15 fps com o fundo em cache; feed sem recriar o modelo a cada segundo; ponte
+  consulta só os alertas recentes. Menos CPU com intel chegando (#5).
+- User-Agent do zKillboard e do DOTLAN passa a usar a versão do pacote.
+
+### Corrigido
+- Pulso do mapa: o segundo pulso no mesmo sistema quebrava a animação e travava o feed,
+  repetindo os pulsos a cada segundo (#5).
+- Teste de esquema `test_distances_table_shape` (#2) e corrida intermitente em `test_live` (#5).
