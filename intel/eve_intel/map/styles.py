@@ -25,6 +25,9 @@ COLOR_HOVER_RING = (79, 209, 255)
 COLOR_SELECT_RING = (235, 240, 250)
 COLOR_PULSE_RING = (255, 128, 92)
 COLOR_UNREACHABLE = (128, 128, 128)
+COLOR_CELL = (10, 18, 30)            # interior do hexágono (quase o fundo)
+COLOR_CELL_BORDER = (58, 104, 132)
+COLOR_GATE_FACE = (150, 214, 255)    # face comum acesa de um stargate
 
 # segurança → cor do nó
 COLOR_NULLSEC = (196, 76, 76)
@@ -49,6 +52,28 @@ LABEL_HOME_PX = 12
 LABEL_GAP_PX = 6
 LABEL_MAX_PX = 190
 GRID_STEP = 100.0                    # unidades de cena (mapa projetado em ~1000)
+
+# ---------------------------------------------------------------------- #
+# Hexágonos (grade do mapa)                                               #
+# ---------------------------------------------------------------------- #
+
+HEX_RADIUS = 50.0                    # centro → vértice (pointy-top)
+HEX_STAR_SIZE = 9.0
+HEX_STAR_Y = -20.0
+HEX_HOME_STAR_SIZE = 7.5
+HEX_HOME_STAR_Y = -36.0
+HEX_NAME_FONT = 15                   # unidades de cena
+HEX_NAME_Y = 0.0
+HEX_JUMPS_FONT = 11
+HEX_JUMPS_Y = 18.0
+HEX_TEXT_WIDTH = 76.0                # largura máxima do nome dentro da célula
+HEX_PULSE_MAX = 40.0                 # < apótema (√3/2·R ≈ 43,3): o vizinho não corta
+GATE_FACE_WIDTH = 3.0
+
+Z_DASH = -2.0                        # tracejados passam por baixo das células
+Z_NODE = 0.0
+Z_FACE = 1.0                         # face acesa acima da borda da célula
+Z_HOME_STAR = 10.0
 
 # ---------------------------------------------------------------------- #
 # Níveis de detalhe (LOD) por zoom                                        #

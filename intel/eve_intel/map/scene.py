@@ -1,19 +1,25 @@
-"""MapScene: monta nós/arestas/estrela do home e gerencia pulso, seleção e LOD.
+"""MapScene: monta hexágonos, stargates e estrela do home.
 
 Sinais emitidos para a janela: ativação e hover de sistema. O menu de contexto
 (viewport) fica na View, que reencaminha por seus próprios sinais.
+
+Cada sistema ocupa uma célula da grade hexagonal (`hex_layout`); a posição na
+cena vem de `hex_center` com `styles.HEX_RADIUS`. Stargate entre vizinhos vira
+a face comum acesa; entre não vizinhos, linha tracejada por baixo das células.
 """
 
 from __future__ import annotations
+
+import math
 
 from PySide6.QtCore import QPointF, QTimer, Signal
 from PySide6.QtWidgets import QGraphicsScene
 
 from . import styles
 from .data import MapData
-from .items import GateEdgeItem, HomeStarItem, SystemLabelItem, SystemNodeItem
-from .labels import LabelBox, place_labels
-from .renderer import MODE_PROXIMIDADE, MapLayout, build_layout, project_display
+from .hexgrid import hex_center, hex_distance, hex_layout
+from .items import GateEdgeItem, GateFaceItem, HomeStarItem, SystemNodeItem
+from .renderer import MODE_PROXIMIDADE, MapLayout, build_layout
 
 
 class MapScene(QGraphicsScene):
@@ -23,7 +29,10 @@ class MapScene(QGraphicsScene):
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self._nodes: dict[int, SystemNodeItem] = {}
-        self._edges: list[GateEdgeItem] = []
+        self._edges: list[GateEdgeItem | GateFaceItem] = []
+        self._faces: list[GateFaceItem] = []
+        self._dashes: list[GateEdgeItem] = []
+        self._cells: dict[int, tuple[int, int]] = {}
         self._home_star: HomeStarItem | None = None
         self._layout: MapLayout | None = None
         self._zoom = 1.0
@@ -44,13 +53,16 @@ class MapScene(QGraphicsScene):
     def rebuild(self, data: MapData, layout: MapLayout | None = None) -> MapLayout:
         """Reconstrói a cena para os dados e modo dados.
 
-        O layout recebido (ou construído) é projetado para o espaço de exibição
-        antes de criar os itens: raio de nó e hit-test vivem em unidades de
-        cena fixas, independentes da escala arbitrária do SDE.
+        A disposição hexagonal é calculada uma vez (determinística) e os itens
+        nascem já no centro da célula; o `sceneRect` cobre os hexágonos
+        inteiros com uma folga de um raio.
         """
         self.clear()
         self._nodes.clear()
         self._edges.clear()
+        self._faces.clear()
+        self._dashes.clear()
+        self._cells.clear()
         self._home_star = None
 
         if layout is None:
@@ -62,77 +74,70 @@ class MapScene(QGraphicsScene):
                 max_jumps=self._max_jumps,
             )
 
-        layout = project_display(layout)
         self._layout = layout
+        cells = hex_layout(layout)
+        self._cells = cells
+        positions = {
+            system_id: hex_center(cell, styles.HEX_RADIUS)
+            for system_id, cell in cells.items()
+        }
 
         for edge in layout.edges:
-            source = layout.node(edge.from_system)
-            target = layout.node(edge.to_system)
-            if source is None or target is None:
+            source = positions.get(edge.from_system)
+            target = positions.get(edge.to_system)
+            cell_a = cells.get(edge.from_system)
+            cell_b = cells.get(edge.to_system)
+            if source is None or target is None or cell_a is None or cell_b is None:
                 continue
-            item = GateEdgeItem(
-                edge.from_system,
-                edge.to_system,
-                QPointF(source.x, source.y),
-                QPointF(target.x, target.y),
-            )
+            if hex_distance(cell_a, cell_b) == 1:
+                start, end = _face_endpoints(source, target)
+                item = GateFaceItem(edge.from_system, edge.to_system, start, end)
+                self._faces.append(item)
+            else:
+                item = GateEdgeItem(
+                    edge.from_system,
+                    edge.to_system,
+                    QPointF(*source),
+                    QPointF(*target),
+                )
+                self._dashes.append(item)
             item.set_zoom(self._zoom)
             self.addItem(item)
             self._edges.append(item)
 
         for node in layout.nodes:
-            item = SystemNodeItem(node)
+            cell = cells.get(node.system_id)
+            if cell is None:
+                continue
+            item = SystemNodeItem(node, cell)
             item.set_zoom(self._zoom)
             item.activated.connect(self.system_activated)
             item.hovered.connect(self.system_hovered)
             self.addItem(item)
             self._nodes[node.system_id] = item
-            label = SystemLabelItem(item)
-            item.label = label
-            self.addItem(label)
 
         home_item = self._nodes.get(layout.home_id)
         if home_item is not None:
-            # filha do nó: acompanha o home no pan/zoom (tamanho de tela fixo)
+            # filha do nó: acompanha o hexágono; não aceita clique nem hover
             self._home_star = HomeStarItem(parent=home_item)
-            radius = styles.node_radius(1.0, is_home=True)
-            self._home_star.setPos(0.0, -(radius + styles.HOME_STAR_SIZE * 0.35))
+            self._home_star.setPos(0.0, styles.HEX_HOME_STAR_Y)
 
-        self.setSceneRect(layout.bounds.min_x, layout.bounds.min_y,
-                          layout.bounds.width, layout.bounds.height)
-        self._place_labels()
+        self._update_scene_rect(positions)
         return layout
 
-    def _place_labels(self) -> None:
-        """Rótulos sem colisão para o zoom atual (home e mais próximos primeiro)."""
-        boxes = []
-        for item in self._nodes.values():
-            label = item.label
-            if label is None:
-                continue
-            distance = item.distance if item.distance is not None else 10_000
-            boxes.append(LabelBox(
-                key=item.system_id,
-                x=item.pos().x(),
-                y=item.pos().y(),
-                width_px=label.width_px,
-                height_px=label.height_px,
-                offset_px=label.offset_px(self._zoom),
-                node_radius=item._radius(),
-                priority=(0 if item.is_home else 1, distance, item.system_name),
-                forced=item.is_home,
-            ))
-        sides = place_labels(boxes, self._zoom)
-        for item in self._nodes.values():
-            if item.label is not None:
-                item.label.apply(sides.get(item.system_id), self._zoom)
-
-    def label_side(self, system_id: int) -> str | None:
-        """Lado do rótulo (None = oculto por falta de espaço) — testes e depuração."""
-        item = self._nodes.get(system_id)
-        if item is None or item.label is None or not item.label.placed:
-            return None
-        return item.label.side
+    def _update_scene_rect(self, positions: dict[int, tuple[float, float]]) -> None:
+        if not positions:
+            self.setSceneRect(0.0, 0.0, 0.0, 0.0)
+            return
+        xs = [x for x, _ in positions.values()]
+        ys = [y for _, y in positions.values()]
+        margin = styles.HEX_RADIUS
+        self.setSceneRect(
+            min(xs) - margin,
+            min(ys) - margin,
+            max(xs) - min(xs) + margin * 2.0,
+            max(ys) - min(ys) + margin * 2.0,
+        )
 
     def set_mode(self, mode: str, data: MapData, max_jumps: int) -> MapLayout:
         """Alterna entre proximidade e região (recalcula o layout)."""
@@ -175,7 +180,6 @@ class MapScene(QGraphicsScene):
             edge.set_zoom(zoom)
         for node in self._nodes.values():
             node.set_zoom(zoom)
-        self._place_labels()
 
     def set_reduced_motion(self, enabled: bool) -> None:
         self._reduced_motion = enabled
@@ -185,6 +189,11 @@ class MapScene(QGraphicsScene):
     @property
     def layout(self) -> MapLayout | None:
         return self._layout
+
+    @property
+    def cells(self) -> dict[int, tuple[int, int]]:
+        """Célula axial de cada sistema visível (cópia; testes e depuração)."""
+        return dict(self._cells)
 
     def node_item(self, system_id: int) -> SystemNodeItem | None:
         return self._nodes.get(system_id)
@@ -197,17 +206,24 @@ class MapScene(QGraphicsScene):
     def edge_count(self) -> int:
         return len(self._edges)
 
+    @property
+    def face_count(self) -> int:
+        """Stargates entre vizinhos: faces acesas."""
+        return len(self._faces)
+
+    @property
+    def dashed_count(self) -> int:
+        """Stargates entre não vizinhos: linhas tracejadas."""
+        return len(self._dashes)
+
     # ------------------------------------------------------------------ #
     # Seleção                                                             #
     # ------------------------------------------------------------------ #
 
     def select(self, system_id: int | None) -> None:
-        """Seleção única (mapa ou lista de eventos); o rótulo do escolhido sempre aparece."""
+        """Seleção única (mapa ou lista de eventos)."""
         for item in self._nodes.values():
-            chosen = item.system_id == system_id
-            item.setSelected(chosen)
-            if item.label is not None:
-                item.label.set_highlight(chosen)
+            item.setSelected(item.system_id == system_id)
 
     # ------------------------------------------------------------------ #
     # Pulso                                                               #
@@ -235,6 +251,26 @@ class MapScene(QGraphicsScene):
             if item is not None:
                 item.stop_pulse()
         self._static_pulse_system = None
+
+
+def _face_endpoints(
+    a: tuple[float, float], b: tuple[float, float]
+) -> tuple[QPointF, QPointF]:
+    """Segmento da face comum entre dois hexágonos vizinhos (comprimento R)."""
+    dx = b[0] - a[0]
+    dy = b[1] - a[1]
+    length = math.hypot(dx, dy)
+    if length <= 0.0:  # pragma: no cover - duas células nunca coincidem
+        return QPointF(*a), QPointF(*b)
+    ux, uy = dx / length, dy / length
+    mid_x = (a[0] + b[0]) / 2.0
+    mid_y = (a[1] + b[1]) / 2.0
+    half = styles.HEX_RADIUS / 2.0
+    perp_x, perp_y = -uy * half, ux * half
+    return (
+        QPointF(mid_x - perp_x, mid_y - perp_y),
+        QPointF(mid_x + perp_x, mid_y + perp_y),
+    )
 
 
 def _grid_pen():

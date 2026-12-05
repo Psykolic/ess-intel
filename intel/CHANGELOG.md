@@ -33,6 +33,17 @@ Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
   `prefs.json` existente não muda de comportamento. O combo "Posição:" lista as seis
   opções e, em tela mais estreita que a faixa, ela encosta na borda esquerda.
 
+### Alterado
+- **Mapa em hexágonos (etapa 2/3):** cada sistema agora é desenhado no
+  hexágono inteiro da grade; clique, hover e menu do botão direito valem em
+  qualquer ponto dele (a forma do item é o próprio hexágono). Dentro ficam a
+  estrela colorida pela segurança (e a estrela dourada no home), o nome em 15
+  unidades de cena com contorno escuro e os jumps até o home. Stargate entre
+  vizinhos acende a face comum; entre não vizinhos vira linha tracejada por
+  baixo das células e dos nomes. O `sceneRect` cobre os hexágonos com uma folga
+  de um raio. Removidos `SystemLabelItem`, `map/labels.py` e
+  `tests/test_map_labels.py`.
+
 ### Interno
 - **Testes nunca abrem o áudio real (ESS-Intel F4c revisão 2):** a fixture
   autouse `no_real_audio` troca `QtSoundPlayer` por `NullSoundPlayer` e um

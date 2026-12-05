@@ -46,7 +46,7 @@ mesmo que os testes passem.
 5. **Local apenas:** sem servidor web, WebSocket, nuvem ou telemetria. Dados do usuário
    (`intel.db`, `prefs.json`, chatlogs) nunca entram no repo.
 6. Horário EVE é UTC ingênuo: compare com `logs.discover.eve_clock_now()`, nunca `datetime.now()`.
-7. Módulos marcados **Qt-free** (`*_model.py`, `map/labels.py`, `intel/live.py`, `eve_intel.audio`)
+7. Módulos marcados **Qt-free** (`*_model.py`, `map/hexgrid.py`, `intel/live.py`, `eve_intel.audio`)
    continuam importáveis sem PySide6.
 
 ## Mapa
