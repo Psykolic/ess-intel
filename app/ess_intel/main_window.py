@@ -25,6 +25,7 @@ from . import palette as P
 from .dashboard_page import DashboardPage
 from .esi_accounts import EsiAccountsDialog
 
+CHIPS_MIN_WIDTH = 1100   # abaixo disso as pílulas somem para o cabeçalho caber
 CHIP_COLORS = {"ok": "CONFIRMED", "parcial": "ESTIMATE", "off": "MUTED", "alerta": "HOSTILE"}
 
 
@@ -40,6 +41,7 @@ class MainWindow(QMainWindow):
         self.resize(1240, 860)
         self.dashboard: DashboardPage | None = None
         self.chips: dict[str, QLabel] = {}
+        self._chip_on: dict[str, bool] = {}
         self.esi_dialog: EsiAccountsDialog | None = None
         self._build()
         QShortcut(QKeySequence("F5"), self, activated=lambda: self.dashboard.refresh())
@@ -125,6 +127,7 @@ class MainWindow(QMainWindow):
     def set_chips(self, chips: dict) -> None:
         for key, label in self.chips.items():
             state = chips.get(key)
+            self._chip_on[key] = bool(state)
             if not state:
                 label.setVisible(False)
                 continue
@@ -135,7 +138,16 @@ class MainWindow(QMainWindow):
                                 f"border:1px solid {P.BUTTON_BORDER};border-radius:12px;"
                                 f"padding:3px 10px")
             label.setText(f'<span style="color:{color}">●</span> {text}')
-            label.setVisible(True)
+        self._show_chips()
+
+    def _show_chips(self) -> None:
+        wide = self.width() >= CHIPS_MIN_WIDTH
+        for key, label in self.chips.items():
+            label.setVisible(wide and self._chip_on.get(key, False))
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self._show_chips()
 
     def apply_theme(self) -> None:
         """Tema trocado no cronômetro: reconstrói e repinta a última leitura."""

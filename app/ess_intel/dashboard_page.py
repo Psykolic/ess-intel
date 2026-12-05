@@ -46,9 +46,8 @@ CARD_TITLES = (("received", "Recebido líquido"), ("rate", "ISK por hora"),
                ("ess", "ESS acumulado"), ("wallet", "Payout confirmado (ESI)"))
 COLUMNS = ("Personagem", "Líquido", "ISK/h", "Eventos", "Payout ESI")
 EMPTY_TEXT = ("Nenhum personagem autorizado na ESI. A Fleet do dashboard usa só personagens "
-              "autorizados (Wallet ESI). Por enquanto autorize em Dashboard › Contas ESI do "
-              "ESS 8.3: a configuração é a mesma. A tela Contas ESI chega no app novo na "
-              "próxima entrega.")
+              "autorizados (Wallet ESI): use o botão Contas ESI, no canto superior direito, "
+              "para autorizar.")
 
 
 def _qss_label(color: str, px: int | None = None, weight: int | None = None) -> str:
@@ -181,6 +180,10 @@ class DashboardPage(QtScheduleMixin, QWidget):
         titles.addWidget(title)
         titles.addWidget(self.subtitle)
         head.addLayout(titles, 1)
+        box.addLayout(head)
+        # 2ª linha: períodos à esquerda, ações à direita (cabe em 800 px)
+        head = QHBoxLayout()
+        head.setSpacing(6)
         self.period_buttons: dict[int, QPushButton] = {}
         for hours, label in WINDOW_OPTIONS:
             btn = QPushButton(label)
@@ -190,22 +193,23 @@ class DashboardPage(QtScheduleMixin, QWidget):
             btn.setFont(P.font(P.TEXT_FONT, 13, 600))
             btn.clicked.connect(lambda _c=False, h=hours: self.set_period(h))
             self.period_buttons[hours] = btn
-            head.addWidget(btn, 0, Qt.AlignmentFlag.AlignBottom)
+            head.addWidget(btn)
+        head.addStretch(1)
         self.copy_btn = QPushButton("Copiar relatório")
         self.copy_btn.setFixedHeight(36)
         self.copy_btn.setFont(P.font(P.TEXT_FONT, 13, 600))
         self.copy_btn.clicked.connect(self.copy_report)
-        head.addWidget(self.copy_btn, 0, Qt.AlignmentFlag.AlignBottom)
+        head.addWidget(self.copy_btn)
         self.export_btn = QPushButton("Exportar CSV")
         self.export_btn.setFixedHeight(36)
         self.export_btn.setFont(P.font(P.TEXT_FONT, 13, 600))
         self.export_btn.clicked.connect(self.export_csv)
-        head.addWidget(self.export_btn, 0, Qt.AlignmentFlag.AlignBottom)
+        head.addWidget(self.export_btn)
         self.refresh_btn = QPushButton("Atualizar (F5)")
         self.refresh_btn.setFixedHeight(36)
         self.refresh_btn.setFont(P.font(P.TEXT_FONT, 13, 600))
         self.refresh_btn.clicked.connect(self.refresh)
-        head.addWidget(self.refresh_btn, 0, Qt.AlignmentFlag.AlignBottom)
+        head.addWidget(self.refresh_btn)
         box.addLayout(head)
         self._style_period_buttons()
 
@@ -372,7 +376,8 @@ class DashboardPage(QtScheduleMixin, QWidget):
     def copy_report(self) -> None:
         raw = self._last_raw[0] if self._last_raw else None
         stats = (raw or {}).get("stats") or []
-        label = "tudo" if not self.hours else f"{self.hours} h"
+        hours = raw["hours"] if raw else self.hours   # período dos números exibidos
+        label = "tudo" if not hours else f"{hours} h"
         try:
             text = cycle_report(stats, window_label=label)
         except Exception as exc:  # erro vira texto no rodapé, como no dashboard Tk

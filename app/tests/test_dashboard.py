@@ -100,6 +100,7 @@ def test_empty_state_explains_esi(qapp):
     page.refresh()
     assert wait_until(qapp, lambda: page.last is not None)
     assert EMPTY_TEXT in page.notice.text()
+    assert "Contas ESI" in EMPTY_TEXT and "8.3" not in EMPTY_TEXT   # botão do app novo
     assert page.cards["wallet"].value.text() == "—"
     assert page.table.rowCount() == 0
     page.close_page()
@@ -138,6 +139,23 @@ def test_copy_report_puts_same_text_on_clipboard(qapp):
     assert QApplication.clipboard().text() == cycle_report(raw["stats"],
                                                            window_label="1 h")
     assert page.footer.text() == "Relatório copiado para a área de transferência"
+    page.close_page()
+
+
+def test_copy_report_labels_period_of_shown_data(qapp):
+    """Período trocado e leitura nova ainda não chegou: o rótulo é o dos números exibidos."""
+    from PySide6.QtWidgets import QApplication
+
+    from evetimer.services.report import cycle_report
+
+    page = DashboardPage(hours=1, collect=fake_collect())
+    page.refresh()
+    assert wait_until(qapp, lambda: page.last is not None)
+    page.hours = 6                       # botão 6h clicado, leitura de 6 h pendente
+    page.copy_report()
+    raw = page._last_raw[0]
+    assert QApplication.clipboard().text() == cycle_report(raw["stats"],
+                                                           window_label="1 h")
     page.close_page()
 
 
@@ -204,6 +222,54 @@ def test_minimum_size_wraps_cards(qapp):
     qapp.processEvents()
     assert page._cards_columns == 4
     page.close_page()
+
+
+def _overflowing(window):
+    """Widgets visíveis cuja borda direita passa da largura da janela."""
+    from PySide6.QtWidgets import QWidget
+    out = []
+    for w in window.findChildren(QWidget):
+        if not w.isVisibleTo(window) or w.width() <= 0:
+            continue
+        right = w.mapTo(window, w.rect().topRight()).x()
+        if right >= window.width():
+            out.append((type(w).__name__, w.objectName(), getattr(w, "text", lambda: "")(), right))
+    return out
+
+
+ALL_CHIPS = {"gamelog": ("ok", "Gamelog 2/2"), "wallet": ("parcial", "Wallet ESI 1/2"),
+             "intel": ("ok", "Intel ao vivo")}
+
+
+def test_main_window_fits_minimum_width(qapp):
+    window = MainWindow(collect=fake_collect())
+    window.resize(800, 560)
+    window.open()
+    assert wait_until(qapp, lambda: window.dashboard.last is not None)
+    window.set_chips(ALL_CHIPS)
+    window.resize(800, 560)
+    qapp.processEvents()
+    assert window.width() == 800
+    assert _overflowing(window) == []
+    assert not any(chip.isVisible() for chip in window.chips.values())
+    window.resize(1240, 860)
+    qapp.processEvents()
+    assert all(chip.isVisible() for chip in window.chips.values())
+    assert _overflowing(window) == []
+    window.shutdown()
+
+
+def test_hidden_chips_come_back_with_latest_state(qapp):
+    window = MainWindow(collect=fake_collect())
+    window.resize(800, 560)
+    window.show()
+    window.set_chips(ALL_CHIPS)
+    window.set_chips({"gamelog": ("ok", "Gamelog 1/1")})
+    window.resize(1240, 860)
+    qapp.processEvents()
+    assert window.chips["gamelog"].isVisible()
+    assert not window.chips["wallet"].isVisible() and not window.chips["intel"].isVisible()
+    window.shutdown()
 
 
 def test_main_window_opens_once_and_close_only_hides(qapp):
