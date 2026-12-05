@@ -64,6 +64,9 @@ class LiveRound:
     timings: list[EventTiming] = field(default_factory=list)
     ignored: list[str] = field(default_factory=list)
     unresolved_tokens: list[str] = field(default_factory=list)
+    # último dict no schema de `build_bridge` montado pela pipeline (None antes
+    # da primeira montagem); o app conjunto lê daqui em vez do arquivo
+    bridge: dict | None = None
 
     @property
     def status_text(self) -> str:
@@ -87,6 +90,7 @@ class LivePipeline:
         rescan_seconds: float = 60.0,
         clock: Callable[[], float] = time.monotonic,
         started_at: datetime | None = None,
+        write_bridge_file: bool = True,
     ) -> None:
         self.db_path = Path(db_path)
         self._prefs = copy.deepcopy(prefs)
@@ -96,6 +100,9 @@ class LivePipeline:
         self.rescan_seconds = rescan_seconds
         self._clock = clock
         self.started_at = started_at or eve_clock_now()   # hora do EVE, como o cabeçalho
+        # O avulso continua gravando `ess-bridge.json`; o app conjunto (F4b)
+        # desliga a gravação e lê o dict direto da rodada.
+        self.write_bridge_file = write_bridge_file
 
         self._database: Database | None = None
         self._conn: sqlite3.Connection | None = None
@@ -110,6 +117,7 @@ class LivePipeline:
         self._round_errors: list[str] = []
         self._logged_errors: set[str] = set()
         self._last_bridge_write: float | None = None
+        self._bridge: dict | None = None
         self._dirty = True   # processor precisa ser (re)montado
 
     # ------------------------------------------------------------------ #
@@ -195,10 +203,15 @@ class LivePipeline:
                                alerts=list(self._pending_alerts),
                                errors=list(self._round_errors))
         self._write_bridge_if_due()
+        result.bridge = self._bridge
         return result
 
     def _write_bridge_if_due(self) -> None:
-        """Alerta novo ou heartbeat de 10 s: regrava a ponte sem quebrar a rodada."""
+        """Alerta novo ou heartbeat de 10 s: remonta a ponte sem quebrar a rodada.
+
+        O dict fica em ``self._bridge`` mesmo quando a gravação falha (ou está
+        desligada em ``write_bridge_file=False``), para a rodada entregá-lo.
+        """
         try:
             now = self._clock()
             if (
@@ -210,7 +223,9 @@ class LivePipeline:
             data = build_bridge(
                 self._ensure_connection(), self._prefs, now=eve_clock_now()
             )
-            write_bridge(bridge_path(), data)
+            self._bridge = data
+            if self.write_bridge_file:
+                write_bridge(bridge_path(), data)
         except Exception:
             log.exception("falha ao gravar a ponte de alertas (seguindo sem ponte)")
             return

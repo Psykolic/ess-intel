@@ -5,6 +5,13 @@ Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 ## [Não lançado]
 
 ### Adicionado
+- **Ponte em memória para o app conjunto (ESS-Intel F4a):** `LiveRound` ganhou
+  `bridge`, o último dict no schema de `build_bridge` montado pela rodada (regravado
+  quando há alerta novo ou no heartbeat de 10 s, como antes; `None` antes da primeira
+  montagem). `LivePipeline` ganhou `write_bridge_file: bool = True`; com `False` o dict
+  continua sendo montado e entregue na rodada, mas o `ess-bridge.json` não é gravado.
+  Falha ao gravar o arquivo não apaga o dict em memória. O modo avulso continua gravando
+  o arquivo como hoje e `live.py` segue Qt-free.
 - **Faixa de radar com seis posições** (pedido do dono, 05/12): topo/base × centro,
   esquerda e direita (`top`, `top-left`, `top-right`, `bottom`, `bottom-left`,
   `bottom-right`). Os valores antigos `top` e `bottom` continuam no centro, então

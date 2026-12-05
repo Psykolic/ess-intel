@@ -103,18 +103,18 @@ def _parse_alerts(raw):
     return alerts
 
 
-def read_bridge(path=None, now=None):
-    """Le a ponte e devolve ``(estado, alertas, home)``.
+def parse_bridge(payload, now=None):
+    """Interpreta o payload da ponte e devolve ``(estado, alertas, home)``.
 
-    ``estado`` e ``"off"`` (arquivo ausente, JSON invalido ou schema != 1),
-    ``"stale"`` (sem ``written_at`` legivel ou com mais de 60 s) ou ``"ok"``.
-    Os alertas mantem a ordem do arquivo; os malformados sao ignorados. Em
-    ``off`` a lista e vazia. Nunca levanta excecao.
+    Mesmas regras do arquivo, para quando o payload chega em memoria (no app
+    conjunto a F4b passa o dict do Intel sem tocar o disco):
+
+    ``estado`` e ``"off"`` (payload nao e dict ou schema != 1), ``"stale"``
+    (sem ``written_at`` legivel ou com mais de 60 s) ou ``"ok"``. Os alertas
+    mantem a ordem do payload; os malformados sao ignorados. Em ``off`` a
+    lista e vazia. Nunca levanta excecao.
     """
     try:
-        target = bridge_path() if path is None else path
-        with open(target, "r", encoding="utf-8") as handle:
-            payload = json.load(handle)
         if not isinstance(payload, dict):
             return "off", [], None
         schema = payload.get("schema")
@@ -132,6 +132,22 @@ def read_bridge(path=None, now=None):
         return "ok", alerts, home
     except Exception:
         return "off", [], None
+
+
+def read_bridge(path=None, now=None):
+    """Le a ponte do arquivo e devolve ``(estado, alertas, home)``.
+
+    O arquivo e lido e entregue a ``parse_bridge``; arquivo ausente ou JSON
+    invalido vira ``("off", [], None)``. Mesmo comportamento de antes da
+    extracao e nunca levanta excecao.
+    """
+    try:
+        target = bridge_path() if path is None else path
+        with open(target, "r", encoding="utf-8") as handle:
+            payload = json.load(handle)
+    except Exception:
+        return "off", [], None
+    return parse_bridge(payload, now=now)
 
 
 def nearest_alert(alertas):

@@ -197,6 +197,51 @@ class IntelBridgeTest(unittest.TestCase):
                          ("off", [], None))
 
 
+class ParseBridgeTest(unittest.TestCase):
+    """``parse_bridge``: mesmo contrato do ``read_bridge``, direto no payload."""
+
+    def test_ok_payload_reads_alerts_and_home(self):
+        state, alerts, home = bridge.parse_bridge(
+            json.loads(REAL_BRIDGE), now=NOW)
+        self.assertEqual(state, "ok")
+        self.assertEqual(home, "P-UCRP")
+        self.assertEqual([a["event_id"] for a in alerts], [123, 118])
+
+    def test_old_written_at_is_stale_but_alerts_survive(self):
+        state, alerts, home = bridge.parse_bridge(
+            _payload(written_at="2026-12-04T18:58:59Z",
+                     alerts=[_alert(), _alert(event_id=2, jumps=4)]),
+            now=NOW)
+        self.assertEqual(state, "stale")
+        self.assertEqual([a["event_id"] for a in alerts], [1, 2])
+        self.assertEqual(home, "P-UCRP")
+
+    def test_invalid_payload_is_off(self):
+        for payload in ("nao e dict", [1], None, _payload(schema=2),
+                        _payload(schema=True), _payload(schema="1")):
+            with self.subTest(payload=payload):
+                self.assertEqual(bridge.parse_bridge(payload, now=NOW),
+                                 ("off", [], None))
+
+    def test_malformed_alerts_are_ignored(self):
+        valid = _alert(event_id=7, system="Z-ZZZ9", jumps=0, klass="direction")
+        state, alerts, _ = bridge.parse_bridge(_payload(alerts=[
+            _alert(event_id="123"),
+            _alert(event_id=True),
+            _alert(jumps=-1),
+            _alert(klass="unknown"),
+            "nao e dict",
+            valid,
+        ]), now=NOW)
+        self.assertEqual(state, "ok")
+        self.assertEqual([a["event_id"] for a in alerts], [7])
+
+    def test_never_raises_on_bad_now(self):
+        self.assertEqual(bridge.parse_bridge(json.loads(REAL_BRIDGE),
+                                             now=object()),
+                         ("off", [], None))
+
+
 class IntelLineTest(unittest.TestCase):
     def test_ok_uses_nearest_alert_by_lowest_jumps(self):
         alerts = [

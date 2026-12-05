@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import os
 import sqlite3
+import sys
 import time
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -26,6 +27,16 @@ from tests.factories import make_sde_dir
 
 HAS_QT = importlib.util.find_spec("PySide6") is not None
 OLD_SESSION = "2026.11.26 13:00:00"
+ESS_ROOT = Path(__file__).resolve().parents[2] / "ess"
+
+
+def ess_parse_bridge():
+    """`parse_bridge` do ESS no monorepo: a rodada tem de ser legível por ele."""
+    if str(ESS_ROOT) not in sys.path:
+        sys.path.insert(0, str(ESS_ROOT))
+    from evetimer.services.intel_bridge import parse_bridge
+
+    return parse_bridge
 
 
 def header(session: str, channel: str = "NEO Intel", listener: str = "Psykolic") -> list[str]:
@@ -153,6 +164,45 @@ class LivePipelineTest(_LiveCase):
                                 vocabulary_loader=lambda _p: Vocabulary.defaults())
         self.addCleanup(pipeline.close)
         self.assertEqual(pipeline.poll().lines, 0)   # sessão anterior ao app: começa no fim
+
+    def test_round_carries_the_bridge_dict_with_the_alert(self) -> None:
+        path = build_chatlog(self.logs / "NEO Intel_20261126130000.txt",
+                             header=header(OLD_SESSION))
+        pipeline = self.pipeline()
+        self.assertEqual(pipeline.poll().bridge["alerts"], [])   # 1ª montagem
+        append(path, "Dois +3 neuts")
+        result = pipeline.poll()
+        self.assertEqual(len(result.alerts), 1)
+        self.assertEqual(result.bridge["schema"], 1)
+        self.assertEqual([a["system"] for a in result.bridge["alerts"]], ["Dois"])
+
+        state, alerts, home = ess_parse_bridge()(
+            result.bridge, now=datetime.now(timezone.utc))
+        self.assertEqual(state, "ok")
+        self.assertEqual(home, "Home-One")
+        self.assertEqual([a["system"] for a in alerts], ["Dois"])
+        self.assertEqual(alerts[0]["jumps"], 1)
+
+    def test_write_bridge_file_false_keeps_dict_and_writes_no_file(self) -> None:
+        path = build_chatlog(self.logs / "NEO Intel_20261126130000.txt",
+                             header=header(OLD_SESSION))
+        pipeline = self.pipeline(write_bridge_file=False)
+        bridge_file = Path(os.environ["EVE_INTEL_HOME"]) / "ess-bridge.json"
+        pipeline.poll()
+        self.assertFalse(bridge_file.exists())
+        append(path, "Dois +3 neuts")
+        result = pipeline.poll()
+        self.assertEqual(len(result.alerts), 1)
+        self.assertEqual([a["system"] for a in result.bridge["alerts"]], ["Dois"])
+        self.assertFalse(bridge_file.exists())
+
+    def test_write_failure_keeps_the_dict_in_memory(self) -> None:
+        pipeline = self.pipeline()
+        with mock.patch("eve_intel.intel.live.write_bridge",
+                        side_effect=OSError("disco cheio")):
+            result = pipeline.poll()
+        self.assertIsNotNone(result.bridge)
+        self.assertEqual(result.bridge["schema"], 1)
 
     def test_round_reports_timings_ignored_messages_and_unknown_tokens(self) -> None:
         path = build_chatlog(self.logs / "NEO Intel_20261126130000.txt",

@@ -71,7 +71,11 @@ class TimerEngineMixin:
     """Estado e agenda do cronômetro, sem widget."""
 
     # --- estado -----------------------------------------------------------
-    def _init_engine_state(self, sync, cfg):
+    def _init_engine_state(self, sync, cfg, intel_source=None):
+        # Fonte do intel: chamavel sem argumentos que devolve a mesma tripla de
+        # ``read_bridge``. ``None`` = le o arquivo-ponte (avulso); o app conjunto
+        # injeta a leitura em memoria (F4b).
+        self.intel_source = intel_source
         self.sync_info = sync
         self.char_name = sync["name"] if sync else None
         self.log_path = sync["path"] if sync else None
@@ -304,9 +308,10 @@ class TimerEngineMixin:
             return
         self._intel_inflight = True
         q = self._intel_queue
+        source = getattr(self, "intel_source", None)
 
         def worker():
-            try: q.put(read_bridge())
+            try: q.put(source() if source is not None else read_bridge())
             except Exception: q.put(("off", [], None))
 
         threading.Thread(target=worker, daemon=True).start()

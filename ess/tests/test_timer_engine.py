@@ -16,9 +16,9 @@ from evetimer.ui.theme import _timer_color
 class Engine(FakeHost, TimerEngineMixin, TimerSyncMixin, TimerCycleMixin):
     """Cronômetro completo sobre o host falso (host antes dos mixins)."""
 
-    def __init__(self, sync=None, cfg=None):
+    def __init__(self, sync=None, cfg=None, intel_source=None):
         FakeHost.__init__(self)
-        self._init_engine_state(sync, cfg or {})
+        self._init_engine_state(sync, cfg or {}, intel_source=intel_source)
         self.persisted = 0
 
     def _restore_cycle(self):
@@ -53,6 +53,57 @@ class Roles(unittest.TestCase):
         self.assertEqual(initial_status_role(idle), "fg_hint")
         idle.running = True
         self.assertEqual(initial_status_role(idle), "fg_live")
+
+
+class IntelSource(unittest.TestCase):
+    """F4a: fonte do intel injetável, sem passar pelo arquivo-ponte."""
+
+    def _paint(self, engine):
+        engine._start_engine()
+        for _ in range(200):
+            engine.run_due()
+            if engine.intel_paints:
+                break
+            time.sleep(0.01)  # a fonte roda numa thread de trabalho
+        return engine
+
+    def test_injected_source_feeds_the_intel_line(self):
+        alert = {"event_id": 1, "system": "X-ABC1", "jumps": 2,
+                 "class": "sighting", "text": "X-ABC1 +3",
+                 "occurred_at": "2026-12-04T18:59:41Z"}
+        calls = []
+
+        def source():
+            calls.append(1)
+            return "ok", [alert], "P-UCRP"
+
+        with patch("evetimer.services.timer_engine.read_bridge") as reader:
+            engine = self._paint(Engine(intel_source=source))
+        self.assertTrue(calls)
+        self.assertEqual(engine._intel_level, "alerta")
+        self.assertTrue(engine._intel_text.startswith(
+            "Intel: hostil a 2 jumps - X-ABC1"), engine._intel_text)
+        reader.assert_not_called()
+
+    def test_without_injection_uses_read_bridge(self):
+        with patch("evetimer.services.timer_engine.read_bridge",
+                   return_value=("stale", [], None)) as reader:
+            engine = self._paint(Engine())
+        self.assertGreaterEqual(reader.call_count, 1)
+        self.assertEqual(engine._intel_text, "Intel: sem sinal")
+
+    def test_source_exception_reads_as_off_and_keeps_polling(self):
+        calls = []
+
+        def broken():
+            calls.append(1)
+            raise RuntimeError("sem fonte")
+
+        engine = self._paint(Engine(intel_source=broken))
+        self.assertTrue(calls)
+        self.assertGreaterEqual(engine.intel_paints, 1)   # a rodada aplicou
+        self.assertEqual((engine._intel_text, engine._intel_level), ("", "nada"))
+        self.assertIsNotNone(engine._intel_job)           # o poll segue agendado
 
 
 class StartAndStop(unittest.TestCase):
