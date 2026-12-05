@@ -6,15 +6,16 @@ são reencaminhados à janela, que conhece prefs, banco e clipboard.
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPointF, Qt, Signal
+from PySide6.QtCore import QEvent, QPointF, Qt, Signal
 from PySide6.QtGui import QAction
-from PySide6.QtWidgets import QGraphicsView, QMenu
+from PySide6.QtWidgets import QApplication, QGraphicsView, QMenu
 
 from . import styles
 from .items import SystemNodeItem
 from .scene import MapScene
 
 FIT_MARGIN = 0.05   # folga nas bordas do enquadramento (nós e rótulos inteiros)
+NEAR_PIXELS = 40.0  # alcance do clique/hover além da caixa, em px de tela
 
 
 class MapView(QGraphicsView):
@@ -38,8 +39,11 @@ class MapView(QGraphicsView):
             QGraphicsView.OptimizationFlag.DontSavePainterState, True
         )
         self.setMouseTracking(True)
+        self.viewport().setMouseTracking(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._hover_system_id: int | None = None
+        self._press_pos = None
 
     # ------------------------------------------------------------------ #
     # Zoom                                                                #
@@ -86,7 +90,92 @@ class MapView(QGraphicsView):
     def mousePressEvent(self, event) -> None:
         if event.button() == Qt.MouseButton.LeftButton:
             self.auto_fit = False   # arrasto/pan: respeita o enquadramento do usuário
+            self._press_pos = event.position().toPoint()
         super().mousePressEvent(event)
+        event.accept()
+
+    def mouseReleaseEvent(self, event) -> None:
+        """Clique esquerdo: ativa o alvo uma única vez, só se não houve arrasto.
+
+        O pan usa o mesmo botão; por isso a ativação fica no release e exige
+        que o ponteiro tenha andado menos que ``startDragDistance``.
+        """
+        system_id = None
+        if event.button() == Qt.MouseButton.LeftButton:
+            press = self._press_pos
+            self._press_pos = None
+            if press is not None:
+                moved = (event.position().toPoint() - press).manhattanLength()
+                if moved < QApplication.startDragDistance():
+                    item = self._node_item_at(event.position().toPoint())
+                    if item is not None:
+                        system_id = item.system_id
+        super().mouseReleaseEvent(event)
+        event.accept()
+        if system_id is not None:
+            self._map_scene.system_activated.emit(system_id)
+        # o ScrollHandDrag restaura o cursor ao soltar; reaplica o alvo atual
+        self._update_hover(event.position().toPoint())
+
+    def mouseMoveEvent(self, event) -> None:
+        if not event.buttons():
+            self._update_hover(event.position().toPoint())
+        super().mouseMoveEvent(event)
+
+    def leaveEvent(self, event) -> None:
+        self._clear_hover()
+        super().leaveEvent(event)
+
+    def viewportEvent(self, event) -> None:
+        if event.type() == QEvent.Type.Leave:
+            self._clear_hover()
+        return super().viewportEvent(event)
+
+    # ------------------------------------------------------------------ #
+    # Hover (caixa sob o ponteiro ou sistema a até NEAR_PIXELS)           #
+    # ------------------------------------------------------------------ #
+
+    def _update_hover(self, pos) -> None:
+        item = self._node_item_at(pos)
+        new_id = item.system_id if item is not None else None
+        if new_id == self._hover_system_id:
+            if item is None:
+                self._restore_cursor()
+            else:
+                item.set_hovered(True)
+                self._set_target_cursor()
+            return
+        if self._hover_system_id is not None:
+            self._set_item_hover(self._hover_system_id, False)
+        self._hover_system_id = new_id
+        if item is None:
+            self._restore_cursor()
+            return
+        item.set_hovered(True)
+        self._set_target_cursor()
+        self._map_scene.system_hovered.emit(item.system_id)
+
+    def _clear_hover(self) -> None:
+        if self._hover_system_id is None:
+            return
+        self._set_item_hover(self._hover_system_id, False)
+        self._hover_system_id = None
+        self._restore_cursor()
+
+    def _set_item_hover(self, system_id: int, hovered: bool) -> None:
+        # resolve o item atual pelo id: um rebuild da cena troca os itens
+        item = self._map_scene.node_item(system_id)
+        if item is not None:
+            item.set_hovered(hovered)
+
+    def _set_target_cursor(self) -> None:
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.viewport().setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def _restore_cursor(self) -> None:
+        # ScrollHandDrag usa a mão aberta como cursor padrão da viewport
+        self.setCursor(Qt.CursorShape.ArrowCursor)
+        self.viewport().setCursor(Qt.CursorShape.OpenHandCursor)
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
@@ -164,7 +253,11 @@ class MapView(QGraphicsView):
         return menu
 
     def _node_item_at(self, pos):
-        """Nó sob um ponto da **viewport** (`event.pos()` do contexto/clique).
+        """Nó alvo de um ponto da **viewport** (clique, hover ou contexto).
+
+        Primeiro a caixa sob o ponteiro; se não houver, o sistema cuja caixa
+        esteja a no máximo ``NEAR_PIXELS`` px de tela do ponteiro (distância ao
+        retângulo, independente do zoom). Mais longe, ``None``.
 
         Resolve pela cena (`mapToScene` + hit-test): imune à diferença entre
         coordenadas de frame e de viewport que `itemAt` puro exige acertar —
@@ -173,10 +266,38 @@ class MapView(QGraphicsView):
         scene = self.scene()
         if scene is None:
             return None
-        for item in scene.items(self.mapToScene(pos)):
+        scene_pos = self.mapToScene(pos)
+        for item in scene.items(scene_pos):
             if isinstance(item, SystemNodeItem):
                 return item
             parent = item.parentItem() if item is not None else None
             if isinstance(parent, SystemNodeItem):
                 return parent
-        return None
+        return self._nearest_node_item(scene_pos)
+
+    def _nearest_node_item(self, scene_pos: QPointF):
+        """Nó com a caixa mais próxima, a até ``NEAR_PIXELS`` px de tela.
+
+        A distância é medida ao retângulo da caixa e convertida para pixels
+        pela escala atual da view, então o alcance não muda com o zoom.
+        Empate é decidido pelo menor ``system_id`` (determinístico).
+        """
+        scale = abs(self.transform().m11())
+        if scale <= 0.0:
+            return None
+        best_item = None
+        best_key = None
+        for item in self.scene().items():
+            if not isinstance(item, SystemNodeItem):
+                continue
+            box = item.mapRectToScene(item.shape().boundingRect())
+            dx = max(box.left() - scene_pos.x(), 0.0, scene_pos.x() - box.right())
+            dy = max(box.top() - scene_pos.y(), 0.0, scene_pos.y() - box.bottom())
+            distance_px = ((dx * dx + dy * dy) ** 0.5) * scale
+            if distance_px > NEAR_PIXELS:
+                continue
+            key = (distance_px, item.system_id)
+            if best_key is None or key < best_key:
+                best_key = key
+                best_item = item
+        return best_item

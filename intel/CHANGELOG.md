@@ -47,6 +47,16 @@ Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
   opções e, em tela mais estreita que a faixa, ela encosta na borda esquerda.
 
 ### Alterado
+- **Clique e hover por proximidade no mapa em caixas (tarefa 3/4):** clique
+  esquerdo, hover e menu de contexto valem para a caixa sob o ponteiro ou, sem
+  caixa, para o sistema cuja caixa esteja a até 40 px de tela do ponteiro
+  (distância ao retângulo, independente do zoom); mais longe, nada. O arrasto
+  (pan) não ativa: a ativação vem no release e só se o ponteiro andou menos que
+  `QApplication.startDragDistance()`, com um único `system_activated` por
+  clique. O hover destaca também o sistema próximo, some ao afastar ou sair do
+  mapa e usa cursor de mão apontando quando há alvo. `BOX_JUMPS_FONT` subiu de
+  11 para 13 e as duas linhas da caixa foram reposicionadas para caber sem
+  elipse em `home · -0.9` e `16j · -1.0`.
 - **Mapa em caixas estilo Dotlan (tarefa 2/4):** o desenho hexagonal deu lugar a
   caixas `BOX_W`×`BOX_H` (92×48) centradas em `box_layout`, com cantos
   arredondados, interior azul escuro e borda na cor da segurança (dourada no

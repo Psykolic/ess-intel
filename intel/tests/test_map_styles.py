@@ -53,6 +53,14 @@ class StylesTest(unittest.TestCase):
         self.assertLess(styles.MIN_ZOOM, styles.MIN_FIT_ZOOM)
         self.assertEqual(styles.clamp_zoom(styles.MIN_FIT_ZOOM), styles.MIN_FIT_ZOOM)
 
+    def test_box_detail_font_is_readable_at_min_fit_zoom(self) -> None:
+        # a segunda linha da caixa cresceu para 13 px na unidade de cena;
+        # o enquadramento mínimo (0,75) continua mostrando ~10 px de tela
+        self.assertEqual(styles.BOX_JUMPS_FONT, 13)
+        self.assertGreaterEqual(
+            styles.BOX_JUMPS_FONT * styles.MIN_FIT_ZOOM, 9.0
+        )
+
     def test_with_alpha(self) -> None:
         self.assertEqual(styles.with_alpha((1, 2, 3), 128), (1, 2, 3, 128))
 

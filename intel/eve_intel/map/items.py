@@ -84,7 +84,9 @@ class SystemNodeItem(QGraphicsObject):
         else:
             self.setPos(*position)
         self.setZValue(styles.Z_NODE)
-        self.setAcceptHoverEvents(True)
+        # o hover do mapa é resolvido pela View (inclusive o sistema a até 40 px
+        # da caixa); o item só recebe o estado já calculado.
+        self.setAcceptHoverEvents(False)
         self.setFlag(QGraphicsItem.ItemIsSelectable, True)
         self.setToolTip(self._tooltip_text())
 
@@ -261,21 +263,22 @@ class SystemNodeItem(QGraphicsObject):
             f"home: {distance}"
         )
 
-    def hoverEnterEvent(self, event) -> None:
-        self._hover = True
+    def set_hovered(self, hovered: bool) -> None:
+        """Destaque de hover controlado pela View (caixa ou sistema próximo)."""
+        hovered = bool(hovered)
+        if hovered == self._hover:
+            return
+        self._hover = hovered
         self.update()
+
+    def hoverEnterEvent(self, event) -> None:
+        self.set_hovered(True)
         self.hovered.emit(self.system_id)
         super().hoverEnterEvent(event)
 
     def hoverLeaveEvent(self, event) -> None:
-        self._hover = False
-        self.update()
+        self.set_hovered(False)
         super().hoverLeaveEvent(event)
-
-    def mousePressEvent(self, event) -> None:
-        if event.button() == Qt.MouseButton.LeftButton:
-            self.activated.emit(self.system_id)
-        super().mousePressEvent(event)
 
 
 def _scene_font(pixel_size: int, *, bold: bool = False) -> QFont:

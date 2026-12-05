@@ -147,6 +147,41 @@ class MapSceneTest(unittest.TestCase):
             scene.node_item(300)._detail, "? · ?", "sem rota e sem segurança"
         )
 
+    def test_box_texts_fit_without_elision(self) -> None:
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QFont, QFontMetricsF
+
+        from eve_intel.map import styles
+
+        detail_font = QFont()
+        detail_font.setPixelSize(styles.BOX_JUMPS_FONT)
+        detail_metrics = QFontMetricsF(detail_font)
+        for text in ("home · -0.9", "16j · -1.0"):
+            self.assertEqual(
+                detail_metrics.elidedText(
+                    text, Qt.TextElideMode.ElideRight, styles.BOX_TEXT_WIDTH
+                ),
+                text,
+            )
+
+        half_h = BOX_H / 2.0
+        boxes = []
+        for size, bold, center_y in (
+            (styles.BOX_NAME_FONT, True, styles.BOX_NAME_Y),
+            (styles.BOX_JUMPS_FONT, False, styles.BOX_JUMPS_Y),
+        ):
+            font = QFont()
+            font.setPixelSize(size)
+            font.setBold(bold)
+            metrics = QFontMetricsF(font)
+            baseline = center_y + (metrics.ascent() - metrics.descent()) / 2.0
+            top = baseline - metrics.ascent()
+            bottom = baseline + metrics.descent()
+            self.assertGreaterEqual(top, -half_h)   # dentro da caixa
+            self.assertLessEqual(bottom, half_h)
+            boxes.append((top, bottom))
+        self.assertLessEqual(boxes[0][1], boxes[1][0], "linhas não se sobrepõem")
+
     def test_selection_and_hover_highlight_the_box(self) -> None:
         from PySide6.QtCore import QEvent
         from PySide6.QtWidgets import QGraphicsSceneHoverEvent
@@ -284,51 +319,13 @@ class MapSceneTest(unittest.TestCase):
         item = scene.node_item(102)
         self.assertEqual(item._zoom, 2.0)
 
-    def test_click_near_the_box_border_activates_the_system(self) -> None:
-        from PySide6.QtCore import QEvent, QPointF, Qt
-        from PySide6.QtWidgets import QGraphicsSceneMouseEvent
+    def test_box_shape_covers_the_border(self) -> None:
+        from PySide6.QtCore import QPointF
 
         scene, _ = self._scene()
         item = scene.node_item(102)
-        self.assertIsNotNone(item)
         local = QPointF(BOX_W / 2.0 - 3.0, 0.0)
-        # o ponto está longe do centro, mas dentro da caixa
         self.assertTrue(item.shape().contains(local))
-
-        received: list[int] = []
-        scene.system_activated.connect(received.append)
-        event = QGraphicsSceneMouseEvent(QEvent.Type.GraphicsSceneMousePress)
-        event.setScenePos(item.pos() + local)
-        event.setButton(Qt.MouseButton.LeftButton)
-        event.setButtons(Qt.MouseButton.LeftButton)
-        scene.mousePressEvent(event)
-        self.assertEqual(received, [102])
-
-    def test_click_inside_a_box_with_a_gate_line_below_still_activates(self) -> None:
-        # a linha do stargate passa por baixo da caixa e não rouba o clique
-        from PySide6.QtCore import QEvent, QPointF, Qt
-        from PySide6.QtWidgets import QGraphicsSceneMouseEvent
-
-        scene, _ = self._scene()
-        line = next(edge for edge in scene._edges if 101 in (edge.from_id, edge.to_id))
-        other_id = line.to_id if line.from_id == 101 else line.from_id
-        home = scene.node_item(101)
-        other = scene.node_item(other_id)
-        direction = other.pos() - home.pos()
-        length = (direction.x() ** 2 + direction.y() ** 2) ** 0.5
-        point = home.pos() + QPointF(
-            direction.x() / length * 10.0,
-            direction.y() / length * 10.0,
-        )
-
-        received: list[int] = []
-        scene.system_activated.connect(received.append)
-        event = QGraphicsSceneMouseEvent(QEvent.Type.GraphicsSceneMousePress)
-        event.setScenePos(point)
-        event.setButton(Qt.MouseButton.LeftButton)
-        event.setButtons(Qt.MouseButton.LeftButton)
-        scene.mousePressEvent(event)
-        self.assertEqual(received, [101])
 
     def test_scene_rect_covers_the_boxes_and_the_pulse_ring(self) -> None:
         from eve_intel.map import styles
@@ -448,6 +445,9 @@ class MapViewTest(unittest.TestCase):
         self.view.show()
 
     def tearDown(self) -> None:
+        self.view.close()
+        self.view.deleteLater()
+        self._app.processEvents()
         self.database.close()
 
     def test_auto_fit_until_user_zooms(self) -> None:
@@ -621,20 +621,234 @@ class MapViewTest(unittest.TestCase):
         )
         self.assertIs(self.view._node_item_at(view_pos), home)
 
-    def test_node_click_emits_activated(self) -> None:
-        from PySide6.QtCore import QEvent, Qt
-        from PySide6.QtWidgets import QGraphicsSceneMouseEvent
+    def test_click_on_box_emits_activated_once(self) -> None:
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
 
+        self.view.fit_to_bounds()
+        self._app.processEvents()
         item = self.scene.node_item(102)
+        pos = self.view.viewport().mapFrom(
+            self.view, self.view.mapFromScene(item.scenePos())
+        )
         received: list[int] = []
-        item.activated.connect(received.append)
+        self.scene.system_activated.connect(received.append)
+        QTest.mouseClick(self.view.viewport(), Qt.MouseButton.LeftButton, pos=pos)
+        self._app.processEvents()
+        self.assertEqual(received, [102], "um clique = um sinal")
 
-        # o framework entrega QGraphicsSceneMouseEvent a QGraphicsItem
-        event = QGraphicsSceneMouseEvent(QEvent.Type.GraphicsSceneMousePress)
-        event.setButton(Qt.MouseButton.LeftButton)
-        event.setButtons(Qt.MouseButton.LeftButton)
-        item.mousePressEvent(event)
-        self.assertEqual(received, [102])
+    def test_click_on_box_over_a_gate_line_still_activates_once(self) -> None:
+        from PySide6.QtCore import QPointF, Qt
+        from PySide6.QtTest import QTest
+
+        self.view.fit_to_bounds()
+        self._app.processEvents()
+        line = next(edge for edge in self.scene._edges if 101 in (edge.from_id, edge.to_id))
+        other_id = line.to_id if line.from_id == 101 else line.from_id
+        home = self.scene.node_item(101)
+        other = self.scene.node_item(other_id)
+        direction = other.pos() - home.pos()
+        length = (direction.x() ** 2 + direction.y() ** 2) ** 0.5
+        point = home.pos() + QPointF(
+            direction.x() / length * 10.0,
+            direction.y() / length * 10.0,
+        )
+        pos = self.view.viewport().mapFrom(
+            self.view, self.view.mapFromScene(point)
+        )
+        received: list[int] = []
+        self.scene.system_activated.connect(received.append)
+        QTest.mouseClick(self.view.viewport(), Qt.MouseButton.LeftButton, pos=pos)
+        self._app.processEvents()
+        self.assertEqual(received, [101])
+
+
+@unittest.skipUnless(HAS_QT, "PySide6 ausente")
+class MapViewNearestTest(unittest.TestCase):
+    """Alvo por clique/hover/contexto: caixa ou sistema a até 40 px de tela.
+
+    A cena sintética tem caixas em x = 0 (id 1), 100 (id 2) e 300 (id 3),
+    com y = 0; a view recebe zoom explícito para provar que o alcance é em
+    pixels de tela, não em unidades de cena.
+    """
+
+    def setUp(self) -> None:
+        from PySide6.QtWidgets import QApplication
+
+        from eve_intel.map.items import SystemNodeItem
+        from eve_intel.map.renderer import LayoutNode
+        from eve_intel.map.scene import MapScene
+        from eve_intel.map.view import MapView
+
+        self._app = QApplication.instance() or QApplication([])
+        self.scene = MapScene()
+        self.items: dict[int, object] = {}
+        for system_id, x in ((1, 0.0), (2, 100.0), (3, 300.0)):
+            node = LayoutNode(
+                system_id=system_id,
+                name=f"S{system_id}",
+                region_id=1,
+                x=0.0,
+                y=0.0,
+                security=0.9,
+                distance=system_id,
+                is_home=system_id == 1,
+            )
+            item = SystemNodeItem(node, (x, 0.0))
+            self.scene.addItem(item)
+            self.scene._nodes[system_id] = item
+            self.items[system_id] = item
+        self.scene.setSceneRect(-160.0, -120.0, 620.0, 240.0)
+        self.view = MapView(self.scene)
+        self.view.resize(800, 600)
+        self.view.auto_fit = False
+        self.view.show()
+        self._app.processEvents()
+        self.received: list[int] = []
+        self.scene.system_activated.connect(self.received.append)
+
+    def tearDown(self) -> None:
+        self.view.close()
+        self.view.deleteLater()
+
+    def _set_zoom(self, zoom: float, center_x: float = 0.0) -> None:
+        from PySide6.QtCore import QPointF
+
+        self.view.resetTransform()
+        self.view.scale(zoom, zoom)
+        self.view.centerOn(QPointF(center_x, 0.0))
+        self._app.processEvents()
+
+    def _viewport_point(self, scene_point):
+        return self.view.viewport().mapFrom(
+            self.view, self.view.mapFromScene(scene_point)
+        )
+
+    def _click(self, scene_point) -> list[int]:
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+
+        self.received.clear()
+        QTest.mouseClick(
+            self.view.viewport(),
+            Qt.MouseButton.LeftButton,
+            pos=self._viewport_point(scene_point),
+        )
+        self._app.processEvents()
+        return list(self.received)
+
+    def test_click_within_40_px_activates_the_nearest_at_any_zoom(self) -> None:
+        from PySide6.QtCore import QPointF
+
+        for zoom in (0.75, 1.0, 2.0):
+            self._set_zoom(zoom)
+            # 30 px de tela à esquerda da caixa 1 (que termina em x = -46)
+            point = QPointF(-46.0 - 30.0 / zoom, 0.0)
+            self.assertEqual(self._click(point), [1], f"zoom {zoom}")
+
+    def test_click_beyond_40_px_activates_nothing_at_any_zoom(self) -> None:
+        from PySide6.QtCore import QPointF
+
+        for zoom in (0.75, 1.0, 2.0):
+            self._set_zoom(zoom)
+            # 45 px de tela à esquerda da caixa 1; id 2 está longe demais
+            point = QPointF(-46.0 - 45.0 / zoom, 0.0)
+            self.assertEqual(self._click(point), [], f"zoom {zoom}")
+
+    def test_between_two_boxes_the_nearest_wins(self) -> None:
+        from PySide6.QtCore import QPointF
+
+        # caixa 1 termina em x = 46; caixa 2 começa em x = 54
+        for zoom in (0.75, 1.0, 2.0):
+            self._set_zoom(zoom)
+            self.assertEqual(self._click(QPointF(48.0, 0.0)), [1], f"zoom {zoom}")
+            self.assertEqual(self._click(QPointF(52.0, 0.0)), [2], f"zoom {zoom}")
+
+    def test_click_on_the_box_emits_once(self) -> None:
+        from PySide6.QtCore import QPointF
+
+        self._set_zoom(1.0)
+        self.assertEqual(self._click(QPointF(100.0, 0.0)), [2])
+
+    def test_drag_does_not_activate(self) -> None:
+        from PySide6.QtCore import QPoint, QPointF, Qt
+        from PySide6.QtTest import QTest
+
+        self._set_zoom(1.0)
+        start = self._viewport_point(QPointF(-76.0, 0.0))   # 30 px à esquerda
+        end = start + QPoint(30, 0)
+        self.received.clear()
+        QTest.mousePress(self.view.viewport(), Qt.MouseButton.LeftButton, pos=start)
+        QTest.mouseMove(self.view.viewport(), end)
+        QTest.mouseRelease(self.view.viewport(), Qt.MouseButton.LeftButton, pos=end)
+        self._app.processEvents()
+        self.assertEqual(self.received, [])
+
+    def test_hover_highlights_the_near_box_and_uses_a_hand_cursor(self) -> None:
+        from PySide6.QtCore import QPointF, Qt
+        from PySide6.QtTest import QTest
+
+        self._set_zoom(1.0)
+        far = self._viewport_point(QPointF(-150.0, 0.0))
+        QTest.mouseMove(self.view.viewport(), far)
+        self._app.processEvents()
+        self.assertFalse(self.items[1]._hover)
+
+        near = self._viewport_point(QPointF(-66.0, 0.0))   # 20 px à esquerda
+        QTest.mouseMove(self.view.viewport(), near)
+        self._app.processEvents()
+        self.assertTrue(self.items[1]._hover)
+        self.assertEqual(
+            self.view.viewport().cursor().shape(), Qt.CursorShape.PointingHandCursor
+        )
+        self.assertEqual(
+            self.view.cursor().shape(), Qt.CursorShape.PointingHandCursor
+        )
+
+        QTest.mouseMove(self.view.viewport(), far)
+        self._app.processEvents()
+        self.assertFalse(self.items[1]._hover)
+        self.assertEqual(
+            self.view.viewport().cursor().shape(), Qt.CursorShape.OpenHandCursor
+        )
+
+    def test_hover_clears_when_leaving_the_map(self) -> None:
+        from PySide6.QtCore import QEvent, QPointF
+        from PySide6.QtTest import QTest
+
+        self._set_zoom(1.0)
+        far = self._viewport_point(QPointF(-150.0, 0.0))
+        QTest.mouseMove(self.view.viewport(), far)
+        self._app.processEvents()
+        near = self._viewport_point(QPointF(-66.0, 0.0))
+        QTest.mouseMove(self.view.viewport(), near)
+        self._app.processEvents()
+        self.assertTrue(self.items[1]._hover)
+
+        self.view.leaveEvent(QEvent(QEvent.Type.Leave))
+        self._app.processEvents()
+        self.assertFalse(self.items[1]._hover)
+
+    def test_context_menu_near_a_box_targets_that_system(self) -> None:
+        from PySide6.QtCore import QPoint, QPointF
+        from PySide6.QtGui import QContextMenuEvent
+
+        class FakeMenu:
+            def exec(self, *args) -> None:
+                pass
+
+        self._set_zoom(1.0)
+        opened: list[int] = []
+
+        def build_menu(item):
+            opened.append(item.system_id)
+            return FakeMenu()
+
+        self.view._build_node_menu = build_menu
+        pos = self._viewport_point(QPointF(-66.0, 0.0))   # 20 px à esquerda
+        event = QContextMenuEvent(QContextMenuEvent.Reason.Mouse, pos, QPoint(0, 0))
+        self.view.contextMenuEvent(event)
+        self.assertEqual(opened, [1])
 
 
 if __name__ == "__main__":
