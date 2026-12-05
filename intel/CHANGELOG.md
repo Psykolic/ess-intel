@@ -5,6 +5,12 @@ Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 ## [Não lançado]
 
 ### Adicionado
+- **Janela embutida no app conjunto (ESS-Intel F4b):** `MainWindow` ganhou
+  `write_bridge_file=True` (repassado à `LivePipeline`), `embedded=False` (com
+  `True`, nem a criação nem `apply_config` chamam `apply_theme` no
+  `QApplication` e o mínimo de 1100×680 é removido para caber na aba) e o sinal
+  `live_round`, emitido a cada rodada para o dono do intel no ESS-Intel. Os
+  defaults preservam o comportamento do app avulso.
 - **Ponte em memória para o app conjunto (ESS-Intel F4a):** `LiveRound` ganhou
   `bridge`, o último dict no schema de `build_bridge` montado pela rodada (regravado
   quando há alerta novo ou no heartbeat de 10 s, como antes; `None` antes da primeira

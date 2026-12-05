@@ -35,9 +35,11 @@ class MainWindow(QMainWindow):
     closed = Signal()
 
     def __init__(self, active_name: str | None = None, active_log: str | None = None,
-                 collect=None, parent: QWidget | None = None) -> None:
+                 collect=None, parent: QWidget | None = None,
+                 intel_source=None) -> None:
         super().__init__(parent)
         self.active_name, self.active_log, self._collect = active_name, active_log, collect
+        self._intel_source = intel_source
         self.setWindowTitle("ESS-Intel")
         self.setMinimumSize(800, 560)
         self.resize(1240, 860)
@@ -65,7 +67,8 @@ class MainWindow(QMainWindow):
         box.addWidget(self._header())
         self.stack = QStackedWidget()
         self.dashboard = DashboardPage(self.active_name, self.active_log, hours=hours,
-                                       collect=self._collect)
+                                       collect=self._collect,
+                                       intel_source=self._intel_source)
         self.dashboard.chips_changed.connect(self.set_chips)
         self.dashboard.add_member_requested.connect(self.open_esi_accounts)
         self.stack.addWidget(self.dashboard)

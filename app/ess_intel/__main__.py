@@ -38,6 +38,7 @@ def main(argv: list[str] | None = None) -> int:
     from PySide6.QtWidgets import QApplication
 
     from ess_intel import palette
+    from ess_intel.intel_service import IntelService
     from ess_intel.main_window import MainWindow
     from ess_intel.timer_window import TimerWindow
 
@@ -45,20 +46,26 @@ def main(argv: list[str] | None = None) -> int:
     app.setApplicationName("ESS-Intel")
     palette.load_fonts()
     sync = None if args.sem_personagem else pick_character(args.char)
-    window = TimerWindow(sync)
+    # F4b: o intel nasce com a abertura do app (não no primeiro F4). Ele pode
+    # não subir (avulso aberto, outra instância, falha no bootstrap); nesse
+    # caso a fonte lê a ponte em disco e o cronômetro segue como sempre.
+    intel = IntelService()
+    window = TimerWindow(sync, intel_source=intel.source,
+                         intel_beep=False if intel.owns_sound else None)
     main_window: list[MainWindow] = []
 
     def open_dashboard() -> None:
         # Uma janela principal só, criada no primeiro F4 e reaproveitada depois.
         if not main_window:
             name, log = (sync or {}).get("name"), (sync or {}).get("path")
-            main_window.append(MainWindow(name, log))
+            main_window.append(MainWindow(name, log, intel_source=intel.source))
             window.theme_changed.connect(lambda _n: main_window[0].apply_theme())
         main_window[0].open()
 
     def quit_all() -> None:
         if main_window:
             main_window[0].shutdown()
+        intel.shutdown()
         app.quit()
 
     window.dashboard_requested.connect(open_dashboard)

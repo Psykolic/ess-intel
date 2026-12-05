@@ -157,11 +157,17 @@ class TimerWindow(QtScheduleMixin, TimerEngineMixin, TimerSyncMixin, TimerCycleM
     theme_changed = Signal(str)
 
     def __init__(self, sync: dict | None, cfg: dict | None = None, *, start: bool = True,
+                 intel_source=None, intel_beep: bool | None = None,
                  parent: QWidget | None = None) -> None:
         QWidget.__init__(self, parent)
         self._init_schedule()
         cfg = _load_config() if cfg is None else cfg
-        self._init_engine_state(sync, cfg)
+        # F4b: o app conjunto injeta a leitura em memoria; quando a fonte diz
+        # que o intel roda dentro do app, o som é do intel (beep mudo sem
+        # tocar no valor salvo na config).
+        if intel_beep is None and getattr(intel_source, "owns_sound", False):
+            intel_beep = False
+        self._init_engine_state(sync, cfg, intel_source=intel_source, intel_beep=intel_beep)
         P.apply_theme(P.theme_from_config(cfg))
         self._drag_from: QPoint | None = None
         self.panel: Panel | None = None

@@ -16,9 +16,10 @@ from evetimer.ui.theme import _timer_color
 class Engine(FakeHost, TimerEngineMixin, TimerSyncMixin, TimerCycleMixin):
     """Cronômetro completo sobre o host falso (host antes dos mixins)."""
 
-    def __init__(self, sync=None, cfg=None, intel_source=None):
+    def __init__(self, sync=None, cfg=None, intel_source=None, intel_beep=None):
         FakeHost.__init__(self)
-        self._init_engine_state(sync, cfg or {}, intel_source=intel_source)
+        self._init_engine_state(sync, cfg or {}, intel_source=intel_source,
+                                intel_beep=intel_beep)
         self.persisted = 0
 
     def _restore_cycle(self):
@@ -91,6 +92,15 @@ class IntelSource(unittest.TestCase):
             engine = self._paint(Engine())
         self.assertGreaterEqual(reader.call_count, 1)
         self.assertEqual(engine._intel_text, "Intel: sem sinal")
+
+    def test_beep_can_be_muted_by_the_host_without_changing_config(self):
+        # O app conjunto com o intel dentro usa intel_beep=False: o som é do
+        # intel; a config salva (intel_bridge_beep) não é reescrita.
+        self.assertTrue(Engine(cfg={"intel_bridge_beep": True})._intel_beep)
+        self.assertFalse(Engine(cfg={"intel_bridge_beep": True},
+                                intel_beep=False)._intel_beep)
+        self.assertTrue(Engine(cfg={"intel_bridge_beep": False},
+                               intel_beep=True)._intel_beep)
 
     def test_source_exception_reads_as_off_and_keeps_polling(self):
         calls = []

@@ -13,7 +13,7 @@ from contextlib import suppress
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer, QUrl
+from PySide6.QtCore import Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QApplication,
@@ -63,6 +63,8 @@ MODE_LABELS = {
 class MainWindow(QMainWindow):
     """Janela unica do aplicativo."""
 
+    live_round = Signal(object)   # LiveRound de cada rodada do pipeline
+
     def __init__(
         self,
         prefs: Preferences,
@@ -71,11 +73,16 @@ class MainWindow(QMainWindow):
         *,
         live: bool = False,
         live_folder_resolver=None,
+        write_bridge_file: bool = True,
+        embedded: bool = False,
     ) -> None:
         """`live=True` processa os chatlogs dentro da janela (thread própria).
 
         Desligado por padrão para testes; `_run_gui` liga. `live_folder_resolver`
         substitui a pasta padrão do cliente EVE (testes nunca tocam a real).
+        No app conjunto (F4b), `write_bridge_file=False` lê a ponte em memória e
+        `embedded=True` impede que a janela aplique tema no QApplication do app;
+        cada rodada ainda sai por `live_round`.
         """
         super().__init__(parent)
         self._prefs = prefs
@@ -87,9 +94,12 @@ class MainWindow(QMainWindow):
         self._map_data: MapData | None = None
         self._selected_id: int | None = None
         self._mode = prefs.map_mode
+        self._write_bridge_file = write_bridge_file
+        self._embedded = embedded
 
         self.setWindowTitle(self._window_title())
-        self.setMinimumSize(1100, 680)
+        if not embedded:   # embutida na aba do app, cabe na janela de 800 px
+            self.setMinimumSize(1100, 680)
         self.resize(1400, 860)
 
         self._build_widgets()
@@ -508,7 +518,10 @@ class MainWindow(QMainWindow):
                 folder = None
             self._pilot = PilotLog(folder)
         self._live = LiveController(
-            lambda: LivePipeline(self._db_path, self._prefs, folder_resolver=resolver),
+            lambda: LivePipeline(
+                self._db_path, self._prefs, folder_resolver=resolver,
+                write_bridge_file=self._write_bridge_file,
+            ),
             parent=self,
         )
         self._live.round_done.connect(self.on_live_round)
@@ -533,6 +546,7 @@ class MainWindow(QMainWindow):
             if result.timings:   # feed já atualizado: mede append → tela
                 self._pilot.record_shown(result.timings, now)
             self._pilot.record_ignored(result.ignored, now)
+        self.live_round.emit(result)
 
     def _reconfigure_live(self) -> None:
         if self._live is not None:
@@ -712,7 +726,9 @@ class MainWindow(QMainWindow):
             self.map_scene.set_reduced_motion(self._prefs.reduced_motion)
         self._sync_radar()
         self._reconfigure_live()
-        if "theme" in result.changed_fields:
+        if "theme" in result.changed_fields and not self._embedded:
+            # No app conjunto o tema é do ESS-Intel: a janela embutida nunca
+            # toca no QApplication (F4b).
             from .theme import apply_theme
 
             apply_theme(QApplication.instance(), self._prefs.theme)

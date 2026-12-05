@@ -314,12 +314,15 @@ class DashboardPage(QtScheduleMixin, QWidget):
     def __init__(self, active_name: str | None = None, active_log: str | None = None,
                  hours: int | None = None,
                  collect: Callable[..., dict] | None = None,
-                 parent: QWidget | None = None) -> None:
+                 parent: QWidget | None = None,
+                 intel_source: Callable[[], tuple] | None = None) -> None:
         QWidget.__init__(self, parent)
         self._init_schedule()
         self.active_name, self.active_log = active_name, active_log
         self.hours = dm.saved_hours() if hours is None else hours
         self._collect = collect or dm.collect
+        # F4b: com o intel no app a ponte vem em memória; None = arquivo-ponte.
+        self._intel_source = intel_source
         self._queue: queue.Queue = queue.Queue()
         self._gen = 0
         self.loading = False
@@ -753,11 +756,12 @@ class DashboardPage(QtScheduleMixin, QWidget):
             card.set("…", "")
         collect, q = self._collect, self._queue
         name, log = self.active_name, self.active_log
+        intel_source = self._intel_source
 
         def worker() -> None:
             try:
                 raw = collect(hours, name, log, index=index, progress=progress)
-                bridge = read_bridge()
+                bridge = read_bridge() if intel_source is None else intel_source()
                 q.put((gen, raw, bridge, None))
             except Exception as exc:  # erro vira texto no rodapé, nunca trava a tela
                 q.put((gen, None, None, f"{type(exc).__name__}: {exc}"))

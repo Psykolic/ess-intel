@@ -71,10 +71,11 @@ class TimerEngineMixin:
     """Estado e agenda do cronômetro, sem widget."""
 
     # --- estado -----------------------------------------------------------
-    def _init_engine_state(self, sync, cfg, intel_source=None):
+    def _init_engine_state(self, sync, cfg, intel_source=None, intel_beep=None):
         # Fonte do intel: chamavel sem argumentos que devolve a mesma tripla de
         # ``read_bridge``. ``None`` = le o arquivo-ponte (avulso); o app conjunto
-        # injeta a leitura em memoria (F4b).
+        # injeta a leitura em memoria (F4b). ``intel_beep`` só substitui a config
+        # quando o intel roda dentro do app (o som é dele; a config não muda).
         self.intel_source = intel_source
         self.sync_info = sync
         self.char_name = sync["name"] if sync else None
@@ -122,7 +123,8 @@ class TimerEngineMixin:
         self._intel_queue = queue.Queue()
         self._intel_inflight = False
         self._intel_monitor = IntelMonitor()
-        self._intel_beep = bool(cfg.get("intel_bridge_beep", False))
+        self._intel_beep = (bool(cfg.get("intel_bridge_beep", False))
+                            if intel_beep is None else bool(intel_beep))
         self.visual_mode = cfg.get("visual_mode", "full")
         if self.visual_mode not in VISUAL_MODES: self.visual_mode = "full"
         self._cycle_mode = cfg.get("cycle_mode", "log_wallet")
