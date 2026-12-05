@@ -55,11 +55,14 @@ corte da F5** — não quebre o Tk nem o intel standalone durante a migração.
 
 ## Estado atual (05/12/2026)
 
-- **`main` = `c6491be`**: F3b completa no código (PRs #9, #11–#17). Toda
+- **`main` = `61b5244`**: F3b completa no código (PRs #9, #11–#17) + lançador
+  `.pyw` da prévia (PR #19). Toda
   implementação sai da esteira (branches `agent/ess-intel-…`), a partir da
   `main`; o cockpit revisa, roda o verify, espera a CI e faz o merge.
-- Prévia publicada: `/dev/pacotes/ess-intel-9.0-preview-f3b2.zip`
-  (05/12, aguardando teste do dono na VM).
+- Prévia publicada: `/dev/pacotes/ess-intel-9.0-preview-f3b3.zip`
+  (05/12, abre por `ESS-Intel.pyw`; testada de ponta a ponta no Linux;
+  aguardando teste do dono no Windows). A f3b2 não abria (`.bat` quebrado) e
+  está marcada SUBSTITUÍDA no painel.
 - Árvore limpa. Remote: `https://192.168.18.24:3000/ess/ess-intel.git`.
 
 | Fase | Entrega | Situação |
@@ -94,8 +97,14 @@ tooltip ("chega na F4" / "em breve").
    janela Tk por Gamelog.
 7. Fixar a janela principal no topo — **feito** (PR #15; config
    `main_window_on_top`).
-8. Prévia no painel — **publicada** (`ess-intel-9.0-preview-f3b2.zip`);
-   falta o teste do dono na VM. Depois: F4.
+8. Prévia no painel — **publicada** (`ess-intel-9.0-preview-f3b3.zip`);
+   falta o teste do dono no Windows. Depois: F4.
+
+Pendências conhecidas: o `ESS-Intel.pyw` não repassa `--char`/
+`--sem-personagem` ao relançar no `.venv` (README da prévia orienta pelo
+prompt; ajuste pequeno para a esteira, se o dono quiser). Montar prévia:
+`python3 app/tools/build_preview.py SAIDA.zip --readme README.txt` (o
+lançador entra sozinho).
 
 Fora da checklist: faixa de radar do intel com 6 posições (topo/base ×
 esquerda/centro/direita), pedido do dono 05/12 — feita em `intel/` (PR #16) e
