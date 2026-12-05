@@ -1,4 +1,4 @@
-# Mapa do intel em hexágonos — desenho (aguardando aprovação do dono)
+# Mapa do intel em hexágonos — desenho (aprovado pelo dono em 05/12)
 
 ## Intenção
 Queixa do dono: o layout atual dificulta selecionar sistemas com o mouse, e os nomes

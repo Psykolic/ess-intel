@@ -64,8 +64,8 @@ corte da F5** — não quebre o Tk nem o intel standalone durante a migração.
 - **Em desenho:** novo mapa do intel (pedido do dono: clique nos sistemas difícil,
   nomes pouco legíveis; referência em grade hexagonal). Exemplos em
   `/dev/pacotes/ess-intel-mapa-exemplos.html`; o dono escolheu **A (casas vizinhas)**.
-  Desenho em `docs/superpowers/specs/2026-12-05-mapa-hexagonal-design.md`, aguardando
-  aprovação. Não implementar antes.
+  Desenho em `docs/superpowers/specs/2026-12-05-mapa-hexagonal-design.md`, **aprovado**
+  em execução pela esteira (plano em `docs/superpowers/plans/2026-12-05-mapa-hexagonal.md`).
 - Árvore limpa. Remote: `https://192.168.18.24:3000/ess/ess-intel.git`.
 
 | Fase | Entrega | Situação |
