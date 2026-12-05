@@ -5,7 +5,10 @@ Regra do dono (05/12/2026): pacote = arquivos indispensáveis + README; nada de
 desenvolvimento. A lista vem do grafo de imports (AST) a partir de
 ``ess_intel/__main__.py``, mais as fontes (com licenças), o lançador e o README.
 
-Uso: python app/tools/build_preview.py SAIDA.zip [--readme README.txt] [--launcher X.bat]
+O lançador é sempre ``app/launcher/ESS-Intel.pyw`` e vai para a raiz do pacote
+(``ESS-Intel-preview/ESS-Intel.pyw``) — nunca um ``.bat``/``.cmd``.
+
+Uso: python app/tools/build_preview.py SAIDA.zip --readme README.txt
 """
 
 from __future__ import annotations
@@ -19,6 +22,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 ROOTS = (REPO / "app", REPO / "ess", REPO / "intel")
 ENTRY = REPO / "app" / "ess_intel" / "__main__.py"
+LAUNCHER = REPO / "app" / "launcher" / "ESS-Intel.pyw"
 PACKAGE_NAME = "ESS-Intel-preview"
 
 
@@ -84,10 +88,11 @@ def package_files() -> list[tuple[Path, str]]:
     return files
 
 
-def build(out: Path, readme: Path, launcher: Path) -> list[str]:
+def build(out: Path, readme: Path) -> list[str]:
     names = []
+    entries = package_files() + [(readme, "README.txt"), (LAUNCHER, LAUNCHER.name)]
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zf:
-        for path, arc in package_files() + [(readme, "README.txt"), (launcher, launcher.name)]:
+        for path, arc in entries:
             zf.write(path, f"{PACKAGE_NAME}/{arc}")
             names.append(arc)
     return names
@@ -97,9 +102,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("out", type=Path)
     parser.add_argument("--readme", type=Path, required=True)
-    parser.add_argument("--launcher", type=Path, required=True)
     args = parser.parse_args(argv)
-    names = build(args.out, args.readme, args.launcher)
+    names = build(args.out, args.readme)
     print(f"{args.out}: {len(names)} arquivos")
     return 0
 

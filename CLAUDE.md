@@ -165,6 +165,8 @@ o app termina com o cronômetro). F8/F9/Esc: partida/parada e compacto.
 
 ## Armadilhas (não reaprender do zero)
 
+- Lançador de prévia/pacote é sempre `.pyw` (`app/launcher/ESS-Intel.pyw`), nunca `.bat` —
+  regra do dono 05/12/2026; um `.bat` quebrou a prévia f3b2.
 - `ess/evetimer/core` e `services` **não importam** PySide6/tkinter nem
   `evetimer.ui`; a UI fala com o motor pelo protocolo `CycleHost`
   (`after`/`_status`/`_show_confidence`…) e papéis de cor. Nenhuma regra do

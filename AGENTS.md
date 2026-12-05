@@ -52,3 +52,5 @@ timer em janela pequena separada sempre no topo, **design novo unificado** (apro
    closures de thread se destrói com `deleteLater` ao fechar (senão o GC pode coletá-la numa thread de
    trabalho e derrubar o processo). Testes do app rodam offscreen e não usam rede nem o cofre real.
 8. Nunca `git push`, nunca tag, nunca mexer em `.forgejo/` (o dispatch recusa o diff).
+9. Lançador de prévia/pacote é sempre `.pyw` (`app/launcher/ESS-Intel.pyw`), nunca `.bat` —
+   regra do dono 05/12/2026; um `.bat` quebrou a prévia f3b2.
