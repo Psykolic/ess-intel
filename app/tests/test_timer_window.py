@@ -5,10 +5,11 @@ from __future__ import annotations
 import time
 
 import pytest
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QShortcut
 from PySide6.QtTest import QTest
 
-from ess_intel.timer_window import ULTRA_HEIGHT, WIDTH, TimerWindow
+from ess_intel.timer_window import RELOAD_TIP, ULTRA_HEIGHT, WIDTH, TimerWindow
 from evetimer.config.constants import TOTAL_SECONDS
 from evetimer.core.timer import TimerCycleMixin
 from evetimer.services.cycle_host import FakeHost
@@ -225,6 +226,65 @@ def test_reload_button_only_with_character(qapp):
     assert synced.reload_btn is not None
     assert synced.reload_btn.accessibleName() == "Reload: payout recebido"
     synced.close()
+
+
+@pytest.mark.parametrize("theme", ["claro", "escuro"])
+def test_ultra_has_compact_buttons_and_time_fits(qapp, theme, monkeypatch):
+    # Relógio fixo: no Windows o monotônico pode não avançar entre as duas
+    # leituras e (t+9.9)-t vira 9.900000000000002 ("00:10.0"). Com 9.85 o
+    # arredondamento para cima ainda mostra "00:09.9" mesmo com o erro.
+    now = 1000.0
+    monkeypatch.setattr("ess_intel.timer_window.time.monotonic", lambda: now)
+    window = make(qapp, "ultra", sync={"name": "Piloto", "path": None}, theme=theme)
+    assert (window.width(), window.height()) == (WIDTH["ultra"], ULTRA_HEIGHT)
+    assert window.start_btn is not None
+    assert window.start_btn.focusPolicy() == Qt.FocusPolicy.NoFocus
+    assert window.reload_btn is not None
+    assert window.reload_btn.focusPolicy() == Qt.FocusPolicy.NoFocus
+    assert window.reload_btn.accessibleName() == "Reload: payout recebido"
+    assert window.reload_btn.toolTip() == RELOAD_TIP
+    assert window.dashboard_btn is None
+
+    # "00:09.9" é o texto mais largo: cabe sem encostar no ponto nem nos botões.
+    window.running = True
+    window.remaining = 9
+    window._deadline = now + 9.85
+    window._render()
+    qapp.processEvents()
+    shown = window.time_label.text()
+    assert shown == "00:09.9"
+    assert window.time_label.width() >= window.time_label.fontMetrics().horizontalAdvance(shown)
+    assert window.time_label.geometry().right() < window.confidence_label.geometry().left()
+    assert window.confidence_label.geometry().right() < window.start_btn.geometry().left()
+    assert window.start_btn.geometry().right() < window.reload_btn.geometry().left()
+    assert window.reload_btn.geometry().right() <= window.panel.contentsRect().right()
+    window.close()
+
+
+def test_ultra_buttons_keep_state_and_reload_needs_character(qapp, monkeypatch):
+    monkeypatch.setattr("ess_intel.timer_window.update_config", lambda **kw: None)
+    manual = make(qapp, "ultra")
+    assert manual.start_btn is not None
+    assert manual.reload_btn is None
+    manual.close()
+
+    window = make(qapp, "ultra", sync={"name": "Piloto", "path": None})
+    window.start_btn.click()
+    qapp.processEvents()
+    assert window.running
+    for change in (lambda: window._set_visual("full"),
+                   lambda: window._set_visual("ultra"),
+                   lambda: window._set_theme("escuro")):
+        change()
+        qapp.processEvents()
+        assert window.start_btn.accessibleName() == "Pausar"
+        assert window.start_btn.text() == "❚❚"
+    assert window.width() == WIDTH["ultra"]
+    window.start_btn.click()
+    qapp.processEvents()
+    assert not window.running
+    assert window.start_btn.accessibleName() == "Iniciar"
+    window.close()
 
 
 def test_wallet_phase_suffix_on_status(qapp):

@@ -5,8 +5,9 @@ Sempre no topo, sem moldura do sistema, três modos (design aprovado):
 - ``full``    — 280 px: título, selo de confiança, tempo grande, barra, status,
   linha de intel (só quando há alerta) e botões;
 - ``compact`` — 216 px: tempo, selo curto, barra, intel e botões;
-- ``ultra``   — 156×52: só o tempo e um ponto de confiança; intel ativo pinta
-  a borda esquerda de vermelho; o tooltip traz o status completo.
+- ``ultra``   — 220×52: tempo, ponto de confiança e os botões iniciar/pausar e
+  reload (quando há personagem); intel ativo pinta a borda esquerda de vermelho;
+  o tooltip traz o status completo.
 
 Toda regra de ciclo/payout/Wallet vem do motor do ESS (``TimerEngineMixin`` +
 ``TimerSyncMixin`` + ``TimerCycleMixin``); esta classe só desenha e agenda.
@@ -53,7 +54,7 @@ from evetimer.services.timer_engine import (
 from . import palette as P
 from .qt_host import QtScheduleMixin
 
-WIDTH = {"full": 280, "compact": 216, "ultra": 156}
+WIDTH = {"full": 280, "compact": 216, "ultra": 220}
 ULTRA_HEIGHT = 52
 RELOAD_TIP = ("Reload: clique assim que o aviso de payout aparecer no jogo para ajustar o "
               "cronômetro. O primeiro ciclo pode ter 2 a 3 min de diferença; o ESI não serve "
@@ -252,24 +253,31 @@ class TimerWindow(QtScheduleMixin, TimerEngineMixin, TimerSyncMixin, TimerCycleM
         label.setVisible(False)
         return label
 
-    def _buttons(self, height: int, with_dashboard: bool) -> QHBoxLayout:
+    def _buttons(self, height: int, with_dashboard: bool,
+                 compact: bool = False) -> QHBoxLayout:
         row = QHBoxLayout()
         row.setSpacing(6)
         self.start_btn = QPushButton()
         self.start_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)   # teclado: F8/F9
         self.start_btn.setFixedHeight(height)
+        if compact:
+            self.start_btn.setFixedWidth(24)
         self.start_btn.clicked.connect(self.toggle)
-        row.addWidget(self.start_btn, 1 if not with_dashboard else 0)
+        row.addWidget(self.start_btn, 0 if compact else (1 if not with_dashboard else 0))
         if self.sync_info:
             self.reload_btn = QPushButton("⟳")
             self.reload_btn.setAccessibleName("Reload: payout recebido")
             self.reload_btn.setToolTip(RELOAD_TIP)
             self.reload_btn.setFixedHeight(height)
+            if compact:
+                self.reload_btn.setFixedWidth(24)
             self.reload_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-            self.reload_btn.setStyleSheet(_button_style(P.BUTTON, P.BUTTON_BORDER)
-                                          + f"QPushButton{{color:{P.SYNC_TEXT};font-size:16px}}")
+            self.reload_btn.setStyleSheet(
+                _button_style(P.BUTTON, P.BUTTON_BORDER)
+                + f"QPushButton{{color:{P.SYNC_TEXT};font-size:{13 if compact else 16}px}}"
+                + ("QPushButton{padding:0}" if compact else ""))
             self.reload_btn.clicked.connect(self._reload_timer)
-            row.addWidget(self.reload_btn, 1 if not with_dashboard else 0)
+            row.addWidget(self.reload_btn, 0 if compact else (1 if not with_dashboard else 0))
         if with_dashboard:
             self.dashboard_btn = QPushButton("Dashboard")
             self.dashboard_btn.setFixedHeight(height)
@@ -331,11 +339,13 @@ class TimerWindow(QtScheduleMixin, TimerEngineMixin, TimerSyncMixin, TimerCycleM
     def _build_ultra(self) -> None:
         box = QHBoxLayout(self.panel)
         box.setContentsMargins(12, 0, 12, 0)
+        box.setSpacing(6)
         self.time_label = self._label("20:00", P.MONO_FONT, 28, 700, P.TIME)
         box.addWidget(self.time_label, 1)
         self.confidence_label = QLabel()
         self.confidence_label.setFixedSize(8, 8)
         box.addWidget(self.confidence_label)
+        box.addLayout(self._buttons(24, with_dashboard=False, compact=True))
         self.panel.setToolTip(self._status_details())
 
     def _initial_status_text(self) -> str:
@@ -421,8 +431,10 @@ class TimerWindow(QtScheduleMixin, TimerEngineMixin, TimerSyncMixin, TimerCycleM
         self.start_btn.setText("❚❚" if running else "▶")
         self.start_btn.setAccessibleName("Pausar" if running else "Iniciar")
         self.start_btn.setToolTip("Pausar (F9)" if running else "Iniciar (F8)")
+        compact = "padding:0" if self.visual_mode == "ultra" else ""
         self.start_btn.setStyleSheet(
-            _button_style(P.CYCLE) + f"QPushButton{{color:{P.ON_CYCLE};font-size:13px}}")
+            _button_style(P.CYCLE)
+            + f"QPushButton{{color:{P.ON_CYCLE};font-size:13px;{compact}}}")
 
     def _paint_intel(self) -> None:
         level = getattr(self, "_intel_level", "nada")

@@ -6,6 +6,18 @@ Datas em UTC.
 ## [Não lançado]
 
 ### Adicionado
+- **Botões de iniciar/pausar e reload no visual Ultra do cronômetro Qt
+  (ESS-Intel 9.0):** o Ultra deixa de ser só tempo e ponto de confiança e
+  ganha os mesmos botões dos outros visuais numa linha só: ▶/❚❚ (chama
+  `toggle`, com tooltip e nome acessível de `_set_running_style`) e o reload
+  ⟳ (`_reload_timer`, tooltip do payout), este só quando há personagem
+  (`sync_info`), sem botão Dashboard. Os botões são compactos (24 px) e sem
+  foco de teclado (F8/F9 continuam); a janela continua com
+  `ULTRA_HEIGHT` (52 px) e a largura passa de 156 para 220 px, só o necessário
+  para o tempo caber com décimos ("00:09.9"), o indicador e os dois botões nos
+  dois temas. Trocar visual/tema em tempo de execução mantém o estado
+  rodando/pausado. Ciclo, payout, Wallet, Tk e os visuais normal/compacto não
+  mudam.
 - **Tela de escolha de personagem ao iniciar (ESS-Intel 9.0):** sem `--char`
   e sem `--sem-personagem`, o app abre primeiro a tela de escolha (Qt, no
   lugar do `PickerFrame` do Tk) e só depois o cronômetro; o personagem
