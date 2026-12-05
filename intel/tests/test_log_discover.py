@@ -42,7 +42,7 @@ class DiscoveryTest(unittest.TestCase):
     def test_default_dir_points_to_windows_layout(self) -> None:
         path = default_chatlogs_dir()
         self.assertIsNotNone(path)
-        self.assertTrue(str(path).endswith("EVE/logs/Chatlogs"))
+        self.assertEqual(path.parts[-3:], ("EVE", "logs", "Chatlogs"))
 
     def test_parse_eve_timestamp(self) -> None:
         parsed = parse_eve_timestamp("2026.11.26 13:00:00")

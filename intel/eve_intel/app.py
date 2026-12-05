@@ -178,59 +178,62 @@ def main(argv: list[str] | None = None) -> int:
     tables = database.init_schema(conn)
     log.info("banco: %s (%d tabelas)", db_file, len(tables))
 
-    # --- modos de manutencao ---------------------------------------------- #
-    if args.import_sde:
-        return _cmd_import_sde(conn, database, prefs, p_file, args)
+    # Todo caminho fecha o banco (no Windows um arquivo SQLite aberto impede
+    # apagar a pasta; vários _cmd_* retornavam sem fechar).
+    try:
+        # --- modos de manutencao ---------------------------------------------- #
+        if args.import_sde:
+            return _cmd_import_sde(conn, database, prefs, p_file, args)
 
-    if args.set_home:
-        return _cmd_set_home(conn, database, prefs, p_file, args.set_home)
+        if args.set_home:
+            return _cmd_set_home(conn, database, prefs, p_file, args.set_home)
 
-    if args.distance:
-        return _cmd_distance(conn, args.distance, prefs)
+        if args.distance:
+            return _cmd_distance(conn, args.distance, prefs)
 
-    if args.scan_logs:
-        return _cmd_scan_logs(conn, args.scan_logs, prefs)
+        if args.scan_logs:
+            return _cmd_scan_logs(conn, args.scan_logs, prefs)
 
-    if args.process_logs:
-        return _cmd_process_logs(conn, database, prefs, args.process_logs, args.dry_run)
+        if args.process_logs:
+            return _cmd_process_logs(conn, database, prefs, args.process_logs, args.dry_run)
 
-    if args.poll_killboard:
-        return _cmd_poll_killboard(conn, database)
+        if args.poll_killboard:
+            return _cmd_poll_killboard(conn, database)
 
-    if args.kills:
-        return _cmd_kills(conn, database, args.kills)
+        if args.kills:
+            return _cmd_kills(conn, database, args.kills)
 
-    if args.dotlan_check or args.dotlan_import:
-        write = bool(args.dotlan_import)
-        target = args.dotlan_import if write else args.dotlan_check
-        return _cmd_dotlan_feed(conn, database, prefs, target, args.dotlan_file, write=write)
+        if args.dotlan_check or args.dotlan_import:
+            write = bool(args.dotlan_import)
+            target = args.dotlan_import if write else args.dotlan_check
+            return _cmd_dotlan_feed(conn, database, prefs, target, args.dotlan_file, write=write)
 
-    if args.dotlan:
-        return _cmd_dotlan_list(conn, database, args.dotlan)
+        if args.dotlan:
+            return _cmd_dotlan_list(conn, database, args.dotlan)
 
-    if args.print_config:
-        report = {
-            "version": __version__,
-            "paths": {
-                "prefs": str(p_file),
-                "db": str(db_file),
-                "logs_dir": str(logs_dir(create=False)),
-                "app_log": str(log_file) if log_file else None,
-            },
-            "prefs": prefs.to_json_dict(),
-            "sde": _sde_summary(conn),
-            "tables": tables,
-        }
-        print(json.dumps(report, indent=2, ensure_ascii=False))
+        if args.print_config:
+            report = {
+                "version": __version__,
+                "paths": {
+                    "prefs": str(p_file),
+                    "db": str(db_file),
+                    "logs_dir": str(logs_dir(create=False)),
+                    "app_log": str(log_file) if log_file else None,
+                },
+                "prefs": prefs.to_json_dict(),
+                "sde": _sde_summary(conn),
+                "tables": tables,
+            }
+            print(json.dumps(report, indent=2, ensure_ascii=False))
+            database.close()
+            return EXIT_OK
+
+        if args.init_db:
+            print(f"banco inicializado: {db_file} ({len(tables)} tabelas)")
+            database.close()
+            return EXIT_OK
+    finally:
         database.close()
-        return EXIT_OK
-
-    if args.init_db:
-        print(f"banco inicializado: {db_file} ({len(tables)} tabelas)")
-        database.close()
-        return EXIT_OK
-
-    database.close()
 
     # --- modo grafico ------------------------------------------------------ #
     return _run_gui(prefs, db_file)
