@@ -8,7 +8,7 @@ Configuração (em breve). As pílulas do cabeçalho refletem o estado real da
 from __future__ import annotations
 
 import shiboken6
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QHBoxLayout,
@@ -19,6 +19,8 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+
+from evetimer.config.storage import _load_config, update_config
 
 from . import __version__
 from . import palette as P
@@ -43,6 +45,9 @@ class MainWindow(QMainWindow):
         self.chips: dict[str, QLabel] = {}
         self._chip_on: dict[str, bool] = {}
         self.esi_dialog: EsiAccountsDialog | None = None
+        self._on_top = bool(_load_config().get("main_window_on_top", False))
+        if self._on_top:
+            self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
         self._build()
         QShortcut(QKeySequence("F5"), self, activated=lambda: self.dashboard.refresh())
         QShortcut(QKeySequence("Esc"), self, activated=self.close)
@@ -106,6 +111,15 @@ class MainWindow(QMainWindow):
             chip.setFont(P.font(P.TEXT_FONT, 12, 500))
             self.chips[key] = chip
             row.addWidget(chip)
+        self.on_top_btn = QPushButton("Fixar no topo")
+        self.on_top_btn.setCheckable(True)
+        self.on_top_btn.setChecked(self._on_top)
+        self.on_top_btn.setFixedHeight(32)
+        self.on_top_btn.setFont(P.font(P.TEXT_FONT, 13, 600))
+        self.on_top_btn.setToolTip("Manter a janela principal sempre por cima das outras")
+        self.on_top_btn.setStyleSheet(self._on_top_style(self._on_top))
+        self.on_top_btn.toggled.connect(self._set_on_top)
+        row.addWidget(self.on_top_btn)
         self.esi_btn = QPushButton("Contas ESI")
         self.esi_btn.setFixedHeight(32)
         self.esi_btn.setFont(P.font(P.TEXT_FONT, 13, 600))
@@ -115,6 +129,26 @@ class MainWindow(QMainWindow):
         self.esi_btn.clicked.connect(self.open_esi_accounts)
         row.addWidget(self.esi_btn)
         return bar
+
+    @staticmethod
+    def _on_top_style(on: bool) -> str:
+        border = P.SYNC if on else P.BUTTON_BORDER
+        color = P.TITLE if on else P.TEXT
+        return (f"QPushButton{{border-radius:6px;padding:0 12px;border:1px solid {border};"
+                f"background:{P.BUTTON};color:{color}}}QPushButton:hover{{border-color:{P.SYNC}}}")
+
+    def _set_on_top(self, on: bool) -> None:
+        """Liga/desliga o sempre no topo e guarda a escolha na config do ESS."""
+        on = bool(on)
+        self._on_top = on
+        self.on_top_btn.setStyleSheet(self._on_top_style(on))
+        update_config(main_window_on_top=on)
+        was_visible, state = self.isVisible(), self.windowState()
+        self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, on)   # esconde a janela
+        if was_visible:
+            self.show()
+            if state != Qt.WindowState.WindowNoState:
+                self.setWindowState(state)   # devolve minimizado/maximizado
 
     def open_esi_accounts(self) -> None:
         """Uma janela Contas ESI por vez; conectar/desconectar relê o dashboard."""

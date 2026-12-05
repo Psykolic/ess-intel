@@ -454,6 +454,65 @@ def test_missing_log_member_button_warns(qapp):
     page.close_page()
 
 
+def _stays_on_top(window):
+    return bool(window.windowFlags() & Qt.WindowType.WindowStaysOnTopHint)
+
+
+def test_on_top_button_starts_off_and_persists_each_click(qapp):
+    from evetimer.config.storage import _load_config, update_config
+
+    update_config(main_window_on_top=False)
+    window = MainWindow(collect=fake_collect())
+    btn = window.on_top_btn
+    assert not btn.isChecked() and not _stays_on_top(window)
+    assert btn.toolTip() == "Manter a janela principal sempre por cima das outras"
+    assert btn.height() == 32
+    assert window.esi_btn.parentWidget().layout().indexOf(btn) < \
+        window.esi_btn.parentWidget().layout().indexOf(window.esi_btn)
+    btn.click()
+    assert btn.isChecked() and _stays_on_top(window)
+    assert _load_config().get("main_window_on_top") is True
+    style = btn.styleSheet().lower()
+    assert P.SYNC.lower() in style and P.TITLE.lower() in style
+    btn.click()
+    assert not btn.isChecked() and not _stays_on_top(window)
+    assert _load_config().get("main_window_on_top") is False
+    window.shutdown()
+
+
+def test_saved_on_top_reopens_flagged_and_checked(qapp):
+    from evetimer.config.storage import update_config
+
+    update_config(main_window_on_top=False)
+    first = MainWindow(collect=fake_collect())
+    first.on_top_btn.click()
+    assert _stays_on_top(first)
+    again = MainWindow(collect=fake_collect())
+    assert again.on_top_btn.isChecked() and _stays_on_top(again)
+    again.on_top_btn.click()                        # devolve o padrão dos testes
+    assert not _stays_on_top(again)
+    first.on_top_btn.click()
+    first.shutdown()
+    again.shutdown()
+
+
+def test_theme_switch_keeps_on_top_state(qapp):
+    from evetimer.config.storage import update_config
+
+    update_config(main_window_on_top=False)
+    window = MainWindow(collect=fake_collect())
+    window.open()
+    assert wait_until(qapp, lambda: window.dashboard.last is not None)
+    window.on_top_btn.click()
+    assert _stays_on_top(window)
+    P.apply_theme("escuro")
+    window.apply_theme()
+    assert window.on_top_btn.isChecked() and _stays_on_top(window)
+    window.on_top_btn.click()                       # devolve o padrão dos testes
+    P.apply_theme(P.DEFAULT_THEME)
+    window.shutdown()
+
+
 def test_esi_button_opens_single_dialog(qapp, monkeypatch):
     import shiboken6
 
