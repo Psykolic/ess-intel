@@ -16,6 +16,7 @@ from PySide6.QtCore import QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QApplication,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -33,7 +34,9 @@ from PySide6.QtWidgets import (
 from evetimer.config.constants import WINDOW_OPTIONS
 from evetimer.config.storage import update_config
 from evetimer.services import dashboard_model as dm
+from evetimer.services import history
 from evetimer.services.intel_bridge import format_intel_line, read_bridge
+from evetimer.services.report import cycle_report
 
 from . import palette as P
 from .qt_host import QtScheduleMixin
@@ -188,6 +191,16 @@ class DashboardPage(QtScheduleMixin, QWidget):
             btn.clicked.connect(lambda _c=False, h=hours: self.set_period(h))
             self.period_buttons[hours] = btn
             head.addWidget(btn, 0, Qt.AlignmentFlag.AlignBottom)
+        self.copy_btn = QPushButton("Copiar relatório")
+        self.copy_btn.setFixedHeight(36)
+        self.copy_btn.setFont(P.font(P.TEXT_FONT, 13, 600))
+        self.copy_btn.clicked.connect(self.copy_report)
+        head.addWidget(self.copy_btn, 0, Qt.AlignmentFlag.AlignBottom)
+        self.export_btn = QPushButton("Exportar CSV")
+        self.export_btn.setFixedHeight(36)
+        self.export_btn.setFont(P.font(P.TEXT_FONT, 13, 600))
+        self.export_btn.clicked.connect(self.export_csv)
+        head.addWidget(self.export_btn, 0, Qt.AlignmentFlag.AlignBottom)
         self.refresh_btn = QPushButton("Atualizar (F5)")
         self.refresh_btn.setFixedHeight(36)
         self.refresh_btn.setFont(P.font(P.TEXT_FONT, 13, 600))
@@ -291,9 +304,10 @@ class DashboardPage(QtScheduleMixin, QWidget):
                 f"background:{P.BUTTON if on else 'transparent'};"
                 f"color:{P.TITLE if on else P.MUTED}}}"
                 f"QPushButton:hover{{border-color:{P.SYNC}}}")
-        self.refresh_btn.setStyleSheet(
-            f"QPushButton{{border-radius:6px;padding:0 14px;border:1px solid {P.BUTTON_BORDER};"
-            f"background:{P.BUTTON};color:{P.TEXT}}}QPushButton:hover{{border-color:{P.SYNC}}}")
+        for btn in (self.copy_btn, self.export_btn, self.refresh_btn):
+            btn.setStyleSheet(
+                f"QPushButton{{border-radius:6px;padding:0 14px;border:1px solid {P.BUTTON_BORDER};"
+                f"background:{P.BUTTON};color:{P.TEXT}}}QPushButton:hover{{border-color:{P.SYNC}}}")
 
     # --- dados ------------------------------------------------------------
     def set_period(self, hours: int) -> None:
@@ -354,6 +368,31 @@ class DashboardPage(QtScheduleMixin, QWidget):
         if self._pending:
             self._pending = False
             self.refresh()
+
+    def copy_report(self) -> None:
+        raw = self._last_raw[0] if self._last_raw else None
+        stats = (raw or {}).get("stats") or []
+        label = "tudo" if not self.hours else f"{self.hours} h"
+        try:
+            text = cycle_report(stats, window_label=label)
+        except Exception as exc:  # erro vira texto no rodapé, como no dashboard Tk
+            self.footer.setText(f"Relatório falhou: {exc}")
+            return
+        QApplication.clipboard().setText(text)
+        self.footer.setText("Relatório copiado para a área de transferência")
+
+    def export_csv(self) -> None:
+        raw = self._last_raw[0] if self._last_raw else None
+        stats = (raw or {}).get("stats") or []
+        if not stats:
+            self.footer.setText("Exportar CSV: sem dados")
+            return
+        try:
+            path = history.export_csv(stats)
+        except OSError as exc:
+            self.footer.setText(f"Exportar CSV falhou: {exc}")
+            return
+        self.footer.setText(f"CSV salvo em {path}")
 
     def show_data(self, raw: dict, bridge=None) -> None:
         out = dm.summarize_dashboard(raw)

@@ -125,6 +125,63 @@ def test_period_change_mid_load_keeps_only_latest(qapp, no_save):
     page.close_page()
 
 
+def test_copy_report_puts_same_text_on_clipboard(qapp):
+    from PySide6.QtWidgets import QApplication
+
+    from evetimer.services.report import cycle_report
+
+    page = DashboardPage(hours=1, collect=fake_collect())
+    page.refresh()
+    assert wait_until(qapp, lambda: page.last is not None)
+    page.copy_report()
+    raw = page._last_raw[0]
+    assert QApplication.clipboard().text() == cycle_report(raw["stats"],
+                                                           window_label="1 h")
+    assert page.footer.text() == "Relatório copiado para a área de transferência"
+    page.close_page()
+
+
+def test_export_csv_writes_stats_of_last_read(qapp, monkeypatch):
+    calls = []
+
+    def fake_export(stats):
+        calls.append(stats)
+        return "/tmp/x.csv"
+
+    monkeypatch.setattr("ess_intel.dashboard_page.history.export_csv", fake_export)
+    page = DashboardPage(hours=1, collect=fake_collect())
+    page.refresh()
+    assert wait_until(qapp, lambda: page.last is not None)
+    page.export_csv()
+    assert page.footer.text() == "CSV salvo em /tmp/x.csv"
+    assert calls == [page._last_raw[0]["stats"]]
+    page.close_page()
+
+
+def test_export_before_load_says_no_data(qapp, monkeypatch):
+    calls = []
+    monkeypatch.setattr("ess_intel.dashboard_page.history.export_csv",
+                        lambda stats: calls.append(stats))
+    page = DashboardPage(hours=1, collect=fake_collect())
+    page.export_csv()
+    assert page.footer.text() == "Exportar CSV: sem dados"
+    assert calls == []
+    page.close_page()
+
+
+def test_export_csv_oserror_goes_to_footer(qapp, monkeypatch):
+    def fail(_stats):
+        raise OSError("disco cheio")
+
+    monkeypatch.setattr("ess_intel.dashboard_page.history.export_csv", fail)
+    page = DashboardPage(hours=1, collect=fake_collect())
+    page.refresh()
+    assert wait_until(qapp, lambda: page.last is not None)
+    page.export_csv()
+    assert page.footer.text() == "Exportar CSV falhou: disco cheio"
+    page.close_page()
+
+
 def test_closed_page_paints_nothing(qapp):
     gate = threading.Event()
     page = DashboardPage(hours=1, collect=fake_collect(delay=lambda _h: gate.wait(2)))
