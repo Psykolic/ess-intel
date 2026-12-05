@@ -1,5 +1,9 @@
 # Mapa do intel em hexágonos — desenho (aprovado pelo dono em 05/12)
 
+> **Substituído em 05/12/2026** pela proposta "B - estilo Dotlan"
+> (`2026-12-05-mapa-caixas-design.md`). O dono reprovou o mapa hexagonal; este
+> documento fica apenas como histórico.
+
 ## Intenção
 Queixa do dono: o layout atual dificulta selecionar sistemas com o mouse, e os nomes
 são pouco legíveis. Referência visual: grade hexagonal com sistemas como estrelas.

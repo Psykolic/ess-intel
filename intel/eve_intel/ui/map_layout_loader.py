@@ -8,8 +8,8 @@ o resultado para a interface por um temporizador de coleta.
 Regras:
 
 - a thread não toca em Qt nem em sqlite: recebe o `MapData` já montado;
-- `hex_layout` aquece o cache de memória (seguro entre threads); o
-  `MapScene.rebuild` da interface depois só lê o cache;
+- `hex_layout` e `box_layout` aquecem o cache de memória (seguro entre threads);
+  o `MapScene.rebuild` da interface depois só lê o cache;
 - cada pedido tem uma geração; resposta de geração antiga é descartada;
 - a thread é daemon: fechar a janela com o cálculo em andamento não segura o
   processo nem envia sinal a objeto destruído (o coletor é um QTimer da
@@ -24,7 +24,7 @@ from collections.abc import Callable
 
 from PySide6.QtCore import QObject, QTimer, Slot
 
-from ..map import hexgrid
+from ..map import boxlayout, hexgrid
 from ..map.data import MapData
 from ..map.renderer import MapLayout, build_layout
 from ..utils.logging import get_logger
@@ -111,6 +111,7 @@ class MapLayoutLoader(QObject):
                 max_jumps=max_jumps,
             )
             hexgrid.hex_layout(layout)   # aquece o cache lido pelo rebuild
+            boxlayout.box_layout(layout)  # idem para o desenho em caixas (tarefa 2)
         except Exception as exc:   # a interface decide o que fazer; nada explode
             result: tuple[int, MapData | None, MapLayout | None, Exception | None] = (
                 generation,

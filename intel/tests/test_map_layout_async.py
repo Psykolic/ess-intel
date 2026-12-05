@@ -66,6 +66,13 @@ class MapLayoutAsyncTest(unittest.TestCase):
             self.assertTrue(wait_for_layout(self._app, window))
         return window
 
+    def test_layout_loader_warms_the_box_cache(self) -> None:
+        from eve_intel.map import boxlayout
+
+        boxlayout._compute_cached.cache_clear()
+        self._window()
+        self.assertGreater(boxlayout._compute_cached.cache_info().currsize, 0)
+
     def test_trigger_returns_before_the_layout_is_calculated(self) -> None:
         from eve_intel.map import hexgrid
         from eve_intel.map import scene as scene_module

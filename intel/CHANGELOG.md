@@ -5,6 +5,15 @@ Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 ## [Não lançado]
 
 ### Adicionado
+- **Disposição do mapa em caixas, estilo Dotlan (tarefa 1/4, sem Qt):** novo
+  `eve_intel/map/boxlayout.py` com `box_layout` (system_id → centro `(x, y)` em
+  unidades de cena) e as constantes `BOX_W=92`, `BOX_H=48`, `GAP_W=12`,
+  `GAP_H=12`. Parte da posição real do SDE com o norte para cima e afasta as
+  caixas sobrepostas por relaxamento de pares, ampliando e repetindo se preciso;
+  o resultado nunca tem caixas sobrepostas, é determinístico, independe da ordem
+  de `nodes`/`edges` e fica em cache de memória. `ui/map_layout_loader.py` passou
+  a aquecer também esse cache na thread de trabalho. O desenho hexagonal continua
+  no mapa até a tarefa 2.
 - **Céu estrelado no mapa (etapa 3/3):** o fundo do mapa agora é um céu
   estrelado gerado em código (semente fixa, sem imagem externa) com uma grade
   hexagonal fraca alinhada às células, no lugar da grade quadrada. O mapa
