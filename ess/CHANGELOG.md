@@ -7,6 +7,7 @@ Datas em UTC.
 
 ### Interno
 - **Motor do ciclo sem toolkit (ESS-Intel F1):** `TimerSyncMixin` não importa mais `tkinter` nem `TEMA`. A interface é chamada pelo protocolo `evetimer.services.cycle_host.CycleHost` (`after`/`after_cancel`, `_status(texto, papel)`, `_set_running_style`, `_show_confidence`, `_show_error`, `_host_alive`, `_host_errors`); cores viram papéis (`fg_sync`, `accent_alert`...) que cada interface traduz. A janela Tk implementa o protocolo e o comportamento não muda. Teste novo garante que `core/`, `services/` e `config/` não importam toolkit nem `evetimer.ui`; `FakeHost` para testes.
+- **Cronômetro sem toolkit (ESS-Intel F1b):** estado inicial, partida/parada, agenda do tique, gravação periódica do estado, linha de intel, calibração do relógio e Δ log×PC saíram do `TimerFrame` para `evetimer.services.timer_engine.TimerEngineMixin`, que a janela Tk e a futura janela Qt herdam. Papéis de cor do cronômetro e do status inicial (`timer_role`, `initial_status_role`) passam a ter fonte única. Comportamento da janela Tk inalterado; testes novos rodam o cronômetro inteiro sobre o `FakeHost`.
 
 ## [8.3.0] — 2026-12-05
 

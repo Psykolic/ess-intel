@@ -39,8 +39,12 @@ class CycleHost(Protocol):
     def _set_running_style(self, running: bool) -> None: ...
     def _show_confidence(self, text: str, role: str) -> None: ...
     def _show_error(self, title: str, message: str) -> None: ...
-    def _schedule(self) -> None: ...
-    def _cancel_job(self) -> None: ...
+    # Desenho pedido pelo ``TimerEngineMixin`` (timer_engine):
+    def _paint_status_role(self, text: str, role: str | None) -> None: ...
+    def _repaint_status(self) -> None: ...
+    def _has_status_area(self) -> bool: ...
+    def _paint_intel(self) -> None: ...
+    def _apply_intel_layout(self) -> None: ...
 
 
 class FakeHost:
@@ -63,6 +67,9 @@ class FakeHost:
         self.renders = 0
         self.flashes = 0
         self.alive = True
+        self.painted: list[tuple[str, str | None]] = []
+        self.intel_paints = 0
+        self.status_area = True
 
     def after(self, ms, fn):
         job = next(self._ids)
@@ -103,3 +110,18 @@ class FakeHost:
 
     def _show_error(self, title, message):
         self.errors.append((title, message))
+
+    def _paint_status_role(self, text, role):
+        self.painted.append((text, role))
+
+    def _repaint_status(self):
+        self.painted.append((self._status_text, None))
+
+    def _has_status_area(self):
+        return self.status_area
+
+    def _paint_intel(self):
+        self.intel_paints += 1
+
+    def _apply_intel_layout(self):
+        pass

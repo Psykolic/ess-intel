@@ -87,7 +87,7 @@ class TimerIntelLayoutSmoke(GuiTestCase):
             frame._intel_beep = True
             frame._intel_monitor.primed = True
             frame._intel_queue.put(("ok", [_alert(1), _alert(2)], "X-ABC1"))
-            with patch("evetimer.ui.timer.beep") as beep:
+            with patch("evetimer.services.timer_engine.beep") as beep:
                 frame._intel_apply()
             beep.assert_called_once_with(2)
         finally:

@@ -45,7 +45,7 @@ def symbols_in_source(text):
             found[node.name] = node
         elif isinstance(node, ast.ClassDef):
             owner = ('TimerFrame'
-                     if node.name in ('TimerCycleMixin', 'TimerSyncMixin')
+                     if node.name in ('TimerCycleMixin', 'TimerSyncMixin', 'TimerEngineMixin')
                      else node.name)
             for method in node.body:
                 if isinstance(method, ast.FunctionDef):
