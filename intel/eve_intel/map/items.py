@@ -322,7 +322,8 @@ class GateEdgeItem(QGraphicsLineItem):
 
     Fica abaixo das caixas: o trecho que cruzaria a caixa (e o texto) fica
     escondido pelo preenchimento, então o nome continua legível. A linha é
-    cosmética (largura em px de tela).
+    cosmética (largura em px de tela). A mesma classe desenha os trechos da
+    rota destacada, com cor, largura e plano z próprios.
     """
 
     def __init__(
@@ -332,17 +333,21 @@ class GateEdgeItem(QGraphicsLineItem):
         from_pos: QPointF,
         to_pos: QPointF,
         parent: QGraphicsItem | None = None,
+        *,
+        color: tuple[int, int, int] | None = None,
+        width: float | None = None,
+        z_value: float | None = None,
     ) -> None:
         super().__init__(QLineF(from_pos, to_pos), parent)
         self.from_id = from_id
         self.to_id = to_id
         self._zoom = 1.0
-        pen = QPen(QColor(*styles.COLOR_EDGE))
+        pen = QPen(QColor(*(color or styles.COLOR_EDGE)))
         pen.setStyle(Qt.PenStyle.SolidLine)
-        pen.setWidthF(styles.GATE_LINE_WIDTH)
+        pen.setWidthF(styles.GATE_LINE_WIDTH if width is None else width)
         pen.setCosmetic(True)
         self.setPen(pen)
-        self.setZValue(styles.Z_EDGE)
+        self.setZValue(styles.Z_EDGE if z_value is None else z_value)
         self.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
         self.setAcceptHoverEvents(False)
         self.setFlag(QGraphicsItem.ItemIsSelectable, False)

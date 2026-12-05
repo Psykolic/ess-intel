@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import sqlite3
 from contextlib import suppress
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer, QUrl, Signal
@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
 
 from ..config import Preferences
 from ..db import open_read_connection
+from ..logs.discover import eve_clock_now
 from ..map.data import MapData
 from ..map.renderer import MODE_PROXIMIDADE, MODE_REGIAO, LayoutNode, MapLayout
 from ..sde.reader import SdeReadError
@@ -77,6 +78,7 @@ class MainWindow(QMainWindow):
         live_folder_resolver=None,
         write_bridge_file: bool = True,
         embedded: bool = False,
+        now=None,
     ) -> None:
         """`live=True` processa os chatlogs dentro da janela (thread própria).
 
@@ -84,11 +86,13 @@ class MainWindow(QMainWindow):
         substitui a pasta padrão do cliente EVE (testes nunca tocam a real).
         No app conjunto (F4b), `write_bridge_file=False` lê a ponte em memória e
         `embedded=True` impede que a janela aplique tema no QApplication do app;
-        cada rodada ainda sai por `live_round`.
+        cada rodada ainda sai por `live_round`. `now` injeta o relógio da hora
+        EVE (expiração da rota do avistamento) nos testes.
         """
         super().__init__(parent)
         self._prefs = prefs
         self._db_path = Path(db_path)
+        self._now = now or eve_clock_now
         self._live = None
         self._live_status = ""
         self._unresolved_tokens: list[str] = []
@@ -283,8 +287,9 @@ class MainWindow(QMainWindow):
         from ..map.view import MapView
         from .map_layout_loader import MapLayoutLoader
 
-        self.map_scene = MapScene(self)
+        self.map_scene = MapScene(self, now=self._now)
         self.map_scene.set_reduced_motion(self._prefs.reduced_motion)
+        self.map_scene.set_expiry_minutes(self._prefs.expiry_minutes)
         self.map_view = MapView(self.map_scene, self.map_container)
         self.map_container.layout().addWidget(self.map_view)
         # a cena nasce vazia: o mapa aparece quando a disposição ficar pronta
@@ -448,6 +453,7 @@ class MainWindow(QMainWindow):
         try:
             conn = self._connect_db()
             self._pulse_new_events(conn)
+            self._sync_sighting_route(conn)
             self._poll_alerts(conn)
             rows = feed_rows(
                 conn,
@@ -475,6 +481,49 @@ class MainWindow(QMainWindow):
             self._last_seen_event = last
             if self._selected_id is not None:   # relatos novos no painel aberto
                 self._show_system_detail(self._selected_id)
+
+    def _sync_sighting_route(self, conn: sqlite3.Connection) -> None:
+        """Rota laranja: sistema do avistamento mais novo ainda vigente.
+
+        Reaproveita o estado do intel (`system_states`, que já aplica validade
+        e clear) — nenhum parser novo aqui. Com seleção, a cena mantém a rota
+        branca da seleção. Avistamento antigo carregado ao abrir o app não é
+        `active` e, portanto, não desenha rota.
+        """
+        scene = getattr(self, "map_scene", None)
+        if scene is None:
+            return
+        from ..intel.state import system_states_from_db
+
+        try:
+            now = self._now()
+            # só avistamentos/clears dentro da validade podem manter rota
+            since = (
+                now - timedelta(minutes=self._prefs.expiry_minutes)
+            ).isoformat()
+            states = system_states_from_db(
+                conn,
+                expiry_minutes=self._prefs.expiry_minutes,
+                now=now,
+                since=since,
+            )
+        except sqlite3.Error as exc:
+            log.warning("rota: falha ao ler o estado dos avistamentos (%s)", exc)
+            return
+
+        latest = None
+        for state in states.values():
+            if not state.active or state.last_sighting_at is None:
+                continue
+            if latest is None or (
+                state.last_sighting_at, -state.system_id
+            ) > (latest.last_sighting_at, -latest.system_id):
+                latest = state
+
+        if latest is None:
+            scene.set_sighting(None)
+        else:
+            scene.set_sighting(latest.system_id, latest.last_sighting_at)
 
     # ------------------------------------------------------------------ #
     # Faixa de radar (overlay só em alerta)                               #
@@ -788,6 +837,7 @@ class MainWindow(QMainWindow):
         self._refresh_motion_label()
         if self.map_scene is not None:
             self.map_scene.set_reduced_motion(self._prefs.reduced_motion)
+            self.map_scene.set_expiry_minutes(self._prefs.expiry_minutes)
         self._sync_radar()
         self._reconfigure_live()
         if "theme" in result.changed_fields and not self._embedded:
@@ -912,4 +962,5 @@ class MainWindow(QMainWindow):
             f"home {prefs.home_system} · alerta {prefs.min_jumps}–{prefs.max_jumps} jumps"
         )
         if self.map_scene is not None:
+            self.map_scene.set_expiry_minutes(prefs.expiry_minutes)
             self._apply_layout()

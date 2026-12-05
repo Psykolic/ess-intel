@@ -9,6 +9,7 @@ from __future__ import annotations
 import importlib.util
 import os
 import unittest
+from datetime import datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import mock
@@ -171,11 +172,133 @@ class MainWindowWithoutSdeTest(unittest.TestCase):
         self.window._on_copy_name(101)
 
 
-def MainWindowShim(prefs: Preferences, db_path: Path):
+@unittest.skipUnless(HAS_QT, "PySide6 ausente")
+class MainWindowRouteTest(unittest.TestCase):
+    """Rota do avistamento/seleção alimentada pelo estado do banco."""
+
+    NOW = datetime(2026, 12, 5, 12, 0, 0)
+
+    def setUp(self) -> None:
+        self._tmp = TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        base = Path(self._tmp.name)
+
+        patcher = mock.patch.dict("os.environ", {"EVE_INTEL_HOME": str(base / "home")})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+        from PySide6.QtWidgets import QApplication
+
+        self._app = QApplication.instance() or QApplication([])
+
+        self.database = Database(base / "intel.db")
+        conn = self.database.connect()
+        self.database.init_schema(conn)
+        import_sde(conn, make_sde_dir(base))
+
+        self.now = self.NOW
+        self.prefs = Preferences(home_system="Home-One")
+        self.window = MainWindowShim(
+            self.prefs, base / "intel.db", now=lambda: self.now
+        )
+        self.assertTrue(wait_for_layout(self._app, self.window))
+        self._event_seq = 0
+
+    def tearDown(self) -> None:
+        self.database.close()
+        self.window.close()
+
+    def _add_mention(self, system_id: int, klass: str, occurrence_at: str) -> None:
+        self._event_seq += 1
+        conn = self.database.connect()
+        cursor = conn.execute(
+            "INSERT INTO chat_events (dedup_key, channel, author, eve_time, "
+            "original_text, received_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                f"rota|{self._event_seq}",
+                "NEO Intel",
+                "Killer",
+                occurrence_at,
+                f"S{system_id} {klass}",
+                occurrence_at,
+            ),
+        )
+        conn.execute(
+            "INSERT INTO mentions (event_id, snippet, system_id, ambiguous, "
+            "class, quantity, occurrence_at) VALUES (?, ?, ?, 0, ?, 1, ?)",
+            (int(cursor.lastrowid), "trecho", system_id, klass, occurrence_at),
+        )
+        conn.commit()
+
+    def _route_color(self) -> tuple[int, ...] | None:
+        items = self.window.map_scene._route_items
+        return items[0].pen().color().getRgb()[:3] if items else None
+
+    def test_fresh_sighting_draws_and_selection_takes_priority(self) -> None:
+        from eve_intel.map import styles
+
+        self._add_mention(103, "sighting", (self.NOW - timedelta(minutes=2)).isoformat())
+        self.window._refresh_feed()
+
+        self.assertEqual(self.window.map_scene.route_path, (103, 102, 101))
+        self.assertEqual(self._route_color(), styles.COLOR_ROUTE_SIGHTING)
+
+        self.window._on_system_activated(104)
+        self.assertEqual(self.window.map_scene.route_path, (104, 103, 102, 101))
+        self.assertEqual(self._route_color(), styles.COLOR_ROUTE_SELECT)
+
+        self.window.map_scene.select(None)
+        self.assertEqual(self.window.map_scene.route_path, (103, 102, 101))
+        self.assertEqual(self._route_color(), styles.COLOR_ROUTE_SIGHTING)
+
+    def test_old_sighting_loaded_at_open_draws_no_route(self) -> None:
+        self._add_mention(
+            103, "sighting", (self.NOW - timedelta(minutes=31)).isoformat()
+        )
+        self.window._refresh_feed()
+        self.assertEqual(self.window.map_scene.route_path, ())
+
+    def test_clear_removes_the_sighting_route(self) -> None:
+        self._add_mention(
+            103, "sighting", (self.NOW - timedelta(minutes=10)).isoformat()
+        )
+        self.window._refresh_feed()
+        self.assertEqual(self.window.map_scene.route_path, (103, 102, 101))
+
+        self._add_mention(103, "clear", (self.NOW - timedelta(minutes=5)).isoformat())
+        self.window._refresh_feed()
+        self.assertEqual(self.window.map_scene.route_path, ())
+
+    def test_expiry_uses_the_injected_clock(self) -> None:
+        self._add_mention(
+            103, "sighting", (self.NOW - timedelta(minutes=10)).isoformat()
+        )
+        self.window._refresh_feed()
+        self.assertEqual(self.window.map_scene.route_path, (103, 102, 101))
+
+        self.now = self.NOW + timedelta(minutes=25)   # 35 min desde o relato
+        self.window._refresh_feed()
+        self.assertEqual(self.window.map_scene.route_path, ())
+
+    def test_route_survives_a_layout_rebuild(self) -> None:
+        from eve_intel.map.renderer import MODE_REGIAO
+
+        self._add_mention(103, "sighting", (self.NOW - timedelta(minutes=2)).isoformat())
+        self.window._refresh_feed()
+        self.assertEqual(self.window.map_scene.route_path, (103, 102, 101))
+
+        self.window.mode_combo.setCurrentIndex(
+            self.window.mode_combo.findData(MODE_REGIAO)
+        )
+        self.assertTrue(wait_for_layout(self._app, self.window))
+        self.assertEqual(self.window.map_scene.route_path, (103, 102, 101))
+
+
+def MainWindowShim(prefs: Preferences, db_path: Path, *, now=None):
     """Importa a MainWindow só quando PySide6 existe (mantém o resto sem Qt)."""
     from eve_intel.ui.main_window import MainWindow
 
-    return MainWindow(prefs=prefs, db_path=db_path)
+    return MainWindow(prefs=prefs, db_path=db_path, now=now)
 
 
 if __name__ == "__main__":

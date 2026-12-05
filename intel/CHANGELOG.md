@@ -5,6 +5,16 @@ Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 ## [Não lançado]
 
 ### Adicionado
+- **Rota destacada do mapa em caixas (tarefa 4/4):** novo
+  `eve_intel/map/route.py` (Qt-free) calcula o menor caminho até o home com BFS
+  sobre as arestas do layout, com empate determinístico pelo menor `system_id`
+  e sem rota quando o alvo está fora do recorte ou desconectado. A cena desenha
+  os trechos a 2,6 px de tela (cosméticos), brancos para o sistema selecionado e
+  laranja para o último avistamento, acima dos stargates e abaixo das caixas.
+  A seleção tem prioridade e desfazer a seleção volta ao avistamento. A rota
+  laranja some quando o avistamento passa de `expiry_minutes` (relógio EVE,
+  injetável nos testes) ou recebe um `clear`, é substituída por um avistamento
+  mais novo e sobrevive a rebuild e a avistamento que chegue antes do layout.
 - **Disposição do mapa em caixas, estilo Dotlan (tarefa 1/4, sem Qt):** novo
   `eve_intel/map/boxlayout.py` com `box_layout` (system_id → centro `(x, y)` em
   unidades de cena) e as constantes `BOX_W=92`, `BOX_H=48`, `GAP_W=12`,

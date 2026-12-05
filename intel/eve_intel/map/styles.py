@@ -68,6 +68,12 @@ BOX_PULSE_START = 2.0                # anel começa colado na caixa
 BOX_PULSE_SPREAD = 10.0              # anel expande até esta folga (cabe no vão)
 GATE_LINE_WIDTH = 1.2                # linha reta fina entre os centros
 
+# rota destacada: acima dos stargates e abaixo das caixas
+ROUTE_LINE_WIDTH = 2.6              # píxeis de tela (cosmética)
+COLOR_ROUTE_SELECT = (235, 240, 250)   # seleção: branca
+COLOR_ROUTE_SIGHTING = (255, 128, 92)  # avistamento: laranja
+Z_ROUTE = -0.5
+
 Z_EDGE = -1.0                        # stargates passam por baixo das caixas
 Z_NODE = 0.0
 
