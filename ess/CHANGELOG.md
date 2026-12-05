@@ -5,6 +5,17 @@ Datas em UTC.
 
 ## [Não lançado]
 
+### Corrigido
+- **Prévia: lançador instala as dependências do login ESI (ESS-Intel):** o
+  `.venv` criado por `app/launcher/ESS-Intel.pyw` passou a instalar também
+  `PyJWT[crypto]>=2.8,<3` e `keyring>=25,<27`, as mesmas linhas de
+  `ess/requirements-esi.txt`; conectar personagem em Contas ESI não pede mais
+  "Instale as dependências: pip install -r requirements-esi.txt". O marcador
+  do `.venv` já hasheia a lista inteira, então uma prévia existente se refaz
+  sozinha. Teste novo exige cada linha de `ess/requirements-esi.txt` no
+  `REQUIREMENTS` do lançador (e a comparação com `intel/pyproject.toml`
+  continua valendo para o resto). `esi_auth.py` não muda.
+
 ### Interno
 - **Prévia com o intel dentro (ESS-Intel F4d):** o `app/launcher/ESS-Intel.pyw`
   instala, além de `PySide6>=6.7`, as dependências de runtime do intel

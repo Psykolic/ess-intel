@@ -2,9 +2,11 @@
 
 1ª vez (ou quando o requisito muda): cria ``.venv`` ao lado deste arquivo,
 atualiza o pip e instala ``PySide6>=6.7`` mais as dependências de runtime do
-intel (``watchdog``, ``httpx``, ``PyYAML``), mostrando o progresso numa
-janelinha. Depois reabre este mesmo arquivo com o pythonw do ``.venv`` e roda
-``ess_intel`` (com ``ROOT/app`` no ``sys.path``).
+intel (``watchdog``, ``httpx``, ``PyYAML``) e do login ESI
+(``PyJWT[crypto]>=2.8,<3``, ``keyring>=25,<27`` — as mesmas de
+``ess/requirements-esi.txt``), mostrando o progresso numa janelinha. Depois
+reabre este mesmo arquivo com o pythonw do ``.venv`` e roda ``ess_intel``
+(com ``ROOT/app`` no ``sys.path``).
 
 Sem console, erro só aparece em caixa de diálogo; o detalhe fica em
 ``instalacao.log`` (instalação) ou ``erro_ao_abrir.log`` (abertura), nesta pasta.
@@ -28,14 +30,18 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 VENV = ROOT / ".venv"
-# Runtime do app: PySide6 + as dependências de intel/pyproject.toml. A lista
+# Runtime do app: PySide6 + as dependências de intel/pyproject.toml + as do
+# login ESI (ess/requirements-esi.txt, importadas por esi_auth.py). A lista
 # fica aqui (o lançador é autossuficiente dentro do pacote); o teste do app
-# falha se ela divergir da do pyproject.toml do intel.
+# falha se ela divergir da do pyproject.toml do intel ou perder uma linha de
+# ess/requirements-esi.txt.
 REQUIREMENTS = [
     "PySide6>=6.7",
     "watchdog>=4.0",
     "httpx>=0.27",
     "PyYAML>=6.0",
+    "PyJWT[crypto]>=2.8,<3",
+    "keyring>=25,<27",
 ]
 MIN_PYTHON = (3, 10)
 WINDOWS = os.name == "nt"

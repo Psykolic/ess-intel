@@ -25,6 +25,13 @@ def _requirements_by_name(requirements):
     return result
 
 
+def _esi_requirements():
+    """Linhas de ``ess/requirements-esi.txt`` (o login ESI importa jwt e keyring)."""
+    text = (REPO / "ess" / "requirements-esi.txt").read_text(encoding="utf-8")
+    return [line.strip() for line in text.splitlines()
+            if line.strip() and not line.strip().startswith("#")]
+
+
 def load_launcher():
     """Carrega o ``.pyw`` como módulo sem executar ``main`` (``__name__`` não é ``__main__``)."""
     loader = importlib.machinery.SourceFileLoader("ess_intel_launcher", str(LAUNCHER))
@@ -75,7 +82,11 @@ def test_launcher_requirements_follow_intel_pyproject(launcher):
     with open(REPO / "intel" / "pyproject.toml", "rb") as handle:
         intel = tomllib.load(handle)["project"]["dependencies"]
     intel_by_name = _requirements_by_name(intel)
-    launcher_by_name = _requirements_by_name(launcher.REQUIREMENTS)
+    # As entradas de ess/requirements-esi.txt são extras legítimas do lançador;
+    # todo o resto continua tendo de bater com o pyproject do intel.
+    esi = _esi_requirements()
+    launcher_requirements = [r for r in launcher.REQUIREMENTS if r not in esi]
+    launcher_by_name = _requirements_by_name(launcher_requirements)
 
     assert set(launcher_by_name) == set(intel_by_name)
     for name, requirement in launcher_by_name.items():
@@ -83,6 +94,20 @@ def test_launcher_requirements_follow_intel_pyproject(launcher):
             assert requirement == "PySide6>=6.7"
         else:
             assert requirement == intel_by_name[name]
+
+
+def test_launcher_requirements_include_esi_login(launcher, monkeypatch):
+    """Sem jwt/keyring o login ESI pede ``pip install -r requirements-esi.txt``."""
+    esi = _esi_requirements()
+    assert esi, "ess/requirements-esi.txt vazio?"
+    for requirement in esi:
+        assert requirement in launcher.REQUIREMENTS
+    # O marcador hasheia a lista inteira: um .venv montado antes das linhas do
+    # ESI entra sozinho em "precisa instalar" e é refeito.
+    installed_before_esi = launcher.requirement_hash()
+    monkeypatch.setattr(launcher, "REQUIREMENTS",
+                        [r for r in launcher.REQUIREMENTS if r not in esi])
+    assert launcher.requirement_hash() != installed_before_esi
 
 
 def test_marker_hash_covers_the_whole_requirement_list(launcher, monkeypatch):
