@@ -155,3 +155,161 @@ def test_open_failure_writes_log_and_shows_error(launcher, tmp_path, monkeypatch
     log = (tmp_path / "erro_ao_abrir.log").read_text(encoding="utf-8")
     assert "RuntimeError: falha simulada do ess_intel" in log
     assert shown and "erro_ao_abrir.log" in shown[0][1]
+
+
+# ---------------------------------------------------------------------- #
+# Pasta/pacote: recusar zip do Explorer, pacote incompleto e caminho longo #
+# ---------------------------------------------------------------------- #
+
+
+def _make_package(root: Path) -> None:
+    (root / "app" / "ess_intel").mkdir(parents=True)
+
+
+def _use_root(launcher, monkeypatch, root: Path) -> None:
+    monkeypatch.setattr(launcher, "ROOT", root)
+    monkeypatch.setattr(launcher, "VENV", root / ".venv")
+
+
+def _ready_install(launcher) -> None:
+    _make_ready_venv(launcher)
+    launcher.marker_path().write_text(launcher.requirement_hash(), encoding="utf-8")
+
+
+def _long_root(tmp_path: Path) -> Path:
+    root = tmp_path / ("ess-intel-" + "a" * 120)
+    assert len(str(root)) > 100
+    return root
+
+
+def _no_install(monkeypatch, launcher) -> None:
+    monkeypatch.setattr(launcher, "install_with_window",
+                        lambda: pytest.fail("não podia instalar"))
+
+
+@pytest.mark.parametrize("component", ["x.zip.8bf", "Temp1_x.zip", "TEMP1_X.ZIP"])
+def test_refuses_folder_inside_explorer_zip_temp(launcher, tmp_path, monkeypatch, component):
+    temp = tmp_path / "Temp"
+    root = temp / component / "ESS-Intel-preview"
+    _make_package(root)
+    _use_root(launcher, monkeypatch, root)
+    monkeypatch.setattr(launcher.tempfile, "gettempdir", lambda: str(temp))
+    shown = []
+    monkeypatch.setattr(launcher, "_show_error",
+                        lambda title, message: shown.append((title, message)))
+    _no_install(monkeypatch, launcher)
+
+    assert launcher.main([]) == 1
+    assert not (root / ".venv").exists()
+    assert len(shown) == 1
+    assert "Extrair tudo" in shown[0][1]
+    assert "C:\\ESS-Intel" in shown[0][1]
+
+
+def test_refuses_incomplete_package(launcher, tmp_path, monkeypatch):
+    root = tmp_path / "ESS-Intel"
+    root.mkdir()
+    _use_root(launcher, monkeypatch, root)
+    shown = []
+    monkeypatch.setattr(launcher, "_show_error",
+                        lambda title, message: shown.append((title, message)))
+    _no_install(monkeypatch, launcher)
+
+    assert launcher.main([]) == 1
+    assert not (root / ".venv").exists()
+    assert len(shown) == 1
+    assert "Extrair tudo" in shown[0][1]
+    assert "app/ess_intel" in shown[0][1]
+
+
+def test_windows_long_path_refuses_install(launcher, tmp_path, monkeypatch):
+    root = _long_root(tmp_path)
+    _make_package(root)
+    _use_root(launcher, monkeypatch, root)
+    monkeypatch.setattr(launcher, "WINDOWS", True)
+    shown = []
+    monkeypatch.setattr(launcher, "_show_error",
+                        lambda title, message: shown.append((title, message)))
+    _no_install(monkeypatch, launcher)
+
+    assert launcher.main([]) == 1
+    assert not (root / ".venv").exists()
+    assert len(shown) == 1
+    assert "longo demais" in shown[0][1]
+    assert "pasta curta" in shown[0][1]
+
+
+def test_windows_long_path_with_ready_install_still_opens(launcher, tmp_path, monkeypatch):
+    root = _long_root(tmp_path)
+    _make_package(root)
+    _use_root(launcher, monkeypatch, root)
+    monkeypatch.setattr(launcher, "WINDOWS", True)
+    _ready_install(launcher)
+    launched = []
+    monkeypatch.setattr(launcher, "launch_from_venv", lambda: launched.append(True))
+    _no_install(monkeypatch, launcher)
+
+    assert launcher.main([]) == 0
+    assert launched == [True]
+
+
+def test_plain_temp_folder_without_zip_still_opens(launcher, tmp_path, monkeypatch):
+    temp = tmp_path / "Temp"
+    root = temp / "pytest-1" / "ESS-Intel"
+    _make_package(root)
+    _use_root(launcher, monkeypatch, root)
+    monkeypatch.setattr(launcher.tempfile, "gettempdir", lambda: str(temp))
+    _ready_install(launcher)
+    launched = []
+    monkeypatch.setattr(launcher, "launch_from_venv", lambda: launched.append(True))
+    _no_install(monkeypatch, launcher)
+
+    assert launcher.main([]) == 0
+    assert launched == [True]
+
+
+def test_normal_folder_still_opens(launcher, tmp_path, monkeypatch):
+    root = tmp_path / "ESS-Intel"
+    _make_package(root)
+    _use_root(launcher, monkeypatch, root)
+    _ready_install(launcher)
+    launched = []
+    monkeypatch.setattr(launcher, "launch_from_venv", lambda: launched.append(True))
+    _no_install(monkeypatch, launcher)
+
+    assert launcher.main([]) == 0
+    assert launched == [True]
+
+
+def test_verificar_reports_zip_problem(launcher, tmp_path, monkeypatch, capsys):
+    temp = tmp_path / "Temp"
+    root = temp / "x.zip.8bf" / "ESS-Intel"
+    _make_package(root)
+    _use_root(launcher, monkeypatch, root)
+    monkeypatch.setattr(launcher.tempfile, "gettempdir", lambda: str(temp))
+
+    assert launcher.main(["--verificar"]) == 0
+    assert "Extrair tudo" in capsys.readouterr().out
+    assert not (root / ".venv").exists()
+
+
+def test_verificar_reports_incomplete_package(launcher, tmp_path, monkeypatch, capsys):
+    root = tmp_path / "ESS-Intel"
+    root.mkdir()
+    _use_root(launcher, monkeypatch, root)
+
+    assert launcher.main(["--verificar"]) == 0
+    out = capsys.readouterr().out
+    assert "incompleto" in out
+    assert "app/ess_intel" in out
+
+
+def test_verificar_reports_long_path_on_windows(launcher, tmp_path, monkeypatch, capsys):
+    root = _long_root(tmp_path)
+    _make_package(root)
+    _use_root(launcher, monkeypatch, root)
+    monkeypatch.setattr(launcher, "WINDOWS", True)
+
+    assert launcher.main(["--verificar"]) == 0
+    assert "longo demais" in capsys.readouterr().out
+    assert not (root / ".venv").exists()

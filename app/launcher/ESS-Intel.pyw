@@ -24,6 +24,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import traceback
 from pathlib import Path
@@ -114,6 +115,63 @@ def old_python_message() -> str:
         f"Este Python é {sys.version.split()[0]} ({bits}-bit).\n\n"
         "Instale o Python 3.10 ou mais novo (64-bit) em python.org e abra este arquivo de novo."
     )
+
+
+# ---------------------------------------------------------------------- #
+# Pasta e pacote (recusa antes de criar o .venv)                          #
+# ---------------------------------------------------------------------- #
+
+
+def _normalized(path: str | Path) -> Path:
+    """Caminho absoluto com a caixa do sistema (comparação no Windows)."""
+    return Path(os.path.normcase(os.path.abspath(str(path))))
+
+
+def _zip_from_explorer_problem() -> str | None:
+    """Pasta temporária do Explorer (``x.zip.8bf``, ``Temp1_x.zip``) não serve."""
+    root = _normalized(ROOT)
+    temp = _normalized(tempfile.gettempdir())
+    try:
+        relative = root.relative_to(temp)
+    except ValueError:   # fora do temporário (ou outro disco no Windows)
+        return None
+    if any(".zip" in part.lower() for part in relative.parts):
+        return (
+            "O ESS-Intel foi aberto de dentro de um arquivo .zip.\n\n"
+            "No Explorer, clique com o botão direito no .zip e escolha "
+            "\"Extrair tudo\" para uma pasta curta, por exemplo C:\\ESS-Intel, "
+            "e abra o ESS-Intel.pyw de lá."
+        )
+    return None
+
+
+def _incomplete_package_problem() -> str | None:
+    """O pacote tem de trazer ``app/ess_intel`` ao lado deste lançador."""
+    if (ROOT / "app" / "ess_intel").is_dir():
+        return None
+    return (
+        "O pacote do ESS-Intel está incompleto (falta a pasta app/ess_intel).\n\n"
+        "Use \"Extrair tudo\" no .zip para uma pasta curta, "
+        "por exemplo C:\\ESS-Intel, e abra o ESS-Intel.pyw de lá."
+    )
+
+
+def _long_path_problem() -> str | None:
+    """No Windows, instalar num caminho muito longo quebra o pip."""
+    if not WINDOWS or not needs_install() or len(str(ROOT)) <= 100:
+        return None
+    return (
+        "O caminho da pasta do ESS-Intel é longo demais para instalar.\n\n"
+        "Mova ou extraia o pacote para uma pasta curta, "
+        "por exemplo C:\\ESS-Intel, e abra o ESS-Intel.pyw de lá."
+    )
+
+
+def package_problem() -> str | None:
+    """Primeiro impedimento da pasta atual, ou ``None`` se pode seguir."""
+    return (_zip_from_explorer_problem()
+            or _incomplete_package_problem()
+            or _long_path_problem())
 
 
 # ---------------------------------------------------------------------- #
@@ -245,6 +303,9 @@ def _show_error(title: str, message: str) -> None:
 def describe() -> int:
     """``--verificar``: só imprime o que faria, sem criar nada."""
     print(f"pasta: {ROOT}")
+    problem = package_problem()
+    if problem:
+        print(problem)
     print(f"dentro do .venv: {running_in_venv()}")
     print(f"precisa instalar: {needs_install()}")
     print(f"requisitos: {', '.join(REQUIREMENTS)}")
@@ -263,6 +324,10 @@ def main(argv: list[str]) -> int:
         return describe()
     if not python_ok():
         _show_error("ESS-Intel — Python antigo", old_python_message())
+        return 1
+    problem = package_problem()
+    if problem:
+        _show_error("ESS-Intel — pasta não suportada", problem)
         return 1
     if running_in_venv():
         return run_app()
