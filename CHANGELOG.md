@@ -3,7 +3,7 @@
 Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões em SemVer.
 Datas em UTC.
 
-## [Não lançado]
+## [8.3.0] — 2026-12-05
 
 ### Adicionado
 - **Leitor da ponte de alertas do EVE Intel:** `evetimer/services/intel_bridge.py` lê o `ess-bridge.json` (schema 1) gerado pelo EVE Intel, com `event_id` inteiro e alertas malformados ignorados. Estados `ok`/`stale`/`off`, caminho configurável e sem UI ou rede por enquanto.
