@@ -55,15 +55,16 @@ corte da F5** — não quebre o Tk nem o intel standalone durante a migração.
 
 ## Estado atual (05/12/2026)
 
-- **F4 em teste pelo dono** (`main` = `002406a`). Prévia atual:
-  `/dev/pacotes/ess-intel-9.0-preview-f4d.zip` (05/12). Desde a F4: lançador com as
+- **F4 em teste pelo dono** (`main` = `f222e7b`). Prévia atual:
+  `/dev/pacotes/ess-intel-9.0-preview-f4e.zip` (05/12). Desde a F4: lançador com as
   libs do ESI (PR #29), escolha de personagem (PR #30), botões no visual Ultra
   (PR #36) e **mapa em hexágonos** (PRs #33, #35, #37; desenho e plano em
   `docs/superpowers/`). Confirmado pelo dono: Wallet baixa dados em Contas ESI.
-  **Falta:** teste da f4d (mapa, Ultra), sincronização no cronômetro numa sessão
+  **Falta:** teste da f4e (mapa, Ultra), sincronização no cronômetro numa sessão
   real e a aprovação; só então F5.
 - O mapa hexagonal está só no `ess-intel/intel/`; o avulso não o recebe até a F5.
-  A primeira montagem do mapa leva ~1 s na thread da interface (depois, cache).
+  A disposição é calculada numa thread de trabalho (PR #39, `ui/map_layout_loader.py`).
+  Pendente menor: se o cálculo falhar, só vai para o log e o aviso "Calculando o mapa…" fica.
 - Árvore limpa. Remote: `https://192.168.18.24:3000/ess/ess-intel.git`.
 
 | Fase | Entrega | Situação |
