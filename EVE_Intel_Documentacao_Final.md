@@ -43,6 +43,8 @@ O mapa oferece zoom, deslocamento, seleção de sistema e alternância entre pro
 | Kill publicada após um clear | Posicionar pelo horário do combate. Exibir separadamente o horário de publicação fornecido pela fonte e o de recebimento local. Uma kill não altera o estado de presença reportada. |
 | Sistema ambíguo ou fonte silenciosa | Manter evidência consultável. Suprimir o som da menção ambígua. Diferenciar canal sem mensagens de erro de leitura ou falha de rede. |
 
+> **Decisão do dono (05/12/2026), substitui a linha "Sete contas" acima no modo ao vivo:** o painel lê **um único log por canal**, mesmo com vários personagens no mesmo canal. Fica o arquivo que já está sendo lido; troca para o de outro personagem só quando o atual para de ser escrito (15 s atrás do mais recente do canal; checado a cada rodada de 1 s), retomando de um ponto que o log anterior já tinha coberto — linhas repetidas o dedup descarta. As observações por arquivo continuam no modelo (CLI/importação), mas ao vivo há uma por evento.
+
 ## 4. Modelo mínimo em SQLite
 
 | Registro | Chaves e campos necessários |

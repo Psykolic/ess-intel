@@ -51,6 +51,7 @@ JOIN mentions m ON m.mention_id = (
     ORDER BY CASE m2.class WHEN ? THEN 0 ELSE 1 END, m2.mention_id
     LIMIT 1
 )
+WHERE a.emitted_at >= ?
 ORDER BY m.occurrence_at DESC, a.event_id DESC, a.system_id
 """
 
@@ -73,8 +74,13 @@ def build_bridge(
         conn, expiry_minutes=prefs.expiry_minutes, now=reference,
     )
 
+    # Pré-filtro pelo índice idx_alerts_time: sem ele a consulta varria o
+    # histórico inteiro a cada 10 s. Só a data (um dia antes do corte) para
+    # valer com qualquer formato ISO gravado e com relógio local != EVE; o
+    # corte exato continua no laço abaixo.
+    since_day = (cutoff - timedelta(days=1)).strftime("%Y-%m-%d")
     rows = conn.execute(
-        _MENTIONS_SQL, (SIGHTING, DIRECTION, SIGHTING),
+        _MENTIONS_SQL, (SIGHTING, DIRECTION, SIGHTING, since_day),
     ).fetchall()
 
     alerts: list[dict] = []

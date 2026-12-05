@@ -52,8 +52,22 @@ class FeedTableModel(QAbstractTableModel):
     # ------------------------------------------------------------------ #
 
     def set_rows(self, rows: list[FeedRow]) -> None:
+        rows = list(rows)
+        same_events = len(rows) == len(self._rows) and all(
+            new.event_id == old.event_id for new, old in zip(rows, self._rows, strict=True)
+        )
+        if same_events:
+            # Refresh de 1 s sem evento novo (só idade/contagens mudam): avisa
+            # dataChanged em vez de recriar o modelo — a view repinta só o que
+            # está visível e a seleção é preservada.
+            self._rows = rows
+            if rows:
+                self.dataChanged.emit(
+                    self.index(0, 0), self.index(len(rows) - 1, len(COLUMNS) - 1)
+                )
+            return
         self.beginResetModel()
-        self._rows = list(rows)
+        self._rows = rows
         self.endResetModel()
 
     def row_at(self, index: int) -> FeedRow | None:

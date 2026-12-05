@@ -119,9 +119,10 @@ class LivePipeline:
     def configure(self, prefs: Preferences) -> None:
         """Prefs novas: remonta o processor; o watcher só se a pasta mudou."""
         old_folder = self._prefs.log_folder
+        old_channels = list(self._prefs.channels)
         self._prefs = copy.deepcopy(prefs)
         self._dirty = True
-        if prefs.log_folder != old_folder:
+        if prefs.log_folder != old_folder or list(prefs.channels) != old_channels:
             self._watcher = None
             self._folder = None
 
@@ -226,6 +227,8 @@ class LivePipeline:
             active_within=self.active_within,
             auto_discover=False,
             isolate_errors=True,
+            one_per_channel=True,
+            channels=frozenset(self._prefs.channels) if self._prefs.channels else None,
         )
         self._watcher.discover()
         self._folder_mtime = _mtime(folder)

@@ -700,3 +700,16 @@ DOTLAN periódica na janela e a camada ESI opcional (especificação, seção 2)
   esses bancos só diferiam nas mudanças da 3B. Agora `apply_migrations` o mantém.
 - Backup do banco do usuário antes da migração 3B:
   `~/.config/eve-intel/intel.db.bak-pre3b`.
+
+
+## 05/12/2026 — CPU, pulso do mapa e log único por canal
+
+- **Log único por canal** (decisão do dono): `ChatlogWatcher(one_per_channel=True)` no
+  `LivePipeline`; troca de arquivo só com o atual `SWITCH_LAG_S` (15 s, checado por rodada) atrás do mais
+  recente do mesmo canal. Arquivos fora de `prefs.channels` não ganham tailer. Ver nota na Documentação Final (tabela de casos).
+- **Pulso do mapa**: a animação com `DeleteWhenStopped` quebrava no 2º pulso do mesmo
+  sistema e travava o refresh do feed (pulsos repetidos a cada segundo). Agora reaproveita.
+- **CPU**: radar com fundo em `QPixmap` e 15 fps; feed sem `beginResetModel` a cada 1 s;
+  ponte pré-filtra `alerts` por data. Offscreen com intel a cada 2 s: 42% → 23% de um núcleo.
+- `test_live::test_window_plays_once_and_lights_the_strip` era intermitente (corrida som × radar);
+  agora espera o som.

@@ -35,6 +35,9 @@ from .discover import describe_file, iter_log_files
 from .models import ChatLine, LogFileMeta
 from .tailer import LogfileTailer, TailerError
 
+# um canal troca de arquivo quando o seguido fica este tanto atrás do mais novo
+SWITCH_LAG_S = 15.0
+
 LineHandler = Callable[[ChatLine], None]
 TruncationHandler = Callable[[object], None]
 ErrorHandler = Callable[[Path, Exception], None]
@@ -70,10 +73,20 @@ class ChatlogWatcher:
     # na próxima rodada) e os demais arquivos seguem; False = propaga (CLI)
     isolate_errors: bool = False
     clock: Callable[[], float] | None = None   # time.time injetável (testes)
+    # True = um único arquivo por canal (decisão do dono, 05/12/2026): com
+    # vários personagens no mesmo canal, lê só o log de um deles. Troca para
+    # outro só quando o atual para de ser escrito (fica SWITCH_LAG_S atrás).
+    one_per_channel: bool = False
+    # canais monitorados (prefs.channels); None = todos. Arquivos de outros
+    # canais nem ganham tailer (antes eram lidos e descartados no processador).
+    channels: frozenset[str] | None = None
 
     _tailers: dict[Path, LogfileTailer] = field(default_factory=dict, init=False)
     _marked: dict[Path, int] = field(default_factory=dict, init=False)
     _dormant: dict[Path, int] = field(default_factory=dict, init=False)
+    _channel_of: dict[Path, str] = field(default_factory=dict, init=False)
+    # arquivo seguido → irmãos do mesmo canal (checagem barata de troca por rodada)
+    _siblings: dict[Path, list[Path]] = field(default_factory=dict, init=False)
     stats: WatcherStats = field(default_factory=WatcherStats, init=False)
 
     # ------------------------------------------------------------------ #
@@ -89,6 +102,7 @@ class ChatlogWatcher:
         """
         metas: list[LogFileMeta] = []
         present: set[str] = set()
+        recent: list[Path] = []
 
         for path in iter_log_files(self.folder):
             present.add(str(path))
@@ -98,6 +112,9 @@ class ChatlogWatcher:
                     if size is not None:
                         self._dormant[path] = size
                 continue
+            recent.append(path)
+
+        for path in self._select(recent):
             meta = self._track(path)
             if meta is not None:
                 metas.append(meta)
@@ -114,14 +131,20 @@ class ChatlogWatcher:
         """
         added = 0
         present: set[str] = set()
+        recent: list[Path] = []
         for path in iter_log_files(self.folder):
             present.add(str(path))
-            recent = self._is_recent(path)
+            if self._is_recent(path):
+                recent.append(path)
+            elif path in self._tailers:
+                self._drop(path)
+
+        selected = self._select(recent)
+        for path in list(self._tailers):
+            if path in recent and path not in selected:
+                self._drop(path)   # outro personagem assumiu o canal
+        for path in selected:
             if path in self._tailers:
-                if not recent:
-                    self._drop(path)
-                continue
-            if not recent:
                 continue
             if self._track(path) is not None:
                 added += 1
@@ -131,6 +154,74 @@ class ChatlogWatcher:
                 self._drop(path)
         deactivate_missing(self.conn, present)
         return added
+
+    def _select(self, recent: list[Path]) -> list[Path]:
+        """Arquivos a seguir: filtra canais e, com `one_per_channel`, um por canal.
+
+        Por canal, o arquivo já seguido continua enquanto não ficar mais de
+        `SWITCH_LAG_S` atrás do mais recente do canal; senão vence o de escrita
+        mais recente. Dos preteridos guarda-se o tamanho em `_dormant` só
+        enquanto o seguido está ao menos tão atualizado quanto eles (o que veio
+        até ali o seguido já leu); numa troca a leitura começa desse ponto e
+        as linhas repetidas o dedup descarta — nada se perde.
+        """
+        if self.channels is not None:
+            recent = [p for p in recent if self._channel_key(p) in self.channels]
+        if not self.one_per_channel:
+            return list(recent)
+        groups: dict[str, list[tuple[float, Path]]] = {}
+        for path in recent:
+            try:
+                mtime = path.stat().st_mtime
+            except OSError:
+                continue
+            groups.setdefault(self._channel_key(path), []).append((mtime, path))
+        chosen: list[Path] = []
+        self._siblings = {}
+        for items in groups.values():
+            newest_mtime, newest = max(items, key=lambda item: (item[0], item[1].name))
+            current = [(m, p) for m, p in items if p in self._tailers]
+            pick_mtime, pick = newest_mtime, newest
+            if current and newest_mtime - current[0][0] <= SWITCH_LAG_S:
+                pick_mtime, pick = current[0]
+            chosen.append(pick)
+            others = [p for _m, p in items if p != pick]
+            self._siblings[pick] = others
+            for mtime, path in items:
+                if path == pick:
+                    continue
+                if path not in self._dormant or pick_mtime >= mtime:
+                    size = _size_or_none(path)
+                    if size is not None:
+                        self._dormant[path] = size
+        return sorted(chosen, key=lambda p: p.name)
+
+    def _switch_due(self) -> bool:
+        """Algum canal tem irmão mais de SWITCH_LAG_S à frente do seguido?"""
+        for current, siblings in self._siblings.items():
+            if current not in self._tailers or not siblings:
+                continue
+            try:
+                current_mtime = current.stat().st_mtime
+            except OSError:
+                return True
+            for sibling in siblings:
+                try:
+                    if sibling.stat().st_mtime - current_mtime > SWITCH_LAG_S:
+                        return True
+                except OSError:
+                    continue
+        return False
+
+    def _channel_key(self, path: Path) -> str:
+        key = self._channel_of.get(path)
+        if key is None:
+            try:
+                key = describe_file(path, encoding=_known_encoding(self.conn, path)).channel
+            except OSError:
+                key = ""
+            self._channel_of[path] = key
+        return key
 
     def _track(self, path: Path) -> LogFileMeta | None:
         existing = get_log_file(self.conn, path)
@@ -156,6 +247,12 @@ class ChatlogWatcher:
             # metadados podem ter mudado (sessão reescrita no arquivo);
             # o offset confirmado nunca regride
             offset = int(existing["offset"])
+            standby = self._dormant.pop(path, None)
+            if standby is not None and standby > offset:
+                # voltou a ser o arquivo do canal: o trecho entre o offset
+                # antigo e `standby` já foi lido pelo log de outro personagem
+                offset = min(standby, meta.size_bytes)
+                mark_offset(self.conn, path, offset)
             upsert_log_file(self.conn, meta, offset=None, active=True)
 
         file_id = get_log_file(self.conn, path)["file_id"]
@@ -194,6 +291,8 @@ class ChatlogWatcher:
 
         if not self._tailers and self.auto_discover:
             self.discover()
+        elif self.one_per_channel and self._switch_due():
+            self.refresh()   # o log seguido parou: assume o de outro personagem
 
         for path, tailer in list(self._tailers.items()):
             try:

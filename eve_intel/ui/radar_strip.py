@@ -33,6 +33,7 @@ from PySide6.QtGui import (
     QPainter,
     QPainterPath,
     QPen,
+    QPixmap,
     QPolygonF,
     QRadialGradient,
 )
@@ -52,7 +53,7 @@ STRIP_WIDTH = 860
 STRIP_HEIGHT = 104
 SCREEN_MARGIN = 10
 CHAMFER = 16
-ANIMATION_MS = 33          # ~30 fps só enquanto visível
+ANIMATION_MS = 66          # ~15 fps só enquanto visível (30 fps custava ~20% de CPU)
 SWEEP_PERIOD = 2.6         # segundos por varredura
 PULSE_PERIOD = 1.5
 
@@ -272,18 +273,44 @@ class RadarStrip(QWidget):
             painter.setOpacity(max(t / 0.18, 0.05))
 
         rect = QRectF(self.rect()).adjusted(1.5, 1.5, -1.5, -1.5)
-        self._paint_panel(painter, rect)
-
         left = QRectF(rect.left() + 18, rect.top() + 10, 150, rect.height() - 20)
         right = QRectF(rect.right() - 258, rect.top() + 10, 244, rect.height() - 20)
         track = QRectF(left.right() + 26, rect.top() + 14,
                        right.left() - left.right() - 50, rect.height() - 28)
 
-        self._paint_home(painter, left, t, animated)
-        self._paint_divider(painter, left.right() + 10, rect)
-        self._paint_track(painter, track, t, animated)
-        self._paint_divider(painter, right.left() - 12, rect)
+        # Fundo fixo (painel, divisores, trilha, textos do home) vem de um
+        # pixmap: redesenhá-lo a 30 fps era a maior parte do custo de CPU.
+        painter.drawPixmap(0, 0, self._static_layer(rect, left, right, track))
+        self._paint_home_live(painter, left, t, animated)
+        self._paint_track_live(painter, track, t, animated)
         self._paint_latest(painter, right)
+
+    def _static_layer(self, rect: QRectF, left: QRectF, right: QRectF,
+                      track: QRectF) -> QPixmap:
+        dpr = self.devicePixelRatioF()
+        frame = self.frame
+        key = (self.width(), self.height(), dpr, frame.home_name,
+               frame.min_jumps, frame.max_jumps)
+        cached = getattr(self, "_static_cache", None)
+        if cached is not None and cached[0] == key:
+            return cached[1]
+        pixmap = QPixmap(max(1, round(self.width() * dpr)),
+                         max(1, round(self.height() * dpr)))
+        pixmap.setDevicePixelRatio(dpr)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pixmap)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+        try:
+            self._paint_panel(p, rect)
+            self._paint_home_static(p, left)
+            self._paint_divider(p, left.right() + 10, rect)
+            self._paint_track_static(p, track)
+            self._paint_divider(p, right.left() - 12, rect)
+        finally:
+            p.end()
+        self._static_cache = (key, pixmap)
+        return pixmap
 
     # --- painel ---------------------------------------------------------- #
 
@@ -362,6 +389,11 @@ class RadarStrip(QWidget):
     # --- bloco do home --------------------------------------------------- #
 
     def _paint_home(self, painter: QPainter, area: QRectF, t: float, animated: bool) -> None:
+        self._paint_home_static(painter, area)
+        self._paint_home_live(painter, area, t, animated)
+
+    def _paint_home_live(self, painter: QPainter, area: QRectF, t: float,
+                         animated: bool) -> None:
         latest = self.frame.latest
         alert_color = _class_color(latest) if latest else CYAN
 
@@ -374,6 +406,7 @@ class RadarStrip(QWidget):
         painter.setPen(alert_color)
         painter.drawText(QPointF(area.left() + 14, area.top() + 12), "ALERTA")
 
+    def _paint_home_static(self, painter: QPainter, area: QRectF) -> None:
         painter.setFont(_font(17, bold=True, spacing=104))
         painter.setPen(INK)
         name = _elide(painter, self.frame.home_name.upper(), area.width())
@@ -389,6 +422,10 @@ class RadarStrip(QWidget):
     # --- trilha ---------------------------------------------------------- #
 
     def _paint_track(self, painter: QPainter, area: QRectF, t: float, animated: bool) -> None:
+        self._paint_track_static(painter, area)
+        self._paint_track_live(painter, area, t, animated)
+
+    def _paint_track_static(self, painter: QPainter, area: QRectF) -> None:
         frame = self.frame
         max_j = max(frame.max_jumps, 1)
         base_y = area.bottom() - 18
@@ -427,6 +464,16 @@ class RadarStrip(QWidget):
                 painter.drawText(
                     QPointF(x - metrics.horizontalAdvance(label) / 2, base_y + 17), label
                 )
+
+    def _paint_track_live(self, painter: QPainter, area: QRectF, t: float,
+                          animated: bool) -> None:
+        frame = self.frame
+        max_j = max(frame.max_jumps, 1)
+        base_y = area.bottom() - 18
+        x0, x1 = area.left(), area.right()
+
+        def x_of(distance: int) -> float:
+            return x0 + (x1 - x0) * track_fraction(distance, max_j)
 
         # varredura: feixe vertical com rastro
         if animated:

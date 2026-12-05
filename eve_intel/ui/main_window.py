@@ -391,7 +391,12 @@ class MainWindow(QMainWindow):
         pulses = systems_to_pulse(conn, self._last_seen_event)
         for system_ids in pulses.values():
             for system_id in system_ids:
-                self.pulse_system(system_id)
+                try:
+                    self.pulse_system(system_id)
+                except RuntimeError:
+                    # pulso é só visual: falhar não pode travar o feed nem
+                    # repetir os mesmos pulsos a cada segundo
+                    log.exception("pulso do sistema %s falhou", system_id)
         last = last_event_id(conn)
         if last > self._last_seen_event:
             self._last_seen_event = last

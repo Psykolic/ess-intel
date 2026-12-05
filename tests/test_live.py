@@ -297,6 +297,9 @@ class LiveThreadTest(_LiveCase):
                 self.assertTrue(self.wait_until(
                     lambda: getattr(window, "_radar", None) is not None
                     and window._radar.isVisible()))
+                # o radar pode aparecer um instante antes do som: espera o som,
+                # e continua exigindo exatamente um
+                self.assertTrue(self.wait_until(lambda: player.played))
                 self.assertEqual(player.played, [None])             # um som
                 self.assertEqual(window._radar.frame.latest.system_name, "Home-One")
                 append(path, "Q9-ZZZ +2")                           # token desconhecido

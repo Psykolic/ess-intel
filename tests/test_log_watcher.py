@@ -289,3 +289,109 @@ class ErrorHandlingTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def _header(listener: str, channel_id: str = "intel.neo", name: str = "NEO Intel") -> list[str]:
+    return [
+        "\t-------------------------------------------------------------",
+        f"\tChannel ID:      '{channel_id}'",
+        f"\tChannel Name:    '{name}'",
+        f"\tListener:        {listener}",
+        "\tSession started: 2026.11.26 13:00:00",
+        "\t-------------------------------------------------------------",
+    ]
+
+
+def _append(path: Path, text: str) -> None:
+    with open(path, "ab") as handle:
+        handle.write(text.encode("utf-16-le") + b"\n\x00")
+
+
+class OnePerChannelTest(unittest.TestCase):
+    """Decisão do dono (05/12/2026): um único log por canal, mesmo com vários
+    personagens no mesmo canal."""
+
+    def setUp(self) -> None:
+        import os
+        from datetime import timedelta
+
+        self._os = os
+        self._tmp = TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.base = Path(self._tmp.name)
+        self.folder = self.base / "Chatlogs"
+        self.now = 1_800_000_000.0
+        self.psy = build_chatlog(self.folder / "NEO Intel_20261126100000_1.txt",
+                                 header=_header("Psykolic"))
+        self.dari = build_chatlog(self.folder / "NEO Intel_20261126100100_2.txt",
+                                  header=_header("Dari Ordadre"))
+        self.touch(self.psy, -10)
+        self.touch(self.dari, -5)        # Dari escreveu por último
+        self.database = Database(self.base / "intel.db")
+        self.conn = self.database.connect()
+        self.database.init_schema(self.conn)
+        self.addCleanup(self.database.close)
+        self.seen: list[ChatLine] = []
+        self.watcher = ChatlogWatcher(
+            folder=self.folder, conn=self.conn,
+            app_started_at=datetime(2026, 11, 26, 14, 0, 0),
+            on_line=self.seen.append, active_within=timedelta(hours=24),
+            auto_discover=False, one_per_channel=True, clock=lambda: self.now,
+        )
+
+    def touch(self, path: Path, offset_s: float) -> None:
+        moment = self.now + offset_s
+        self._os.utime(path, (moment, moment))
+
+    def test_two_characters_same_channel_follow_one_file(self) -> None:
+        self.watcher.discover()
+        self.assertEqual(self.watcher.active_paths(), [self.dari])
+
+        _append(self.psy, "[ 2026.11.26 14:10:00 ] Spot > JZV-F4 +1")
+        _append(self.dari, "[ 2026.11.26 14:10:00 ] Spot > JZV-F4 +1")
+        self.touch(self.psy, 0)
+        self.touch(self.dari, 0)
+        lines = self.watcher.poll_once()
+        self.assertEqual([line.path for line in lines], [self.dari])   # uma vez só
+
+    def test_keeps_current_file_while_it_is_written(self) -> None:
+        self.watcher.discover()
+        self.touch(self.psy, 8)           # Psykolic 13 s à frente: não troca
+        self.watcher.refresh()
+        self.assertEqual(self.watcher.active_paths(), [self.dari])
+
+    def test_switches_when_current_file_goes_quiet_without_losing_lines(self) -> None:
+        # Dari (seguido) desloga; Psykolic recebe L1, há uma varredura dentro
+        # da tolerância (não pode adiantar o ponto de retomada), chega L2 e
+        # só então a troca acontece — na própria rodada, sem esperar o rescan.
+        self.watcher.discover()
+        self.assertEqual(self.watcher.active_paths(), [self.dari])
+        _append(self.psy, "[ 2026.11.26 14:20:00 ] Spot > MGAM-4 +3")
+        self.now += 10
+        self.touch(self.psy, 0)
+        self.watcher.refresh()            # 15 s de diferença: ainda segue Dari
+        self.assertEqual(self.watcher.active_paths(), [self.dari])
+        _append(self.psy, "[ 2026.11.26 14:21:00 ] Spot > VORM-W +1")
+        self.now += 20
+        self.touch(self.psy, 0)
+        lines = self.watcher.poll_once()  # rodada comum detecta e troca
+        self.assertEqual(self.watcher.active_paths(), [self.psy])
+        self.assertEqual([line.text for line in lines], [
+            "[ 2026.11.26 14:20:00 ] Spot > MGAM-4 +3",
+            "[ 2026.11.26 14:21:00 ] Spot > VORM-W +1",
+        ])
+
+    def test_different_channels_each_keep_one_file(self) -> None:
+        other = build_chatlog(self.folder / "Delve Intel_20261126100200_1.txt",
+                              header=_header("Psykolic", "intel.delve", "Delve Intel"))
+        self.touch(other, -1)
+        self.watcher.discover()
+        self.assertEqual(sorted(self.watcher.active_paths()), sorted([self.dari, other]))
+
+    def test_only_configured_channels_are_tailed(self) -> None:
+        local = build_chatlog(self.folder / "Local_20261126100300_1.txt",
+                              header=_header("Psykolic", "local", "Local"))
+        self.touch(local, -1)
+        self.watcher.channels = frozenset({"NEO Intel"})
+        self.watcher.discover()
+        self.assertEqual(self.watcher.active_paths(), [self.dari])   # um único log

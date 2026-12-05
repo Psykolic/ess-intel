@@ -121,8 +121,31 @@ class MapSceneTest(unittest.TestCase):
         self.assertGreaterEqual(item.pulse_level, 0.0)
 
         item.stop_pulse()
-        self.assertIsNone(item._animation)
+        from PySide6.QtCore import QAbstractAnimation
+        self.assertEqual(item._animation.state(), QAbstractAnimation.State.Stopped)
         self.assertEqual(item.pulse_level, 0.0)
+
+    def test_pulse_again_after_animation_finished(self) -> None:
+        # Regressão: com DeleteWhenStopped o 2º pulso no mesmo sistema, depois
+        # do 1º terminar, chamava stop() num objeto C++ apagado (RuntimeError),
+        # travando o feed e repetindo os pulsos a cada segundo.
+        import time
+
+        from PySide6.QtCore import QAbstractAnimation
+        scene, _ = self._scene()
+        item = scene.node_item(103)
+        self.assertTrue(scene.pulse(103, duration_ms=120))
+        deadline = time.monotonic() + 3
+        while (item._animation.state() != QAbstractAnimation.State.Stopped
+               and time.monotonic() < deadline):
+            self._app.processEvents()
+            time.sleep(0.01)
+        self._app.processEvents()
+        self.assertEqual(item._animation.state(), QAbstractAnimation.State.Stopped)
+
+        self.assertTrue(scene.pulse(103, duration_ms=5000))   # não pode levantar
+        self.assertEqual(item._animation.state(), QAbstractAnimation.State.Running)
+        item.stop_pulse()
 
     def test_pulse_unknown_system_returns_false(self) -> None:
         scene, _ = self._scene()

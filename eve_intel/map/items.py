@@ -165,19 +165,22 @@ class SystemNodeItem(QGraphicsObject):
 
     def start_pulse(self, duration_ms: int = styles.PULSE_DURATION_MS) -> None:
         """Anel que expande e desvanece (movimento reduzido: ver scene)."""
-        if self._animation is not None:
-            self._animation.stop()
-        self._animation = QPropertyAnimation(self, b"pulseLevel", self)
+        # Uma animação por nó, reaproveitada. Com DeleteWhenStopped o Qt
+        # apagava o objeto C++ ao fim do pulso e o próximo pulso no mesmo
+        # sistema chamava stop() num objeto morto (RuntimeError), o que
+        # abortava o refresh do feed e fazia o mapa pulsar sem parar.
+        if self._animation is None:
+            self._animation = QPropertyAnimation(self, b"pulseLevel", self)
+            self._animation.setStartValue(1.0)
+            self._animation.setEndValue(0.0)
+            self._animation.setEasingCurve(QEasingCurve.Type.OutQuad)
+        self._animation.stop()
         self._animation.setDuration(max(120, int(duration_ms)))
-        self._animation.setStartValue(1.0)
-        self._animation.setEndValue(0.0)
-        self._animation.setEasingCurve(QEasingCurve.Type.OutQuad)
-        self._animation.start(QPropertyAnimation.DeletionPolicy.DeleteWhenStopped)
+        self._animation.start()
 
     def stop_pulse(self) -> None:
         if self._animation is not None:
             self._animation.stop()
-            self._animation = None
         self.set_pulse_level(0.0)
 
     # ------------------------------------------------------------------ #
