@@ -58,7 +58,8 @@ def main(argv: list[str] | None = None) -> int:
         # Uma janela principal só, criada no primeiro F4 e reaproveitada depois.
         if not main_window:
             name, log = (sync or {}).get("name"), (sync or {}).get("path")
-            main_window.append(MainWindow(name, log, intel_source=intel.source))
+            main_window.append(MainWindow(name, log, intel_source=intel.source,
+                                          intel_service=intel))
             window.theme_changed.connect(lambda _n: main_window[0].apply_theme())
         main_window[0].open()
 

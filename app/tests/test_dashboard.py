@@ -285,7 +285,7 @@ def test_main_window_opens_once_and_close_only_hides(qapp):
     window.close()
     assert closed == [1] and not window.isVisible()
     assert window.tabs["dashboard"].isEnabled()
-    assert not window.tabs["intel"].isEnabled() and not window.tabs["config"].isEnabled()
+    assert window.tabs["intel"].isEnabled() and not window.tabs["config"].isEnabled()
     window.shutdown()
 
 

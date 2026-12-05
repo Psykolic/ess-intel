@@ -24,6 +24,13 @@ Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
   `prefs.json` existente não muda de comportamento. O combo "Posição:" lista as seis
   opções e, em tela mais estreita que a faixa, ela encosta na borda esquerda.
 
+### Interno
+- **Testes nunca abrem o áudio real (ESS-Intel F4c revisão 2):** a fixture
+  autouse `no_real_audio` troca `QtSoundPlayer` por `NullSoundPlayer` e um
+  módulo falso de `PySide6.QtMultimedia` recusa `QSoundEffect`; o travamento
+  intermitente do backend PipeWire/ALSA na suíte deixa de existir. Testes que
+  contam sons continuam injetando o próprio player.
+
 ## [1.0.0.0] — 2026-12-05
 
 Primeira versão publicada. Testada pelo dono no Windows 11.

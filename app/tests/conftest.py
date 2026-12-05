@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import sys
 import tempfile
+import types
 from pathlib import Path
 
 _HOME = tempfile.mkdtemp(prefix="ess-intel-app-")
@@ -17,6 +18,34 @@ for sub in ("ess", "intel", "app"):
     sys.path.insert(0, str(REPO / sub))
 
 import pytest  # noqa: E402
+
+# Áudio real nunca no teste: o backend de som (PipeWire/ALSA) pode travar o
+# processo para sempre. Este módulo falso barra qualquer `QSoundEffect` que
+# escape da fixture; cada tentativa fica registrada para o teste-guarda.
+_AUDIO_ATTEMPTS: list[str] = []
+
+
+class _ForbiddenSoundEffect:
+    def __init__(self, *args, **kwargs) -> None:
+        _AUDIO_ATTEMPTS.append("QSoundEffect")
+        raise AssertionError("teste tentou abrir o áudio real (QSoundEffect)")
+
+
+_multimedia = types.ModuleType("PySide6.QtMultimedia")
+_multimedia.QSoundEffect = _ForbiddenSoundEffect
+sys.modules["PySide6.QtMultimedia"] = _multimedia
+
+
+@pytest.fixture(autouse=True)
+def no_real_audio(monkeypatch):
+    """Todo teste usa ``NullSoundPlayer``; quem conta sons injeta o seu."""
+    import eve_intel.audio
+    from eve_intel.audio import NullSoundPlayer
+    from eve_intel.audio import player as audio_player
+
+    monkeypatch.setattr(audio_player, "QtSoundPlayer", NullSoundPlayer)
+    monkeypatch.setattr(eve_intel.audio, "QtSoundPlayer", NullSoundPlayer)
+    return _AUDIO_ATTEMPTS
 
 
 @pytest.fixture(scope="session")
