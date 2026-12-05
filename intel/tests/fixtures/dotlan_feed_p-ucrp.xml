@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0">
+  <channel>
+    <title>DOTLAN EveMaps Live Ticker - P-UCRP</title>
+    <link>http://evemaps.dotlan.net</link>
+    <description>DOTLAN EveMaps is the leading online/interactive map/alliance/corporation resource database for the MMORP (Massive Multiplayer Online Roleplaying Game) Eve Online by CCP Games.</description>
+    <copyright>DOTLAN EveMaps - Wollari</copyright>
+    <lastBuildDate>Fri, 04 Sep 2026 22:59:44 +0000</lastBuildDate>
+    <language>en</language>
+    <generator>DOTLAN EveMaps Feed Generator</generator>
+
+    <item>
+      <title>Alliance Fraternity. transfered ownership of the system P-UCRP (Tenal) from Fraternity Building Management to Fenghuang Reborn Star Nexus.</title>
+      <description><![CDATA[Alliance <span class="igb link-16159-99003581"><b><a href="/alliance/Fraternity.">Fraternity.</a></b></span> transfered ownership of the system <span class="igb link-5-30003674"><b><a href="/system/P-UCRP">P-UCRP</a></b></span> (<span class="igb link-3-10000045"><b><a href="/map/Tenal/P-UCRP">Tenal</a></b></span>) from <span class="igb link-2-98599770"><b><a href="/corp/Fraternity_Building_Management">Fraternity Building Management</a></b></span> to <span class="igb link-2-98811431"><b><a href="/corp/Fenghuang_Reborn_Star_Nexus">Fenghuang Reborn Star Nexus</a></b></span>.]]></description>
+      <link>http://evemaps.dotlan.net/ticker/10441625</link>
+      <category><![CDATA[Sovereignty: Transfer]]></category>
+      <pubDate>Fri, 04 Sep 2026 22:59:44 +0000</pubDate>
+    </item>
+
+    <item>
+      <title>System P-UCRP (Tenal) held by Fraternity. has been upgraded (4 -> 5)</title>
+      <description><![CDATA[System <span class="igb link-5-30003674"><b><a href="/system/P-UCRP">P-UCRP</a></b></span> (<span class="igb link-3-10000045"><b><a href="/map/Tenal/P-UCRP">Tenal</a></b></span>) held by <span class="igb link-16159-99003581"><b><a href="/alliance/Fraternity.">Fraternity.</a></b></span> has been upgraded (<b>4</b> -> <b>5</b>)]]></description>
+      <link>http://evemaps.dotlan.net/ticker/8584430</link>
+      <category><![CDATA[Sovereignty: Upgrade]]></category>
+      <pubDate>Fri, 03 Jan 2025 10:45:05 +0000</pubDate>
+    </item>
+
+    <item>
+      <title>Alliance Fraternity. has gained control over the system P-UCRP (Tenal)</title>
+      <description><![CDATA[Alliance <span class="igb link-16159-99003581"><b><a href="/alliance/Fraternity.">Fraternity.</a></b></span> has gained control over the system <span class="igb link-5-30003674"><b><a href="/system/P-UCRP">P-UCRP</a></b></span> (<span class="igb link-3-10000045"><b><a href="/map/Tenal/P-UCRP">Tenal</a></b></span>)]]></description>
+      <link>http://evemaps.dotlan.net/ticker/8285506</link>
+      <category><![CDATA[Sovereignty: Gain]]></category>
+      <pubDate>Wed, 25 Sep 2024 11:18:50 +0000</pubDate>
+    </item>
+
+    <item>
+      <title>Alliance Azure Citizen has lost control over the system P-UCRP (Tenal)</title>
+      <description><![CDATA[Alliance <span class="igb link-16159-99009764"><b><a href="/alliance/Azure_Citizen">Azure Citizen</a></b></span> has lost control over the system <span class="igb link-5-30003674"><b><a href="/system/P-UCRP">P-UCRP</a></b></span> (<span class="igb link-3-10000045"><b><a href="/map/Tenal/P-UCRP">Tenal</a></b></span>)]]></description>
+      <link>http://evemaps.dotlan.net/ticker/8285479</link>
+      <category><![CDATA[Sovereignty: Lost]]></category>
+      <pubDate>Wed, 25 Sep 2024 11:18:49 +0000</pubDate>
+    </item>
+  </channel>
+</rss>

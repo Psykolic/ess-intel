@@ -1,0 +1,41 @@
+name: ci
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.10", "3.11", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install
+        run: pip install -e .[dev]
+
+      - name: Lint (ruff)
+        run: ruff check .
+
+      - name: Tests (unittest via pytest)
+        run: pytest -q
+
+      - name: Smoke: CLI de manutencao
+        run: python -m eve_intel --print-config
+
+      - name: Banco em diretorio isolado
+        shell: bash
+        env:
+          EVE_INTEL_HOME: ${{ runner.temp }}/eve-intel-home
+        run: python -m eve_intel --init-db
