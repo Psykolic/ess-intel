@@ -55,17 +55,15 @@ corte da F5** — não quebre o Tk nem o intel standalone durante a migração.
 
 ## Estado atual (05/12/2026)
 
-- **F4 em teste pelo dono** (`main` = `b6869a5`). O teste da prévia F4 achou dois
-  defeitos, corrigidos: lançador sem PyJWT/keyring (PR #29) e falta da tela de
-  escolha de personagem (PR #30). Prévia atual:
-  `/dev/pacotes/ess-intel-9.0-preview-f4c.zip`. Confirmado pelo dono: Wallet baixa
-  dados em Contas ESI. **Falta:** sincronização no cronômetro numa sessão real e a
-  aprovação da prévia; só então F5.
-- **Em desenho:** novo mapa do intel (pedido do dono: clique nos sistemas difícil,
-  nomes pouco legíveis; referência em grade hexagonal). Exemplos em
-  `/dev/pacotes/ess-intel-mapa-exemplos.html`; o dono escolheu **A (casas vizinhas)**.
-  Desenho em `docs/superpowers/specs/2026-12-05-mapa-hexagonal-design.md`, **aprovado**
-  em execução pela esteira (plano em `docs/superpowers/plans/2026-12-05-mapa-hexagonal.md`).
+- **F4 em teste pelo dono** (`main` = `002406a`). Prévia atual:
+  `/dev/pacotes/ess-intel-9.0-preview-f4d.zip` (05/12). Desde a F4: lançador com as
+  libs do ESI (PR #29), escolha de personagem (PR #30), botões no visual Ultra
+  (PR #36) e **mapa em hexágonos** (PRs #33, #35, #37; desenho e plano em
+  `docs/superpowers/`). Confirmado pelo dono: Wallet baixa dados em Contas ESI.
+  **Falta:** teste da f4d (mapa, Ultra), sincronização no cronômetro numa sessão
+  real e a aprovação; só então F5.
+- O mapa hexagonal está só no `ess-intel/intel/`; o avulso não o recebe até a F5.
+  A primeira montagem do mapa leva ~1 s na thread da interface (depois, cache).
 - Árvore limpa. Remote: `https://192.168.18.24:3000/ess/ess-intel.git`.
 
 | Fase | Entrega | Situação |
