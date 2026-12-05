@@ -137,7 +137,7 @@ class TimerFrameSmoke(GuiTestCase):
         frame = TimerFrame(self.root, FakeApp(), None)
         frame.destroy()
         for job in ("_job", "_state_job", "_wallet_job", "_wallet_poll_job",
-                    "_watch_job", "_diag_job", "_payout_job"):
+                    "_watch_job", "_diag_job", "_payout_job", "_intel_job"):
             self.assertIsNone(getattr(frame, job, None), f"{job} nao foi cancelado")
 
 

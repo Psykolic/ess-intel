@@ -14,6 +14,7 @@ from evetimer.core.cycle import IDLE
 from evetimer.core.timer import TimerCycleMixin, format_remaining
 from evetimer.services.clock import _estimate_now, _utc_now_corrected
 from evetimer.services.clock_sync import measure_esi_clock_offset
+from evetimer.services.intel_bridge import IntelMonitor, format_intel_line, read_bridge
 from evetimer.platform import apply_round_corners
 from evetimer.services.synchronization import TimerSyncMixin
 from evetimer.ui.dashboard import show_dashboard_dialog
@@ -35,6 +36,7 @@ def _wallet_phase_suffix(owner):
 RELOAD_ICON = "🔄"
 RELOAD_TIP = ("Reload: clique assim que o aviso de payout aparecer no jogo para ajustar o cronômetro. "
               "O primeiro ciclo pode ter 2 a 3 min de diferença; o ESI não serve para isso, pois atrasa.")
+INTEL_POLL_MS = 3000
 
 
 class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
@@ -81,7 +83,19 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
         self._wallet_payout_ts = None
         self._diag_pill = False
         self.confidence_label = None
+        self._intel_label = None
+        self._intel_text = ""
+        self._intel_level = "nada"
+        self._intel_visible = False
+        self._intel_compact = False
+        self._intel_base_size = (WIN_TIMER_W, WIN_TIMER_H)
+        self._intel_before = None
+        self._intel_job = None
+        self._intel_queue = queue.Queue()
+        self._intel_inflight = False
+        self._intel_monitor = IntelMonitor()
         cfg = _load_config()
+        self._intel_beep = bool(cfg.get("intel_bridge_beep", False))
         self.visual_mode = cfg.get("visual_mode", "full")
         if self.visual_mode not in ("full", "compact", "ultra"): self.visual_mode = "full"
         self._cycle_mode = cfg.get("cycle_mode", "log_wallet")
@@ -119,6 +133,7 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
             if self._cycle_mode == "log_wallet":
                 self._request_wallet(force=True)
                 self._start_wallet_poll()
+        self._start_intel_watch()
         self._state_job = self.after(15000, self._save_state_tick)
         self.after(80, lambda: apply_round_corners(root, 12))
         self.after(100, root.lift)
@@ -167,6 +182,7 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
         self.confidence_label = None
         self.progress = None; self.progress_bg_rect = None; self.progress_rect = None
         self.status_pill = None; self.status_label = None
+        self._intel_label = None; self._intel_before = None
         self.start_btn = None; self.time_btn = None
         self.irregular_btn = None; self.now_btn = None
         if self.visual_mode == "compact": self._build_compact()
@@ -174,6 +190,7 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
         else: self._build_full()
         try: self.master.geometry(f"+{pos[0]}+{pos[1]}")
         except tk.TclError: pass
+        self._apply_intel_layout(force=True)
         if self.start_btn is not None:
             if self.running: self._restyle(self.start_btn, "⏸", TEMA["btn_pause"], TEMA["btn_pause_h"])
             else: self._restyle(self.start_btn, "▶", TEMA["btn_start"], TEMA["btn_start_h"])
@@ -217,6 +234,7 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
         self.label.bind("<Double-Button-1>", lambda _e: self.toggle())
         self._build_progress_bar(3, 14)
         if self.sync_info: self._build_status_pill()
+        self._build_intel_line()
         self._build_buttons(False)
 
     def _build_compact(self):
@@ -242,6 +260,7 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
         self.label.bind("<Double-Button-1>", lambda _e: self.toggle())
         self._build_progress_bar(2, 10)
         self._build_status_pill(True)
+        self._build_intel_line(compact=True)
         self._build_buttons(True)
 
     def _build_ultra(self):
@@ -312,6 +331,103 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
                                      anchor="center", padx=10, pady=3)
         self.status_label.pack(fill="x")
 
+    def _build_intel_line(self, compact=False):
+        self._intel_compact = compact
+        self._intel_base_size = ((WIN_TIMER_COMPACT_W, WIN_TIMER_COMPACT_H) if compact
+                                 else (WIN_TIMER_W, WIN_TIMER_H))
+        self._intel_label = tk.Label(
+            self, text=getattr(self, "_intel_text", ""),
+            font=("Segoe UI", 6 if compact else 7), bg=TEMA["bg"],
+            fg=TEMA["fg_hint"], anchor="center")
+        self._paint_intel()
+
+    def _apply_intel_layout(self, force=False):
+        """Empacota a linha e ajusta a altura só quando há texto.
+
+        A janela do timer tem tamanho fixo; a linha do Intel só pode ocupar
+        espaço quando tem algo para mostrar. Alternar ``nada`` <-> ``alerta``
+        é o único momento em que o layout muda (evita piscar a cada leitura).
+        """
+        label = self._intel_label
+        if label is None:
+            self._intel_visible = False
+            return
+        want = getattr(self, "_intel_level", "nada") != "nada"
+        if not force and want == self._intel_visible:
+            return
+        base_w, base_h = self._intel_base_size
+        if want:
+            if not label.winfo_manager():
+                options = {"fill": "x",
+                           "padx": 10 if self._intel_compact else 16,
+                           "pady": (0, 3)}
+                if self._intel_before is not None:
+                    options["before"] = self._intel_before
+                try: label.pack(**options)
+                except tk.TclError: return
+            self.update_idletasks()
+            height = base_h + label.winfo_reqheight() + 3
+        else:
+            try: label.pack_forget()
+            except tk.TclError: pass
+            height = base_h
+        self._intel_visible = want
+        try:
+            x, y = self.master.winfo_x(), self.master.winfo_y()
+            self.master.geometry(f"{base_w}x{height}+{x}+{y}")
+        except tk.TclError: pass
+
+    def _start_intel_watch(self):
+        self._stop_intel_watch()
+        self._intel_poll()
+
+    def _stop_intel_watch(self):
+        if self._intel_job is not None:
+            try: self.after_cancel(self._intel_job)
+            except tk.TclError: pass
+            self._intel_job = None
+
+    def _intel_poll(self):
+        self._intel_job = None
+        if self._intel_inflight:
+            self._intel_job = self.after(INTEL_POLL_MS, self._intel_poll)
+            return
+        self._intel_inflight = True
+        q = self._intel_queue
+
+        def worker():
+            try: q.put(read_bridge())
+            except Exception: q.put(("off", [], None))
+
+        threading.Thread(target=worker, daemon=True).start()
+        self._intel_job = self.after(100, self._intel_apply)
+
+    def _intel_apply(self):
+        self._intel_job = None
+        try: estado, alertas, _home = self._intel_queue.get_nowait()
+        except queue.Empty:
+            self._intel_job = self.after(100, self._intel_apply)
+            return
+        self._intel_inflight = False
+        novos = self._intel_monitor.register(alertas)
+        if self._intel_beep and novos:
+            # Vários event_id novos na mesma leitura: um único beep(2).
+            self._beep(2)
+        self._intel_text, self._intel_level = format_intel_line(estado, alertas)
+        self._paint_intel()
+        self._apply_intel_layout()
+        try: self._intel_job = self.after(INTEL_POLL_MS, self._intel_poll)
+        except tk.TclError: self._intel_job = None
+
+    def _paint_intel(self):
+        if self._intel_label is None: return
+        level = getattr(self, "_intel_level", "nada")
+        color = TEMA["fg_alerta"] if level == "alerta" else TEMA["fg_hint"]
+        try:
+            self._intel_label.config(text=getattr(self, "_intel_text", ""),
+                                     fg=color)
+        except tk.TclError: pass
+
     def _initial_status_text(self):
         # Mantém a marca de fase deslocada ao recriar o rótulo (troca de visual).
         return self._initial_status_base() + _wallet_phase_suffix(self)
@@ -351,6 +467,7 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
     def _build_buttons(self, compact=False):
         bf = tk.Frame(self, bg=TEMA["bg"])
         bf.pack(fill="x", pady=(4, 8 if compact else 12))
+        self._intel_before = bf
         inner = tk.Frame(bf, bg=TEMA["bg"]); inner.pack()
         self._create_control_buttons(inner, 10 if compact else 12, 3 if compact else 4)
 
@@ -400,6 +517,7 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
     def destroy(self):
         self._stop_log_watch()
         self._stop_wallet_poll()
+        self._stop_intel_watch()
         self._persist_cycle_state()
         for j in (self._flash_job, self._job, self._diag_job,
                   self._state_job, self._cal_job, self._wallet_job,

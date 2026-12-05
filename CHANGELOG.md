@@ -7,6 +7,7 @@ Datas em UTC.
 
 ### Adicionado
 - **Leitor da ponte de alertas do EVE Intel:** `evetimer/services/intel_bridge.py` lê o `ess-bridge.json` (schema 1) gerado pelo EVE Intel, com `event_id` inteiro e alertas malformados ignorados. Estados `ok`/`stale`/`off`, caminho configurável e sem UI ou rede por enquanto.
+- **Aviso do EVE Intel na janela do timer e no dashboard:** linha discreta abaixo da pílula de status mostra o alerta mais próximo (`Intel: hostil a N jumps - SISTEMA (ha M min)`, ou `no home` para 0 jumps) e `Intel: sem sinal` quando a ponte está stale; sem sinal (`off`) nada aparece. Leitura a cada 3 s fora da thread do Tk, com beep opcional por `intel_bridge_beep` (padrão `False`), uma vez por leitura com `event_id` novo, e primeira leitura silenciosa. A linha só é empacotada quando há texto: a janela cresce apenas a altura necessária e volta ao tamanho original quando o aviso some; no modo ultra nada muda. Não altera ciclo, payout, timer nem Wallet.
 
 ### Removido
 - **Notificação por Telegram:** o ESS não envia mais mensagens por Telegram. Saíram `notify_telegram` de `alerts.py`, o item "Configurar Telegram" do menu e o teste correspondente; as chaves antigas `telegram_token`/`telegram_chat_id` na configuração passam a ser ignoradas (o arquivo não é reescrito). Beep e o restante dos alertas continuam.

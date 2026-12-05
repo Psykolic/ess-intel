@@ -17,6 +17,7 @@ from evetimer.services.economy import PAYOUT_NET_RATE, calculate_ess_economy, ES
 from evetimer.services.fleet import esi_fleet_members
 from evetimer.services.esi_fleet_wallet import collect_fleet_wallet, summarize_fleet_wallet
 from evetimer.services.gamelogs import find_gamelog_dir, scan_listeners
+from evetimer.services.intel_bridge import format_intel_line, read_bridge
 from evetimer.services import history
 from evetimer.services.report import cycle_report
 from evetimer.ui.widgets import _BarChart, _DashboardTooltip, _HeatmapChart, _MemberTable, _TimelineChart, _ScrollFrame, _StatCard, _compact_number
@@ -104,6 +105,11 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
                                    bg=TEMA["bg"], fg=TEMA["fg_text"],
                                    font=("Segoe UI", 9), anchor="w", padx=12)
     daily_summary_label.pack(side="left")
+
+    intel_label = tk.Label(status_line, text="", bg=TEMA["bg"],
+                           fg=TEMA["fg_hint"], font=("Segoe UI", 9),
+                           anchor="w", padx=12)
+    intel_label.pack(side="left")
 
     parada_label = tk.Label(status_line, text="",
                             bg=TEMA["bg"], fg=TEMA["fg_hint"],
@@ -685,6 +691,11 @@ def show_dashboard_dialog(parent, log_file, char_name=None):
         if state['loading']:
             state['pending'] = True
             return
+        estado, alertas, _home = read_bridge()
+        intel_text, intel_level = format_intel_line(estado, alertas)
+        intel_label.config(
+            text=intel_text,
+            fg=TEMA["fg_alerta"] if intel_level == "alerta" else TEMA["fg_hint"])
         state['loading'] = True
         hours = state['window_hours']
         history_mode = history.use_history(hours)

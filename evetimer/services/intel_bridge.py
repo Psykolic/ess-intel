@@ -146,3 +146,75 @@ def nearest_alert(alertas):
         if nearest is None or jumps < nearest["jumps"]:
             nearest = alert
     return nearest
+
+
+def _minutes_since(occurred_at, now):
+    """Minutos inteiros desde ``occurred_at``; nunca negativo."""
+    since = _parse_utc(occurred_at)
+    if since is None:
+        return 0
+    delta = (_as_utc(now) - since).total_seconds()
+    return max(0, int(delta // 60))
+
+
+def format_intel_line(estado, alertas, now=None):
+    """Texto e nivel do aviso do Intel para a UI.
+
+    ``estado`` segue ``read_bridge``. ``nivel`` e ``"alerta"`` quando ha um
+    alerta proximo, ``"aviso"`` quando a ponte esta sem sinal e ``"nada"``
+    quando nao ha o que mostrar (inclusive ``off``: quem nao usa o Intel nao
+    ve nada).
+    """
+    if estado == "off":
+        return "", "nada"
+    if estado == "stale":
+        return "Intel: sem sinal", "aviso"
+    if estado != "ok":
+        return "", "nada"
+    alert = nearest_alert(alertas)
+    if alert is None:
+        return "", "nada"
+    if now is None:
+        now = datetime.now(timezone.utc)
+    jumps = alert.get("jumps")
+    onde = "no home" if jumps == 0 else f"a {jumps} jumps"
+    system = str(alert.get("system") or "").strip()
+    minutes = _minutes_since(alert.get("occurred_at"), now)
+    return f"Intel: hostil {onde} - {system} (ha {minutes} min)", "alerta"
+
+
+def new_event_ids(vistos, alertas):
+    """``event_id`` de ``alertas`` que ainda nao estao em ``vistos``."""
+    known = set(vistos or ())
+    novos = set()
+    for alert in alertas or []:
+        if not isinstance(alert, dict):
+            continue
+        event_id = alert.get("event_id")
+        if isinstance(event_id, bool) or not isinstance(event_id, int):
+            continue
+        if event_id not in known:
+            novos.add(event_id)
+    return novos
+
+
+class IntelMonitor:
+    """Estado entre leituras: vistos e primeira leitura silenciosa.
+
+    A primeira leitura depois de abrir o app apenas marca os alertas ja
+    existentes como vistos (retomada silenciosa, como no Intel); nenhum deles
+    toca beep. As leituras seguintes devolvem so os ``event_id`` novos.
+    """
+
+    def __init__(self):
+        self.seen = set()
+        self.primed = False
+
+    def register(self, alertas):
+        """Marca os alertas como vistos e devolve os novos que pedem beep."""
+        novos = new_event_ids(self.seen, alertas)
+        self.seen.update(novos)
+        if not self.primed:
+            self.primed = True
+            return set()
+        return novos

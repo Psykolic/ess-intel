@@ -4,7 +4,7 @@ import json
 import os
 import tempfile
 import unittest
-from datetime import datetime
+from datetime import datetime, timezone
 from unittest.mock import patch
 
 from evetimer.services import intel_bridge as bridge
@@ -195,6 +195,94 @@ class IntelBridgeTest(unittest.TestCase):
     def test_read_bridge_never_raises(self):
         self.assertEqual(bridge.read_bridge(object(), now=NOW),
                          ("off", [], None))
+
+
+class IntelLineTest(unittest.TestCase):
+    def test_ok_uses_nearest_alert_by_lowest_jumps(self):
+        alerts = [
+            _alert(event_id=1, jumps=4, system="Y-DEF2",
+                   occurred_at="2026-12-04T18:58:10Z"),
+            _alert(event_id=2, jumps=2, system="X-ABC1"),
+        ]
+        text, level = bridge.format_intel_line("ok", alerts, now=NOW)
+        self.assertEqual(text, "Intel: hostil a 2 jumps - X-ABC1 (ha 0 min)")
+        self.assertEqual(level, "alerta")
+
+    def test_zero_jumps_says_no_home(self):
+        text, level = bridge.format_intel_line(
+            "ok", [_alert(jumps=0, system="P-UCRP")], now=NOW)
+        self.assertEqual(text, "Intel: hostil no home - P-UCRP (ha 0 min)")
+        self.assertEqual(level, "alerta")
+
+    def test_ok_without_alerts_shows_nothing(self):
+        self.assertEqual(bridge.format_intel_line("ok", [], now=NOW),
+                         ("", "nada"))
+
+    def test_stale_shows_no_signal_even_with_alerts(self):
+        self.assertEqual(
+            bridge.format_intel_line("stale", [_alert()], now=NOW),
+            ("Intel: sem sinal", "aviso"))
+
+    def test_off_shows_nothing(self):
+        self.assertEqual(bridge.format_intel_line("off", [_alert()], now=NOW),
+                         ("", "nada"))
+        self.assertEqual(bridge.format_intel_line("off", [], now=NOW),
+                         ("", "nada"))
+
+    def test_minutes_are_whole_and_never_negative(self):
+        text, _ = bridge.format_intel_line(
+            "ok", [_alert(occurred_at="2026-12-04T18:57:41Z")], now=NOW)
+        self.assertTrue(text.endswith("(ha 2 min)"), text)
+        text, _ = bridge.format_intel_line(
+            "ok", [_alert(occurred_at="2026-12-04T19:05:00Z")], now=NOW)
+        self.assertTrue(text.endswith("(ha 0 min)"), text)
+        text, _ = bridge.format_intel_line(
+            "ok", [_alert(occurred_at="ontem")], now=NOW)
+        self.assertTrue(text.endswith("(ha 0 min)"), text)
+
+    def test_aware_now_is_accepted(self):
+        aware = NOW.replace(tzinfo=timezone.utc)
+        text, level = bridge.format_intel_line(
+            "ok", [_alert(occurred_at="2026-12-04T18:57:41Z")], now=aware)
+        self.assertEqual(level, "alerta")
+        self.assertTrue(text.endswith("(ha 2 min)"), text)
+
+
+class NewEventIdsTest(unittest.TestCase):
+    def test_returns_only_unseen_valid_ids(self):
+        alerts = [
+            _alert(event_id=1),
+            _alert(event_id=2),
+            _alert(event_id=2),
+            _alert(event_id=True),
+            _alert(event_id="3"),
+            "nao e dict",
+        ]
+        self.assertEqual(bridge.new_event_ids({1}, alerts), {2})
+
+    def test_no_seen_or_no_alerts(self):
+        self.assertEqual(bridge.new_event_ids(None, [_alert(event_id=5)]), {5})
+        self.assertEqual(bridge.new_event_ids({5}, None), set())
+
+
+class IntelMonitorTest(unittest.TestCase):
+    def test_first_read_is_silent_and_marks_existing_as_seen(self):
+        monitor = bridge.IntelMonitor()
+        self.assertEqual(
+            monitor.register([_alert(event_id=1), _alert(event_id=2)]), set())
+        self.assertTrue(monitor.primed)
+        self.assertEqual(monitor.seen, {1, 2})
+        self.assertEqual(
+            monitor.register([_alert(event_id=1), _alert(event_id=2),
+                              _alert(event_id=3)]), {3})
+        self.assertEqual(
+            monitor.register([_alert(event_id=1), _alert(event_id=2),
+                              _alert(event_id=3)]), set())
+
+    def test_empty_first_read_still_primes(self):
+        monitor = bridge.IntelMonitor()
+        self.assertEqual(monitor.register([]), set())
+        self.assertEqual(monitor.register([_alert(event_id=7)]), {7})
 
 
 if __name__ == "__main__":
