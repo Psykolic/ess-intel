@@ -65,6 +65,21 @@ def setup_logging(
     return _log_file
 
 
+def reset_logging() -> None:
+    """Fecha e remove os handlers do app (o próximo `setup_logging` recria).
+
+    Testes que chamam `app.main` usam uma pasta temporária por teste; no Windows
+    o arquivo de log aberto impede apagá-la.
+    """
+    global _configured, _log_file
+    root = logging.getLogger(ROOT_LOGGER_NAME)
+    for handler in list(root.handlers):
+        root.removeHandler(handler)
+        handler.close()
+    _configured = False
+    _log_file = None
+
+
 def get_logger(name: str) -> logging.Logger:
     """Logger filho do raiz do app (`eve_intel.<name>`)."""
     return logging.getLogger(f"{ROOT_LOGGER_NAME}.{name}")
