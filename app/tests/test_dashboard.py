@@ -341,6 +341,13 @@ def _detail_titles(page, index):
     return [label.text() for label in page.details_tabs.widget(index).findChildren(QLabel)]
 
 
+def _selector_buttons(page):
+    """Botões do seletor dos Detalhes na ordem em que aparecem."""
+    layout = page.detail_selector_layout
+    return [layout.itemAt(i).widget() for i in range(layout.count())
+            if layout.itemAt(i).widget() is not None]
+
+
 def test_details_tabs_and_selector_follow_stats(qapp):
     page = DashboardPage(hours=1, collect=fake_collect())
     page.refresh()
@@ -578,4 +585,73 @@ def test_heatmap_empty_cell_uses_active_theme_track(qapp):
     page = DashboardPage(hours=1, collect=fake_collect())
     page.show_data(raw_for(1))
     assert page.heatmap.cell_color(0).name().lower() == P.THEMES["escuro"]["TRACK"].lower()
+    page.close_page()
+
+
+def test_add_member_button_follows_characters_and_keeps_fleet(qapp):
+    page = DashboardPage(hours=1, collect=fake_collect())
+    page.refresh()
+    assert wait_until(qapp, lambda: page.last is not None)
+    texts = [btn.text() for btn in _selector_buttons(page)]
+    assert texts == ["Fleet", "Alfa", "Beta", "+ Adicionar personagem"]
+    btn = page.add_member_button
+    assert not btn.isCheckable()
+    assert btn.toolTip() == "Autorize o personagem na ESI (Contas ESI) para ele entrar na Fleet"
+    btn.click()
+    assert page.detail_selection is None
+    assert page.detail_buttons[None].isChecked()
+    page.close_page()
+
+
+def test_add_member_button_emits_request_once(qapp):
+    page = DashboardPage(hours=1, collect=fake_collect())
+    page.show_data(raw_for(1))
+    emitted = []
+    page.add_member_requested.connect(lambda: emitted.append(1))
+    page.add_member_button.click()
+    assert emitted == [1]
+    page.close_page()
+
+
+def test_add_member_button_opens_esi_accounts_once(qapp, monkeypatch):
+    from ess_intel.esi_accounts import EsiAccountsDialog
+
+    monkeypatch.setattr("ess_intel.esi_accounts.esi_auth.list_characters", lambda: [])
+    window = MainWindow(collect=fake_collect())
+    window.open()
+    assert wait_until(qapp, lambda: window.dashboard.last is not None)
+    window.dashboard.add_member_button.click()
+    first = window.esi_dialog
+    assert isinstance(first, EsiAccountsDialog)
+    window.dashboard.add_member_button.click()
+    assert window.esi_dialog is first
+    window.esi_dialog.close()
+    window.shutdown()
+
+
+def test_add_member_button_after_theme_switch_still_opens_esi(qapp, monkeypatch):
+    monkeypatch.setattr("ess_intel.esi_accounts.esi_auth.list_characters", lambda: [])
+    window = MainWindow(collect=fake_collect())
+    window.open()
+    assert wait_until(qapp, lambda: window.dashboard.last is not None)
+    P.apply_theme("escuro")
+    window.apply_theme()
+    window.dashboard.add_member_button.click()
+    assert window.esi_dialog is not None
+    window.esi_dialog.close()
+    P.apply_theme(P.DEFAULT_THEME)
+    window.shutdown()
+
+
+def test_selector_without_stats_shows_fleet_and_add_member(qapp):
+    page = DashboardPage(hours=1, collect=fake_collect())
+    page.show_data(raw_for(1, members=[]))
+    texts = [btn.text() for btn in _selector_buttons(page)]
+    assert texts == ["Fleet", "+ Adicionar personagem"]
+    assert page.detail_buttons[None].isChecked()
+    assert not page.add_member_button.isCheckable()
+    page._last_raw = ({"hours": 1, "members": [], "wallets": {}}, None)   # raw sem stats
+    page._render_details()
+    assert [btn.text() for btn in _selector_buttons(page)] == [
+        "Fleet", "+ Adicionar personagem"]
     page.close_page()

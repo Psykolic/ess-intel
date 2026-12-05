@@ -309,6 +309,7 @@ class DashboardPage(QtScheduleMixin, QWidget):
     """Página Dashboard: período, cartões, tabela por personagem, barras e status."""
 
     chips_changed = Signal(dict)
+    add_member_requested = Signal()
 
     def __init__(self, active_name: str | None = None, active_log: str | None = None,
                  hours: int | None = None,
@@ -471,6 +472,7 @@ class DashboardPage(QtScheduleMixin, QWidget):
         self._detail_group.setExclusive(True)
         self.detail_buttons: dict[int | None, QPushButton] = {}
         self.detail_fleet_button: QPushButton | None = None
+        self.add_member_button: QPushButton | None = None
         self.details_tabs = QTabWidget()
         self.details_tabs.setDocumentMode(True)
         self.details_tabs.setStyleSheet(self._details_tabs_style())
@@ -547,6 +549,8 @@ class DashboardPage(QtScheduleMixin, QWidget):
             layout.addWidget(self._detail_button(str(stat.get("name", "?")),
                                                  stat.get("character_id"),
                                                  stat.get("error")))
+        self.add_member_button = self._add_member_button()
+        layout.addWidget(self.add_member_button)
         layout.addStretch(1)
         chosen = self.detail_buttons.get(self.detail_selection) or self.detail_fleet_button
         chosen.setChecked(True)
@@ -570,6 +574,20 @@ class DashboardPage(QtScheduleMixin, QWidget):
         btn.clicked.connect(lambda _checked=False, cid=character_id: self.select_detail(cid))
         self._detail_group.addButton(btn)
         self.detail_buttons[character_id] = btn
+        return btn
+
+    def _add_member_button(self) -> QPushButton:
+        """Atalho discreto para autorizar personagem na ESI (abre Contas ESI no app)."""
+        btn = QPushButton("+ Adicionar personagem")
+        btn.setCheckable(False)
+        btn.setFixedHeight(30)
+        btn.setFont(P.font(P.TEXT_FONT, 12, 600))
+        btn.setToolTip("Autorize o personagem na ESI (Contas ESI) para ele entrar na Fleet")
+        btn.setStyleSheet(
+            f"QPushButton{{border-radius:6px;padding:0 12px;border:1px dashed {P.BUTTON_BORDER};"
+            f"background:transparent;color:{P.SYNC_TEXT}}}"
+            f"QPushButton:hover{{border-color:{P.SYNC}}}")
+        btn.clicked.connect(lambda _checked=False: self.add_member_requested.emit())
         return btn
 
     def select_detail(self, character_id: int | None) -> None:

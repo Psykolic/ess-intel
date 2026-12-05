@@ -67,6 +67,7 @@ class MainWindow(QMainWindow):
         self.dashboard = DashboardPage(self.active_name, self.active_log, hours=hours,
                                        collect=self._collect)
         self.dashboard.chips_changed.connect(self.set_chips)
+        self.dashboard.add_member_requested.connect(self.open_esi_accounts)
         self.stack.addWidget(self.dashboard)
         box.addWidget(self.stack, 1)
         self.setCentralWidget(root)
