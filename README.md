@@ -24,7 +24,6 @@ Aplicativo desktop em Python/Tkinter para acompanhar ciclos de ratting e a ativi
 
 ## Novidades da 8.2.0
 
-- **Configuração do Telegram na interface**: o menu do timer abre uma janela com token/chat, com botões Salvar e Testar.
 - **Aviso de app sem dados no dashboard**: linha "Sem eventos há N min." quando o último registro passa de 20 minutos.
 
 ## Novidades da 8.1.3

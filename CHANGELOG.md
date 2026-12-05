@@ -5,6 +5,9 @@ Datas em UTC.
 
 ## [Não lançado]
 
+### Removido
+- **Notificação por Telegram:** o ESS não envia mais mensagens por Telegram. Saíram `notify_telegram` de `alerts.py`, o item "Configurar Telegram" do menu e o teste correspondente; as chaves antigas `telegram_token`/`telegram_chat_id` na configuração passam a ser ignoradas (o arquivo não é reescrito). Beep e o restante dos alertas continuam.
+
 ### Corrigido
 - **Arrastar a janela não levanta mais `AttributeError` (#90):** o `move` de `_bind_drag` ignora o movimento quando o arrasto não começou naquele widget (o `<B1-Motion>` chegava sem o `<Button-1>`, e `_dx`/`_dy` ainda não existiam). Só afetava o `app.log`; o arrasto normal não muda.
 
