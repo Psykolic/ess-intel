@@ -13,7 +13,7 @@ timer em janela pequena separada sempre no topo, **design novo unificado** (apro
 |---|---|
 | `ess/` | ESS EVE Timer 8.3.0 (motor do ciclo, Gamelog, Wallet ESI, dashboard Tk legado) |
 | `intel/` | EVE Intel 1.0.0.0 (PySide6 + SQLite: chatlogs, mapa, radar, zKill, DOTLAN) |
-| `app/` | app Qt conjunto (`ess_intel`): cronômetro (F2); dashboard e shell nas próximas fases. Roda com `python -m ess_intel` a partir de `app/` |
+| `app/` | app Qt conjunto (`ess_intel`): cronômetro (F2), janela principal + Dashboard (F3); Intel e shell na F4. Prévia: `app/tools/build_preview.py` (pacote pelo grafo de imports). Roda com `python -m ess_intel` a partir de `app/` |
 
 ## Comandos
 

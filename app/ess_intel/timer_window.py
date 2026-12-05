@@ -154,6 +154,7 @@ class TimerWindow(QtScheduleMixin, TimerEngineMixin, TimerSyncMixin, TimerCycleM
 
     dashboard_requested = Signal()
     closed = Signal()
+    theme_changed = Signal(str)
 
     def __init__(self, sync: dict | None, cfg: dict | None = None, *, start: bool = True,
                  parent: QWidget | None = None) -> None:
@@ -470,6 +471,7 @@ class TimerWindow(QtScheduleMixin, TimerEngineMixin, TimerSyncMixin, TimerCycleM
         P.apply_theme(name)
         update_config(theme=name)
         self._build_ui()
+        self.theme_changed.emit(name)
 
     def _show_menu(self, global_pos: QPoint) -> QMenu:
         menu = QMenu(self)

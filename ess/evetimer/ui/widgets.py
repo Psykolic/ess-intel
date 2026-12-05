@@ -5,14 +5,7 @@ import tkinter as tk
 from evetimer.config.theme import TEMA
 from evetimer.core.metrics import _fmt_isk
 from evetimer.core.timekeeping import _utc_now
-
-
-def _compact_number(value):
-    value = float(value or 0)
-    for scale, suffix in ((1e9, "B"), (1e6, "M"), (1e3, "K")):
-        if abs(value) >= scale:
-            return f"{value / scale:.2f} {suffix}"
-    return f"{value:,.0f}".replace(",", ".")
+from evetimer.services.dashboard_model import _compact_number  # noqa: F401  (reexport)
 
 
 class _DashboardTooltip:

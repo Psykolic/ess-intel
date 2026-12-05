@@ -22,26 +22,9 @@ from evetimer.services import history
 from evetimer.services.report import cycle_report
 from evetimer.ui.widgets import _BarChart, _DashboardTooltip, _HeatmapChart, _MemberTable, _TimelineChart, _ScrollFrame, _StatCard, _compact_number
 from evetimer.ui.esi_accounts import show_esi_accounts
-from evetimer.ui.dashboard_text import (DETAIL_TABS, detail_tab_for, missing_logs_notice, damage_items, ess_tooltip, member_table_rows, peak_per_minute, rate_tooltip,
+from evetimer.services.dashboard_model import _net, _wallet_window_since  # noqa: F401  (reexport)
+from evetimer.services.dashboard_text import (DETAIL_TABS, detail_tab_for, missing_logs_notice, damage_items, ess_tooltip, member_table_rows, peak_per_minute, rate_tooltip,
                                         received_tooltip, wallet_card)
-
-
-def _net(value):
-    """Valor bruto do Gamelog convertido no payout líquido (54%) para exibição."""
-    return float(value or 0) * float(PAYOUT_NET_RATE)
-
-
-def _wallet_window_since(hours, window_since, stats_list, now=None):
-    """Início da janela Wallet sem confundir Sessão com todo o Journal."""
-    if hours != 0:
-        return window_since
-    session_starts = [s.get('session_start') for s in stats_list
-                      if s.get('session_start')]
-    if session_starts:
-        return min(session_starts)
-    # Sem atividade no Gamelog não existe sessão a totalizar. Uma janela que
-    # começa agora retorna zero sem marcar uma Wallet saudável como indisponível.
-    return _utc_now() if now is None else now
 
 
 def show_dashboard_dialog(parent, log_file, char_name=None):

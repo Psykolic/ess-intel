@@ -1,0 +1,211 @@
+"""F3: janela principal e Dashboard em Qt (dados falsos, mesmo serviço do Tk)."""
+
+from __future__ import annotations
+
+import threading
+import time
+from datetime import datetime, timedelta
+
+import pytest
+from PySide6.QtCore import QTimer
+from PySide6.QtTest import QTest
+
+from ess_intel import palette as P
+from ess_intel.dashboard_page import EMPTY_TEXT, DashboardPage
+from ess_intel.main_window import MainWindow
+
+NOW = datetime(2026, 12, 5, 4, 0, 0)
+
+
+def raw_for(hours, members=None):
+    stats = []
+    members = [{"character_id": 1, "name": "Alfa", "missing": False},
+               {"character_id": 2, "name": "Beta", "missing": True}] if members is None else members
+    for m in members:
+        if m["missing"]:
+            stats.append({"character_id": m["character_id"], "name": m["name"],
+                          "error": "log não encontrado", "total_isk": 0})
+            continue
+        per_min = {NOW - timedelta(minutes=k): 1_000_000 for k in (3, 30, 50)}
+        stats.append({"character_id": m["character_id"], "name": m["name"], "error": None,
+                      "total_isk": 3_000_000, "isk_per_hour": 3_000_000, "isk_per_min": 50_000,
+                      "duration_s": 3600, "kill_events": 3, "bounty_isk_per_minute": per_min,
+                      "session_start": min(per_min), "session_end": max(per_min)})
+    wallets = {1: {"status": "ok", "summary": {"wallet_credit": 1_620_000, "payout_count": 1}},
+               2: {"status": "indisponível", "summary": None}}
+    return {"hours": hours, "since": NOW - timedelta(hours=hours) if hours else None,
+            "now": NOW, "members": members, "stats": stats,
+            "wallets": wallets if members else {}, "history": False, "index": None,
+            "index_info": None}
+
+
+@pytest.fixture(autouse=True)
+def no_bridge(monkeypatch):
+    monkeypatch.setattr("ess_intel.dashboard_page.read_bridge", lambda: ("ao_vivo", [], None))
+
+
+@pytest.fixture
+def no_save(monkeypatch):
+    saved = {}
+    monkeypatch.setattr("ess_intel.dashboard_page.update_config", lambda **kw: saved.update(kw))
+    return saved
+
+
+def wait_until(qapp, cond, timeout=4.0):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        qapp.processEvents()
+        if cond():
+            return True
+        QTest.qWait(10)
+    return cond()
+
+
+def fake_collect(calls=None, delay=None):
+    def collect(hours, name, log, index=None, progress=None):
+        if calls is not None:
+            calls.append(hours)
+        if delay:
+            delay(hours)
+        return raw_for(hours)
+    return collect
+
+
+def test_page_shows_cards_table_chart_and_chips(qapp):
+    page = DashboardPage(hours=1, collect=fake_collect())
+    chips = []
+    page.chips_changed.connect(chips.append)
+    page.resize(1240, 800)
+    page.show()
+    page.refresh()
+    assert wait_until(qapp, lambda: page.last is not None)
+    assert page.cards["received"].value.text() == "1.62 M"
+    assert page.cards["wallet"].value.text() == "1.62 M"
+    assert page.table.rowCount() == 2                     # Alfa + Fleet (Beta sem Gamelog)
+    assert page.table.item(1, 0).text() == "Fleet"
+    assert page.table.item(0, 4).text() == "1.62 M"
+    assert "Beta" in page.notice.text() and "clique" not in page.notice.text()
+    assert len(page.chart.bins) == 4 and page.chart.bins[-1][2]
+    assert chips[-1]["gamelog"] == ("parcial", "Gamelog 1/2")
+    assert chips[-1]["wallet"] == ("parcial", "Wallet ESI 1/2")
+    assert chips[-1]["intel"][0] == "ok"
+    assert page.footer.text().startswith("Atualizado ")
+    page.close_page()
+
+
+def test_empty_state_explains_esi(qapp):
+    def collect(hours, name, log, index=None, progress=None):
+        return raw_for(hours, members=[])
+    page = DashboardPage(hours=1, collect=collect)
+    page.refresh()
+    assert wait_until(qapp, lambda: page.last is not None)
+    assert EMPTY_TEXT in page.notice.text()
+    assert page.cards["wallet"].value.text() == "—"
+    assert page.table.rowCount() == 0
+    page.close_page()
+
+
+def test_period_change_mid_load_keeps_only_latest(qapp, no_save):
+    gate = threading.Event()
+    calls = []
+
+    def slow_first(hours):
+        if hours == 1:
+            gate.wait(2)
+
+    page = DashboardPage(hours=1, collect=fake_collect(calls, slow_first))
+    page.refresh()
+    page.set_period(6)            # pedido durante a leitura: fica pendente
+    assert no_save == {"dashboard_hours": 6}
+    gate.set()
+    assert wait_until(qapp, lambda: page.last is not None and not page.loading
+                      and calls == [1, 6])
+    assert page.subtitle.text().startswith("Período: 6h")
+    assert page.period_buttons[6].isChecked() and not page.period_buttons[1].isChecked()
+    page.close_page()
+
+
+def test_closed_page_paints_nothing(qapp):
+    gate = threading.Event()
+    page = DashboardPage(hours=1, collect=fake_collect(delay=lambda _h: gate.wait(2)))
+    page.refresh()
+    page.close_page()
+    gate.set()
+    QTest.qWait(200)
+    qapp.processEvents()
+    assert page.last is None
+    assert page._pending_after() == 0
+
+
+def test_minimum_size_wraps_cards(qapp):
+    page = DashboardPage(hours=1, collect=fake_collect())
+    page.resize(800, 560)
+    page.show()
+    qapp.processEvents()
+    assert page._cards_columns == 2
+    page.resize(1240, 800)
+    qapp.processEvents()
+    assert page._cards_columns == 4
+    page.close_page()
+
+
+def test_main_window_opens_once_and_close_only_hides(qapp):
+    window = MainWindow(collect=fake_collect())
+    window.open()
+    assert wait_until(qapp, lambda: window.dashboard.last is not None)
+    first_page = window.dashboard
+    window.open()
+    assert window.dashboard is first_page
+    closed = []
+    window.closed.connect(lambda: closed.append(1))
+    window.close()
+    assert closed == [1] and not window.isVisible()
+    assert window.tabs["dashboard"].isEnabled()
+    assert not window.tabs["intel"].isEnabled() and not window.tabs["config"].isEnabled()
+    window.shutdown()
+
+
+def test_theme_switch_rebuilds_and_keeps_data(qapp):
+    window = MainWindow(collect=fake_collect())
+    window.open()
+    assert wait_until(qapp, lambda: window.dashboard.last is not None)
+    P.apply_theme("escuro")
+    window.apply_theme()
+    assert window.dashboard.cards["received"].value.text() == "1.62 M"
+    card = window.dashboard.cards["received"]
+    assert P.THEMES["escuro"]["PANEL"].lower() in card.styleSheet().lower()
+    window.shutdown()
+
+
+def test_main_keeps_running_after_dashboard_closes(qapp, monkeypatch):
+    from PySide6.QtWidgets import QApplication
+
+    import ess_intel.__main__ as entry
+    from ess_intel.timer_window import TimerWindow
+
+    monkeypatch.setattr(QApplication, "__new__", lambda cls, *a, **k: qapp)
+    monkeypatch.setattr(QApplication, "__init__", lambda self, *a, **k: None)
+    monkeypatch.setattr("evetimer.services.timer_engine.read_bridge", lambda: ("off", [], None))
+    monkeypatch.setattr("ess_intel.dashboard_page.dm.collect", fake_collect())
+    events = []
+
+    def timer_window():
+        return next(w for w in qapp.topLevelWidgets() if isinstance(w, TimerWindow))
+
+    def step1():
+        timer_window()._open_dashboard()
+        QTimer.singleShot(300, step2)
+
+    def step2():
+        main = next(w for w in qapp.topLevelWidgets() if isinstance(w, MainWindow))
+        events.append(main.isVisible())
+        main.close()
+        QTimer.singleShot(300, step3)
+
+    def step3():
+        events.append(timer_window().isVisible())
+        timer_window().close()
+
+    QTimer.singleShot(100, step1)
+    assert entry.main(["--sem-personagem"]) == 0
+    assert events == [True, True]
