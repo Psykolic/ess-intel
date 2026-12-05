@@ -1,0 +1,148 @@
+# Changelog — ESS EVE Timer
+
+Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões em SemVer.
+Datas em UTC.
+
+## [8.3.0] — 2026-12-05
+
+### Adicionado
+- **Leitor da ponte de alertas do EVE Intel:** `evetimer/services/intel_bridge.py` lê o `ess-bridge.json` (schema 1) gerado pelo EVE Intel, com `event_id` inteiro e alertas malformados ignorados. Estados `ok`/`stale`/`off`, caminho configurável e sem UI ou rede por enquanto.
+- **Aviso do EVE Intel na janela do timer e no dashboard:** linha discreta abaixo da pílula de status mostra o alerta mais próximo (`Intel: hostil a N jumps - SISTEMA (ha M min)`, ou `no home` para 0 jumps) e `Intel: sem sinal` quando a ponte está stale; sem sinal (`off`) nada aparece. Leitura a cada 3 s fora da thread do Tk, com beep opcional por `intel_bridge_beep` (padrão `False`), uma vez por leitura com `event_id` novo, e primeira leitura silenciosa. A linha só é empacotada quando há texto: a janela cresce apenas a altura necessária e volta ao tamanho original quando o aviso some; no modo ultra nada muda. Não altera ciclo, payout, timer nem Wallet.
+
+### Removido
+- **Notificação por Telegram:** o ESS não envia mais mensagens por Telegram. Saíram `notify_telegram` de `alerts.py`, o item "Configurar Telegram" do menu e o teste correspondente; as chaves antigas `telegram_token`/`telegram_chat_id` na configuração passam a ser ignoradas (o arquivo não é reescrito). Beep e o restante dos alertas continuam.
+
+### Corrigido
+- **Arrastar a janela não levanta mais `AttributeError` (#90):** o `move` de `_bind_drag` ignora o movimento quando o arrasto não começou naquele widget (o `<B1-Motion>` chegava sem o `<Button-1>`, e `_dx`/`_dy` ainda não existiam). Só afetava o `app.log`; o arrasto normal não muda.
+
+### Alterado
+- **Abertura do ciclo (05/12):** o ESS só retoma o ciclo salvo se o app foi fechado nos últimos 20 min. Fechado há mais tempo mas com bounties recentes no Gamelog, o timer é estimado pela primeira kill da sessão (ou pela primeira kill depois do último payout conhecido); sem retomada nem ratting, abre parado esperando a primeira kill. A estimativa aparece como `ciclo estimado pelo gamelog` e o indicador de confiança a trata como menos confiável (`ESTIMADO`). `resume_cycle=false` continua desligando os dois.
+- **Rótulos de dashboard: "Crédito líquido ESI" e "ISK TOTAL" passam a "Payout confirmado (ESI)"**: rename de rótulos de UI só de texto, sem alterar cálculos nem layout. Cartão `esi_credit_card` agora exibe "Payout confirmado (ESI)"; detalhes de membro e fleet atualizados; tooltip padronizado. `format_wallet_report` atualizado.
+- **Dashboard enxuto 2/4 (#85):** a tela principal passa a ter 4 cartões (Recebido líquido, ISK por hora, ESS acumulado, Payout confirmado (ESI)) e uma linha de status única. Nada foi removido: bruto, desconto, eventos, ISK/min, maior pico e saque foram para os tooltips; dano e cobertura ESI seguem nos detalhes. O cartão Payout confirmado (ESI) lê só a Wallet, nunca o Gamelog. Textos em `evetimer/ui/dashboard_text.py` (funções puras, testadas).
+- **Dashboard enxuto 3/4 (#85):** o gráfico "ISK por personagem" e o de dano saem da tela principal e entram numa tabela única por personagem (Personagem, Líquido, ISK/h, Eventos, Payout ESI) com linha Fleet, ao lado do gráfico de evolução (empilha em janela estreita). Sem ESI mostra "—" (tooltip "Sem dados ESI"). O gráfico de dano por personagem continua na aba Combate dos detalhes da Fleet. Cálculos inalterados.
+- **Dashboard enxuto 4/4 (#85):** o painel Detalhes começa recolhido e abre pelo botão "Detalhes ▸" do rodapé, com 3 abas: Economia, Wallet ESI (nova) e Combate (que passa a reunir NPCs, alertas, eventos, payouts e dados dos logs). A Economia vira uma cascata simples (bruto → ESS → payout → desconto → recebido líquido, mais saque e ISK/h) e a lista "Por personagem" traz valor, ISK/h, % e ciclos; as seções repetidas (divisão, desempenho, produção, ranking) saem. Log não encontrado vira aviso clicável na linha de status, que abre a aba Combate.
+
+## [8.2.6] — 2026-11-22
+
+### Alterado
+- **Rótulos do dashboard mais claros (#85, feedback dos testers da 8.2.5):** o cartão `WALLET ESI · LÍQUIDO` passa a `ISK TOTAL` (subtítulo "já pago na Wallet (ESI) · líquido": o que o ESI já registrou na carteira, não somado ao Gamelog); `ISK/HORA`, `ISK / MIN`, `PICO POR MIN`, `DESCONTO 10%` e `DANO` viram `ISK POR HORA`, `ISK POR MINUTO` (mesma média, por minuto de log), `MAIOR PICO` (minuto ou hora, conforme a janela), `DESCONTO NO PAYOUT` e `DANO CAUSADO`, com subtítulos explicando o cálculo. `PERSONAGENS ESI` agora diz "payouts de bounty na Wallet" e `COBERTURA ESI` "com Wallet · N parcial · N indisponível". `Janela:` vira `Período:`. Títulos de seção em pares (individual × fleet; Wallet por personagem × total da fleet). Só texto: nenhum cálculo mudou.
+- **Botão Reload agora é um ícone `🔄` (#85, sugestão dos testers da 8.2.5):** o texto `Reload` sai do botão nos três visuais (ultra, padrão e compacto) e ganha tooltip: "clique assim que o aviso de payout aparecer no jogo… o primeiro ciclo pode ter 2 a 3 min de diferença; o ESI não serve para isso, pois atrasa". Comportamento do botão inalterado.
+- `TESTE.md` e `README.md`: orientam o `Reload` logo após o aviso de payout e explicam que o primeiro ciclo pode ter 2 a 3 min de diferença (a âncora é a primeira kill lida no Gamelog; o ESI atrasa de minutos a mais de 1 h e não sincroniza o relógio).
+
+## [8.2.5] — 2026-11-22
+
+### Alterado
+- `README.md`: as seções **CI** e **Agente autônomo** e o bloco de comandos de teste saíram do README, para o pacote dos testers não carregar texto de desenvolvimento. O conteúdo foi para `docs/AGENTE.md` (interno, fora do ZIP), com o caminho de `events.jsonl` corrigido para `~/ess-agent/events.jsonl`.
+- **Aviso persistente de fase deslocada (#82):** quando a Wallet confirma o valor de um payout mas a fase do cronômetro diverge acima de 15 s, o aviso deixa de sumir sob outras mensagens: a barra de status mantém a marca `· ⚠ fase deslocada ±Ns` e o tooltip do cronômetro (inclusive no modo ultra) explica o desvio. Some no `Reload`, ao parar, quando a Wallet aplica nova âncora ou quando a fase volta à tolerância. O texto não diz mais "Reload reancora" e passa a orientar a usar o `Reload` logo após o próximo payout. O cronômetro **não** é movido (a Wallet publica com mais de 1 h de atraso; decisão da #81).
+
+### Corrigido
+- `TESTE.md`: o título deixa de citar a versão (no ZIP 8.2.4 ainda dizia "8.2.3"). A versão do pacote está no nome do arquivo e no `MANIFEST.txt`.
+
+## [8.2.4] — 2026-11-22
+
+### Alterado
+- Documentação alinhada à 8.2.3 (README, TESTE e ARCHITECTURE): saque do ESS fixo em 70%, 218 testes (9 de GUI exigem `ESS_GUI=1`), layout do modo ultra com `Reload` e F6/F12 como descontinuados.
+- **Pacote dos testers enxuto:** o ZIP não leva mais `tests/` nem os docs internos (`ARCHITECTURE`, `AGENTE`, `PLANO-LINUX`); do `docs/` fica só o `ESI.md`, que o README referencia. O pacote fica cerca de 38% menor (185 KB → 115 KB, 77 → 52 arquivos). A validação continua completa: o `MANIFEST.txt` é conferido e a suíte roda contra o código extraído do ZIP, com os testes do repositório copiados para a cópia extraída apenas durante a validação (`verify(..., tests_source=)`).
+- `MANIFEST.txt` ganhou a linha `nota:` explicando que `tests/` e os docs internos ficam no repositório.
+
+## [8.2.3] — 2026-11-20
+
+### Corrigido
+- **Dashboard**: na opção Sessão, usar o menor `session_start` válido dos stats como início da consulta/agregação Wallet, em vez de `None` que somava todo o Journal disponível.
+- **Dashboard**: sem início de sessão válido, usar uma janela Wallet vazia em vez de apresentar todo o histórico como se fosse sessão.
+
+### Alterado
+- Nenhum.
+
+## [8.2.2] — 2026-11-20
+
+### Adicionado
+- **Dashboard**: relatório detalhado da Wallet ESI no detalhamento de personagem, usando `format_wallet_report` com os dados já coletados, sem misturar valores observados às estimativas do Gamelog.
+
+### Alterado
+- Botão `ISK` substituído por `Reload`: clique durante sessão ativa registra `payout-received` e reinicia o timer em `20:00`, com fase `ACTIVE` e nova âncora no instante atual.
+- Botão `15m` removido da interface, do menu e do atalho F12. A lógica interna de apoio a ciclos de 15 minutos não é alterada.
+- Atalho F6 removido. A confirmação pela Wallet compara o crédito ESI com 54% dos bounties do intervalo no Gamelog, com tolerância de 2%; divergências não movem o timer. Reload permanece disponível como declaração manual.
+
+### Corrigido
+- O selo passa a exibir `WALLET` quando a fase é conferida ou ajustada pela Wallet, sem alterar o cronômetro.
+
+## [8.2.1] — 2026-11-19
+
+### Alterado
+- **Taxa de saque do ESS**: fixada em 70%, sem campo editável (#57).
+
+## [8.2.0] — 2026-11-18
+
+### Adicionado
+
+- **Configuração do Telegram na interface**: o menu do timer abre uma janela com token/chat, com botões Salvar e Testar.
+- **Aviso de app sem dados no dashboard**: linha "Sem eventos há N min." quando o último registro passa de 20 minutos.
+
+## [8.1.5] — 2026-11-18
+
+- `alerts.py`: adicionada função `notify_telegram()` para envio opcional de mensagem por Telegram ao fechar ciclo.
+- `services/analytics.py`: `dados_parados()` sinaliza quando o app está sem eventos.
+
+
+## [8.1.4] — 2026-11-18
+
+### Alterado
+- **O ESS saiu do total do dashboard**: o total recebido passa a ser o **payout líquido (54%)**;
+  o ESS acumulado (40%) e o saque do ESS ficam em cartões próprios, fora do total.
+- ISK/h, ISK/min, pico por minuto, gráfico temporal, barras e ranking usam a mesma base líquida.
+- Comparação com a Wallet virou **recebido projetado × pago** (razão esperada ~100%).
+- Removida a linha "ESS fora da simulação" do detalhamento individual e da Fleet.
+- 158 testes (152 headless + 6 de GUI) em Python 3.10/3.12/3.13.
+
+## [8.1.2] — 2026-11-17
+
+### Adicionado
+- **Idade do dado da Wallet no painel da Fleet**: a consolidação mostra o carimbo mais antigo da
+  frota e o próximo giro de cache — `Wallet: dados de 03:14 UTC (75 min atrás) · ESI atualiza
+  ~04:44 UTC`. Usa `Last-Modified`/`Expires` que o ESI já envia, sem requisição extra.
+- 157 testes (151 headless + 6 de GUI), verde em Python 3.10/3.12/3.13.
+
+## [8.1.1] — 2026-11-16
+
+### Adicionado
+- **Idade do dado da Wallet no tooltip do selo de confiança** (`Last-Modified` e `Expires` do ESI):
+  a resposta curta para “a Wallet parou?”.
+- `CHANGELOG.md` (este arquivo).
+
+### Corrigido
+- `~/.evetimer/app.log`: cada linha passa a ter **um** prefixo de data/hora; no `.pyw` o prefixo
+  aparecia também no fim da linha, porque o `print()` grava a mensagem e a quebra em chamadas
+  separadas.
+
+### Alterado
+- Funções com o mesmo nome e semânticas diferentes foram separadas: `_round_isk` (arredonda) e
+  `_exact_isk` (preserva a fração). A coleta do `test_migration` indexa por nome.
+- `evetimer/platform/`: implementações viraram `_prepare_process_impl`, `_gamelog_dirs_impl` e
+  `_apply_round_corners_impl`; os nomes públicos vivem só no `__init__`.
+- Teste de arquitetura passa a exigir **nome único** para todo símbolo de topo (exceção explícita
+  para o par `windows.py`/`linux.py`).
+- 155 testes em Python 3.10/3.12/3.13; pacote reproduzível (mesmo commit → mesmo SHA-256).
+
+## [8.1.0] — 2026-11-16
+
+### Adicionado
+- **Ciclo ESS em loop**: ao vencer os 20 minutos com atividade (combate com NPC), o ciclo reinicia
+  na hora, ancorado na primeira kill após o prazo (selo `CICLO`).
+- **Sincronização de fase pela Wallet**: projeta a fase a partir da primeira kill após o payout e
+  ajusta o cronômetro quando a diferença é ≤ 15 s (`✓ ajuste … pela Wallet`).
+- **Retomada do ciclo por personagem** (`timer_state-<personagem>.json`), inclusive pausado.
+- **Dashboard histórico** com janela de 3 dias e índice incremental (`log_index.json`).
+- **Calibração do relógio** pelo cabeçalho `Date` do ESI e décimos de segundo nos últimos 10 s.
+- Sinal de sessão ativa por **combate com não-capsuleer** (o gatilho do log-off timer), com a linha
+  de bounty como reserva.
+
+### Corrigido
+- Trocar de personagem (ou abrir uma segunda instância) não apaga mais o ciclo salvo.
+- Renovação do token ESI serializada por personagem; `leeway` de 60 s na validação do JWT.
+- F6 seguido do mesmo payout passa a confirmar o selo `WALLET` sem mover o cronômetro.
+
+## [8.0.0] — anterior
+
+- Launcher `.pyw`, auditoria de duplicatas, remoção do código morto da era F11.
+- Base da extração modular (`core`, `services`, `ui`, `config`) e dos *fingerprints* de AST.

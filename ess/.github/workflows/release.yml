@@ -1,0 +1,74 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      nota:
+        description: "Observacao desta execucao (nao publica release)"
+        required: false
+        default: "build de teste"
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    name: Empacotar e publicar
+    # Mesmo runner da CI. Sem ele, uma tag fica na fila.
+    runs-on: [self-hosted, Linux, X64, ess-build-linux]
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v7.0.1
+
+      - name: Pacote + validacao
+        id: build
+        run: python3 tools/build_release.py --out dist --github-output
+
+      - name: Resumo
+        run: |
+          echo "### ESS EVE Timer ${{ steps.build.outputs.version }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "| item | valor |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|---|---|" >> "$GITHUB_STEP_SUMMARY"
+          echo "| arquivo | \`$(basename '${{ steps.build.outputs.zip }}')\` |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| bytes | ${{ steps.build.outputs.size }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| sha256 | \`${{ steps.build.outputs.sha256 }}\` |" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Guardar artefato
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v7.0.2
+        with:
+          name: ess-eve-timer-${{ steps.build.outputs.version }}
+          path: dist/*.zip
+          if-no-files-found: error
+
+      - name: Conferir tag x versao
+        if: github.event_name == 'push'
+        run: |
+          tag="$GITHUB_REF_NAME"
+          version="${{ steps.build.outputs.version }}"
+          echo "tag=$tag versao=$version"
+          case "$tag" in
+            "v$version"|"v$version"-*) echo "ok" ;;
+            *) echo "::warning::tag $tag nao corresponde a versao $version do pyproject" ;;
+          esac
+
+      - name: Publicar release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.zip \
+            --title "ESS EVE Timer ${{ steps.build.outputs.version }}" \
+            --notes "Pacote portatil gerado no Linux a partir de \`${GITHUB_SHA:0:7}\`.
+
+          | item | valor |
+          |---|---|
+          | arquivo | \`$(basename '${{ steps.build.outputs.zip }}')\` |
+          | bytes | ${{ steps.build.outputs.size }} |
+          | sha256 | \`${{ steps.build.outputs.sha256 }}\` |
+
+          Suite de testes validada **dentro do ZIP extraido** antes de publicar.
+          Roteiro de teste: \`TESTE.md\` no pacote."

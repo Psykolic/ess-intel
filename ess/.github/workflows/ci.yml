@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ess-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux (Python ${{ matrix.python }})
+    # Runner self-hosted no e52680v3, independente do runner do EVE-O.
+    runs-on: [self-hosted, Linux, X64, ess-build-linux]
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.10 e 3.13 vem do PPA deadsnakes (+ pythonX.Y-tk).
+        python: ["3.10", "3.12", "3.13"]
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v7.0.1
+
+      - name: Versao do interpretador
+        run: python${{ matrix.python }} -V
+
+      - name: Byte-compile
+        run: python${{ matrix.python }} -B -m compileall -q evetimer tests EVETimer_Dashboard_Melhorado.py
+
+      - name: Suite de testes
+        run: python${{ matrix.python }} -B -m unittest discover -s tests -q
+
+      - name: Fingerprints de migracao
+        run: python${{ matrix.python }} tools/refresh_fingerprints.py
+
+      - name: GUI sob Xvfb (3.12)
+        if: matrix.python == '3.12'
+        run: ESS_GUI=1 xvfb-run -a python${{ matrix.python }} -B -m unittest discover -s tests/gui -t . -q
+
+      - name: Pacote portatil (3.12)
+        id: pack
+        if: matrix.python == '3.12'
+        run: python${{ matrix.python }} tools/build_release.py --out dist --github-output
+
+      - name: Guardar pacote
+        if: matrix.python == '3.12'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v7.0.2
+        with:
+          name: ess-eve-timer-${{ steps.pack.outputs.version }}
+          path: dist/*.zip
+          if-no-files-found: error
+
+  windows:
+    name: Windows (Python ${{ matrix.python }})
+    # O app roda no Windows: esta perna e a garantia de que o alvo real nao quebra.
+    # Runner proprio: VM Windows 11 (KVM) no e52680v3 — mesmos labels do runner registrado.
+    runs-on: [self-hosted, Windows, X64, ess-build-windows]
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12"]
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v7.0.1
+
+      - name: Python
+        # A VM tem Python 3.12 instalado para todos os usuarios; sem setup-python
+        # para nao depender de download/toolcache no runner self-hosted.
+        run: |
+          python --version
+          python -c "import sys; assert sys.version_info[:2] == (3, 12), sys.version"
+
+      - name: Byte-compile
+        run: python -m compileall -q evetimer tests EVETimer_Dashboard_Melhorado.py
+
+      - name: Suite de testes
+        run: python -m unittest discover -s tests -q
+
+      - name: Fingerprints de migracao
+        run: python tools/refresh_fingerprints.py

@@ -1,0 +1,19 @@
+[project]
+name = "ess-eve-timer"
+version = "8.3.0"
+description = "ESS EVE Timer - cronometro do ciclo ESS com Gamelog e Wallet ESI"
+requires-python = ">=3.10"
+license = { text = "Proprietary" }
+dependencies = []
+
+[project.optional-dependencies]
+esi = ["keyring>=24", "requests>=2.31"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+exclude = [".venv", "dist", "build"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
+ignore = ["E501"]
