@@ -408,6 +408,51 @@ def test_theme_switch_keeps_details_and_returns_to_fleet(qapp):
     window.shutdown()
 
 
+def test_detail_label_keeps_one_line_at_1240(qapp):
+    from PySide6.QtWidgets import QLabel
+
+    page = DashboardPage(hours=1, collect=fake_collect())
+    page.resize(1240, 800)
+    page.show()
+    page.refresh()
+    assert wait_until(qapp, lambda: page.last is not None)
+    QTest.qWait(50)
+    qapp.processEvents()
+    labels = [label for label in page.details_tabs.widget(0).findChildren(QLabel)
+              if label.text() == "= RECEBIDO LÍQUIDO · 54%"]
+    assert len(labels) == 1
+    label = labels[0]
+    assert label.height() < 1.6 * label.fontMetrics().height()
+    page.close_page()
+
+
+def test_details_tabs_follow_theme_palette(qapp):
+    page = DashboardPage(hours=1, collect=fake_collect())
+    assert P.PANEL.lower() in page.details_tabs.styleSheet().lower()
+    page.close_page()
+
+    window = MainWindow(collect=fake_collect())
+    window.open()
+    assert wait_until(qapp, lambda: window.dashboard.last is not None)
+    P.apply_theme("escuro")
+    window.apply_theme()
+    dark_panel = P.THEMES["escuro"]["PANEL"].lower()
+    assert dark_panel in window.dashboard.details_tabs.styleSheet().lower()
+    window.shutdown()
+
+
+def test_missing_log_member_button_warns(qapp):
+    page = DashboardPage(hours=1, collect=fake_collect())
+    page.refresh()
+    assert wait_until(qapp, lambda: page.last is not None)
+    hostile = P.HOSTILE.lower()
+    beta, alfa = page.detail_buttons[2], page.detail_buttons[1]
+    assert hostile in beta.styleSheet().lower()
+    assert beta.toolTip() == "log não encontrado"
+    assert hostile not in alfa.styleSheet().lower()
+    page.close_page()
+
+
 def test_esi_button_opens_single_dialog(qapp, monkeypatch):
     import shiboken6
 

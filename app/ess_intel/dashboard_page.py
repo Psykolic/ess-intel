@@ -289,6 +289,7 @@ class DashboardPage(QtScheduleMixin, QWidget):
         self.detail_fleet_button: QPushButton | None = None
         self.details_tabs = QTabWidget()
         self.details_tabs.setDocumentMode(True)
+        self.details_tabs.setStyleSheet(self._details_tabs_style())
         details_layout.addWidget(self.details_tabs)
         box.addWidget(self.details_box)
 
@@ -301,6 +302,19 @@ class DashboardPage(QtScheduleMixin, QWidget):
         box.addWidget(self.footer)
         box.addStretch(1)
         self._render_details()
+
+    @staticmethod
+    def _details_tabs_style() -> str:
+        return (
+            f"QTabWidget::pane{{background:{P.PANEL};border:1px solid {P.BORDER};"
+            f"border-radius:6px;top:-1px}}"
+            f"QTabBar::tab{{background:{P.PANEL};color:{P.MUTED};"
+            f"border:1px solid {P.BORDER};border-bottom:0;"
+            f"border-top-left-radius:6px;border-top-right-radius:6px;"
+            f"padding:6px 14px;margin-right:2px}}"
+            f"QTabBar::tab:selected{{background:{P.BUTTON};color:{P.TITLE};"
+            f"border-bottom:2px solid {P.CYCLE}}}"
+            f"QTabBar::tab:hover{{color:{P.TEXT}}}")
 
     def _section(self, title: str) -> tuple[QFrame, QVBoxLayout]:
         frame = QFrame()
@@ -347,21 +361,28 @@ class DashboardPage(QtScheduleMixin, QWidget):
         layout.addWidget(self.detail_fleet_button)
         for stat in stats:
             layout.addWidget(self._detail_button(str(stat.get("name", "?")),
-                                                 stat.get("character_id")))
+                                                 stat.get("character_id"),
+                                                 stat.get("error")))
         layout.addStretch(1)
         chosen = self.detail_buttons.get(self.detail_selection) or self.detail_fleet_button
         chosen.setChecked(True)
 
-    def _detail_button(self, text: str, character_id: int | None) -> QPushButton:
+    def _detail_button(self, text: str, character_id: int | None,
+                       error: str | None = None) -> QPushButton:
         btn = QPushButton(text)
         btn.setCheckable(True)
         btn.setFixedHeight(30)
         btn.setFont(P.font(P.TEXT_FONT, 12, 600))
+        # Personagem sem Gamelog: o texto fica na cor de alerta (fg_alerta no Tk).
+        color = P.HOSTILE if error else P.MUTED
+        checked = P.HOSTILE if error else P.TITLE
         btn.setStyleSheet(
             f"QPushButton{{border-radius:6px;padding:0 12px;border:1px solid {P.BUTTON_BORDER};"
-            f"background:transparent;color:{P.MUTED}}}"
+            f"background:transparent;color:{color}}}"
             f"QPushButton:checked{{background:{P.BUTTON};border-color:{P.SYNC};"
-            f"color:{P.TITLE}}}")
+            f"color:{checked}}}")
+        if error:
+            btn.setToolTip(str(error))
         btn.clicked.connect(lambda _checked=False, cid=character_id: self.select_detail(cid))
         self._detail_group.addButton(btn)
         self.detail_buttons[character_id] = btn
@@ -463,8 +484,8 @@ class DashboardPage(QtScheduleMixin, QWidget):
         amount.setStyleSheet(_qss_label(_detail_color(role)))
         amount.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         amount.setWordWrap(True)
-        line.addWidget(name)
-        line.addWidget(amount, 1)
+        line.addWidget(name, 3)
+        line.addWidget(amount, 2)
         return row
 
     def _detail_metric_widget(self, label, value, role) -> QWidget:
