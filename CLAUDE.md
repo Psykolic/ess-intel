@@ -50,19 +50,16 @@ já **aprovado pelo dono**, com temas **claro (padrão) e escuro**.
 | `intel/` | EVE Intel **1.0.0.0**: PySide6 + SQLite (chatlogs, mapa, radar, zKill, DOTLAN). Histórico completo do repo `eve-intel`. |
 | `app/` | App Qt conjunto (`ess_intel`, `9.0.0.dev0`): cronômetro, janela principal/Dashboard e Contas ESI em migração. |
 
-Os avulsos `ess-eve-timer` 8.3.0 e `eve-intel` 1.0.0.0 **seguem em uso até o
+Os avulsos `ess-eve-timer` 8.3.0 e `eve-intel` 1.0.1.0 **seguem em uso até o
 corte da F5** — não quebre o Tk nem o intel standalone durante a migração.
 
 ## Estado atual (05/12/2026)
 
-- **`main` = `61b5244`**: F3b completa no código (PRs #9, #11–#17) + lançador
-  `.pyw` da prévia (PR #19). Toda
+- **F3b encerrada:** o dono testou a prévia
+  `ess-intel-9.0-preview-f3b3.zip` no Windows em 05/12 e aprovou (junto com o
+  intel avulso). **F4 em andamento**, em 4 fatias em série (abaixo). Toda
   implementação sai da esteira (branches `agent/ess-intel-…`), a partir da
   `main`; o cockpit revisa, roda o verify, espera a CI e faz o merge.
-- Prévia publicada: `/dev/pacotes/ess-intel-9.0-preview-f3b3.zip`
-  (05/12, abre por `ESS-Intel.pyw`; testada de ponta a ponta no Linux;
-  aguardando teste do dono no Windows). A f3b2 não abria (`.bat` quebrado) e
-  está marcada SUBSTITUÍDA no painel.
 - Árvore limpa. Remote: `https://192.168.18.24:3000/ess/ess-intel.git`.
 
 | Fase | Entrega | Situação |
@@ -75,13 +72,34 @@ corte da F5** — não quebre o Tk nem o intel standalone durante a migração.
 | F2b | Temas claro (padrão) e escuro no cronômetro Qt | **Feita** (PR #4) |
 | F3a | Janela principal + Dashboard Qt (períodos 1h/6h/24h/Sessão/3d, 4 cartões, tabela + Fleet, barras 20 min) | **Feita** (PR #5) |
 | F3b | Contas ESI Qt; Copiar relatório e Exportar CSV no Dashboard | **Feita** (PRs #6 e #7) |
-| F3b (resto) | Ver checklist abaixo | **Feita no código** — falta o teste do dono (item 8) |
-| F4 | Shell único: 1 QApplication, timer + janela principal + aba Intel (alertas em memória via `IntelMonitor`, sem arquivo-ponte) | Pendente |
+| F3b (resto) | Ver checklist abaixo | **Feita** — aprovada pelo dono em 05/12 |
+| F4 | Shell único: 1 QApplication, timer + janela principal + aba Intel (alertas em memória via `IntelMonitor`, sem arquivo-ponte) | **Em andamento** |
 | F5 | Empacotamento final e release **9.0.0** (gate: pacote validado + teste do dono + autorização) | Pendente |
 
 Hoje a janela principal já tem o cabeçalho com chips de estado e a aba
 Dashboard ativa; as abas **Intel** e **Configuração** estão desabilitadas com
 tooltip ("chega na F4" / "em breve").
+
+### F4 — fatias (05/12/2026)
+
+| Fatia | Conteúdo | Situação |
+|---|---|---|
+| F4a | Sem Qt: `parse_bridge`, fonte de intel injetável no motor, `LiveRound.bridge`, gravação do arquivo opcional | Na esteira (`ess-intel-20261205T082741Z`) |
+| F4b | Shell: intel iniciado junto com o app (não no 1º F4), alerta em memória no cronômetro, desligamento ordenado (thread → faixa → banco) | Pendente |
+| F4c | Aba Intel: janela do intel embutida e habilitada, chip alimentado pela memória | Pendente |
+| F4d | Prévia: lançador instala `watchdog`/`httpx`/`PyYAML`, pacote leva `db/schema.sql` e `ui/assets/*.svg`, teste na VM, painel | Pendente |
+
+Critérios que as specs de F4b–F4d precisam cobrir:
+- **Um som por evento:** o som é o do intel; o `beep(2)` do cronômetro não toca
+  junto quando o intel roda no próprio app.
+- Embutido, o intel **não** chama `apply_theme` no `QApplication` (restilizaria
+  cronômetro e Dashboard), inclusive pelo diálogo de configuração.
+- A janela do intel exige 1100×680: remover o mínimo quando embutida e estender
+  o teste de 800 px à aba Intel.
+- Widget embutido não recebe `closeEvent`: o shell encerra explicitamente.
+- EVE Intel avulso aberto ao mesmo tempo usa o mesmo `intel.db`: trava na pasta
+  de dados; travada, a aba avisa e o cronômetro volta a ler o arquivo-ponte. O
+  avulso 1.0.1.0 não conhece a trava — tratar/avisar no README da prévia.
 
 ### F3b — checklist (05/12/2026)
 
@@ -98,7 +116,7 @@ tooltip ("chega na F4" / "em breve").
 7. Fixar a janela principal no topo — **feito** (PR #15; config
    `main_window_on_top`).
 8. Prévia no painel — **publicada** (`ess-intel-9.0-preview-f3b3.zip`);
-   falta o teste do dono no Windows. Depois: F4.
+   **aprovada pelo dono** (05/12).
 
 Pendências conhecidas: o `ESS-Intel.pyw` não repassa `--char`/
 `--sem-personagem` ao relançar no `.venv` (README da prévia orienta pelo
