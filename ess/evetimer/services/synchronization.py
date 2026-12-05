@@ -17,14 +17,12 @@ import os
 import queue
 import threading
 import time
-import tkinter as tk
 
 from evetimer.config.constants import (ALERT_AT, SESSION_ACTIVE_SECONDS,
                                        TOTAL_SECONDS, IRREGULAR_SECONDS,
                                        _BOUNTY_RE)
 from evetimer.log import _log
 from evetimer.config.storage import _load_config
-from evetimer.config.theme import TEMA
 from evetimer.core.confidence import _assess_sync_confidence
 from evetimer.core.metrics import wallet_age_line
 from evetimer.core.cycle import (ACTIVE, IDLE, WAIT_PAYOUT, WAIT_GRACE_S,
@@ -71,6 +69,32 @@ WALLET_VALUE_TOLERANCE = Decimal("0.02")
 
 
 class TimerSyncMixin:
+    """Motor do ciclo (Gamelog + Wallet). Sem toolkit: fala com a interface pelo
+    protocolo de host (ver ``evetimer.services.cycle_host.CycleHost``).
+
+    Os padrões abaixo encaminham para os nomes antigos (usados pelos harnesses
+    de teste); a interface Tk e a Qt sobrescrevem o que precisam.
+    """
+
+    # exceções de widget/agenda já destruídos (Tk: tk.TclError; Qt: RuntimeError)
+    _host_errors = (RuntimeError,)
+
+    def _status(self, text, role=None):
+        """Texto de status com um papel de cor (``"fg_sync"``, ``"accent_alert"``...)."""
+        self._update_status(text, role)
+
+    def _host_alive(self):
+        return self.winfo_exists()
+
+    def _set_running_style(self, running):
+        """Botão iniciar/pausar no estado ``running``."""
+
+    def _show_confidence(self, text, role):
+        """Selo de confiança da sincronização."""
+
+    def _show_error(self, title, message):
+        _log(f"[erro] {title}: {message}")
+
     """Bounty observation, cycle state machine and Wallet confirmation."""
 
     # ------------------------------------------------------------------ utils
@@ -120,12 +144,12 @@ class TimerSyncMixin:
     def _stop_log_watch(self):
         if self._watch_job is not None:
             try: self.after_cancel(self._watch_job)
-            except tk.TclError: pass
+            except self._host_errors: pass
             self._watch_job = None
 
     def _poll_log_watch(self):
         self._watch_job = None
-        if not self.sync_info or not self.winfo_exists(): return
+        if not self.sync_info or not self._host_alive(): return
         if not self.log_path:
             self._log_observation_ok = False
             self._update_confidence_indicator()
@@ -180,9 +204,9 @@ class TimerSyncMixin:
                             bts = datetime.strptime(burst["last_ts"], "%Y-%m-%dT%H:%M:%S")
                             _register_burst(bts, burst, self.char_name)
                             if not self.running:
-                                self._update_status(
+                                self._status(
                                     f"⚠ burst · {burst['waves']} waves · {burst['duration_s']}s",
-                                    TEMA["accent_alert"])
+                                    "accent_alert")
                         except (ValueError, KeyError): pass
                     self._observe_bounty(ts)
         except OSError:
@@ -243,11 +267,10 @@ class TimerSyncMixin:
             self._deadline = time.monotonic() + left
             self.remaining = max(1, math.ceil(left))
             self.alert_done = self.remaining <= ALERT_AT
-            if self.start_btn is not None:
-                self._restyle(self.start_btn, "⏸", TEMA["btn_pause"], TEMA["btn_pause_h"])
+            self._set_running_style(True)
             label = "wallet" if source == "wallet" else "ciclo"
-            self._update_status(
-                f"{label} · EVE {ts:%H:%M:%S} · {cycle // 60}min", TEMA["fg_live"])
+            self._status(
+                f"{label} · EVE {ts:%H:%M:%S} · {cycle // 60}min", "fg_live")
             _log(f"[cycle] ACTIVE anchor={ts:%H:%M:%S} cycle={cycle}s "
                  f"left={left:.1f}s source={source}")
             self._render(); self._update_confidence_indicator()
@@ -259,9 +282,9 @@ class TimerSyncMixin:
             self.remaining = 0
             self.alert_done = True
             self._latest_anchor_source = "wallet-wait"
-            self._update_status(
+            self._status(
                 f"prazo vencido · confirmando payout · EVE {ts:%H:%M:%S}",
-                TEMA["accent_alert"])
+                "accent_alert")
             self._wallet_retry_started = time.monotonic()
             self._request_wallet(force=True)
             self._schedule_payout_retry()
@@ -289,9 +312,8 @@ class TimerSyncMixin:
         self._latest_anchor_source = None
         self.running = False; self._deadline = None; self._paused_left = None
         self.remaining = TOTAL_SECONDS; self.alert_done = False
-        if self.start_btn is not None:
-            self._restyle(self.start_btn, "▶", TEMA["btn_start"], TEMA["btn_start_h"])
-        self._update_status(text, color or TEMA["fg_hint"])
+        self._set_running_style(False)
+        self._status(text, color or "fg_hint")
         self._render(); self._update_confidence_indicator()
         self._persist_cycle_state()
 
@@ -302,9 +324,7 @@ class TimerSyncMixin:
             left = _remaining_from_payout(anchor_ts, now_eve)
         except ValueError as exc:
             _log(f"[sync] referência inválida: {exc}")
-            from tkinter import messagebox
-            messagebox.showerror("EVE Timer — horário inválido", str(exc),
-                                 parent=self.master)
+            self._show_error("EVE Timer — horário inválido", str(exc))
             return
         self._first_anchor = anchor_ts; self._anchor_utc = anchor_ts
         self._latest_anchor_source = source
@@ -314,17 +334,16 @@ class TimerSyncMixin:
         _log(f"[sync] source={source} remaining={self.remaining}s utc_delta={delta:+.1f}s")
         if source == "log-watch":
             if self.remaining < (TOTAL_SECONDS - 100):
-                self._update_status(f"⚠ âncora estimada · EVE {anchor_ts:%H:%M:%S}",
-                                    TEMA["accent_alert"])
+                self._status(f"⚠ âncora estimada · EVE {anchor_ts:%H:%M:%S}",
+                                    "accent_alert")
             else:
-                self._update_status(f"EVE {anchor_ts:%H:%M:%S}", TEMA["fg_live"])
+                self._status(f"EVE {anchor_ts:%H:%M:%S}", "fg_live")
         else:
-            self._update_status(f"{source} · EVE {anchor_ts:%H:%M:%S}", TEMA["fg_sync"])
+            self._status(f"{source} · EVE {anchor_ts:%H:%M:%S}", "fg_sync")
         self._cancel_job(); self.running = True; self._paused_left = None
         self.alert_done = self.remaining <= ALERT_AT
         self._deadline = time.monotonic() + left
-        if self.start_btn is not None:
-            self._restyle(self.start_btn, "⏸", TEMA["btn_pause"], TEMA["btn_pause_h"])
+        self._set_running_style(True)
         self._render(); self._update_confidence_indicator(); self._schedule()
         self._persist_cycle_state()
 
@@ -339,10 +358,9 @@ class TimerSyncMixin:
         self._cycle_seconds = IRREGULAR_SECONDS
         self.remaining = IRREGULAR_SECONDS; self.alert_done = False
         self._deadline = time.monotonic() + IRREGULAR_SECONDS; self.running = True
-        if self.start_btn is not None:
-            self._restyle(self.start_btn, "⏸", TEMA["btn_pause"], TEMA["btn_pause_h"])
+        self._set_running_style(True)
         at = f"EVE {now_eve:%H:%M:%S}" if self._first_anchor else "agora"
-        self._update_status(f"⚠ ciclo excepcional 15min · {at}", TEMA["accent_alert"])
+        self._status(f"⚠ ciclo excepcional 15min · {at}", "accent_alert")
         self._render(); self._update_confidence_indicator(); self._flash(); self._schedule()
         self._persist_cycle_state()
 
@@ -362,7 +380,7 @@ class TimerSyncMixin:
         if self.sync_info and self.log_path: self._refresh_log_path()
         if not restart_active and self._mode() == "log_wallet" and not self._recent_activity(90):
             self._reset_idle("✓ payout confirmado · aguardando primeira kill",
-                             TEMA["fg_sync"])
+                             "fg_sync")
             return
         self._first_anchor = now_eve if self.sync_info else None
         self._anchor_utc = now_eve
@@ -372,9 +390,8 @@ class TimerSyncMixin:
         self.remaining = TOTAL_SECONDS; self.alert_done = False
         self._deadline = time.monotonic() + TOTAL_SECONDS; self.running = True
         self._pending_kill = None
-        if self.start_btn is not None:
-            self._restyle(self.start_btn, "⏸", TEMA["btn_pause"], TEMA["btn_pause_h"])
-        self._update_status(f"payout recebido · EVE {now_eve:%H:%M:%S}", TEMA["fg_sync"])
+        self._set_running_style(True)
+        self._status(f"payout recebido · EVE {now_eve:%H:%M:%S}", "fg_sync")
         self._render(); self._update_confidence_indicator(); self._flash(); self._schedule()
         self._persist_cycle_state()
 
@@ -430,10 +447,9 @@ class TimerSyncMixin:
         self.remaining = 0
         self.alert_done = True
         self._latest_anchor_source = "wallet-wait"
-        if self.start_btn is not None:
-            self._restyle(self.start_btn, "▶", TEMA["btn_start"], TEMA["btn_start_h"])
-        self._update_status("⏱ prazo vencido · confirmando payout na Wallet…",
-                            TEMA["accent_alert"])
+        self._set_running_style(False)
+        self._status("⏱ prazo vencido · confirmando payout na Wallet…",
+                            "accent_alert")
         self._render(); self._update_confidence_indicator()
         self._beep(4)
         _log("[cycle] prazo vencido; aguardando confirmação da Wallet")
@@ -503,7 +519,7 @@ class TimerSyncMixin:
 
         threading.Thread(target=worker, daemon=True).start()
         try: self._wallet_job = self.after(100, self._poll_wallet)
-        except tk.TclError:
+        except self._host_errors:
             self._wallet_inflight = False
             self._wallet_started = None
 
@@ -523,7 +539,7 @@ class TimerSyncMixin:
                 self._on_wallet_error("tempo esgotado na consulta à Wallet")
                 return
             try: self._wallet_job = self.after(100, self._poll_wallet)
-            except tk.TclError: pass
+            except self._host_errors: pass
             return
         if seq != getattr(self, "_wallet_seq", 0):
             # Resultado de uma requisição abandonada pelo watchdog: descarta,
@@ -531,7 +547,7 @@ class TimerSyncMixin:
             # do payout ficaria sem quem a buscasse na fila).
             if getattr(self, "_wallet_inflight", False):
                 try: self._wallet_job = self.after(100, self._poll_wallet)
-                except tk.TclError: pass
+                except self._host_errors: pass
             return
         self._wallet_inflight = False
         self._wallet_started = None
@@ -556,13 +572,13 @@ class TimerSyncMixin:
             self._wallet_cycle = cycle
         if last is None:
             if self._phase() == WAIT_PAYOUT:
-                self._update_status("aguardando payout na Wallet…", TEMA["fg_hint"])
+                self._status("aguardando payout na Wallet…", "fg_hint")
             return
         seen = getattr(self, "_wallet_last", None)
         if seen is not None and last <= seen:
             if self._phase() == WAIT_PAYOUT:
-                self._update_status("payout ainda não registrado · aguardando…",
-                                    TEMA["fg_hint"])
+                self._status("payout ainda não registrado · aguardando…",
+                                    "fg_hint")
             return
         confirmed, reason = self._wallet_value_matches(
             last, snapshot.get("previous"), snapshot.get("last_amount"))
@@ -570,7 +586,7 @@ class TimerSyncMixin:
         self._wallet_last = last
         if not confirmed:
             _log(f"[wallet] payout {last:%H:%M:%S} não confirmado: {reason}")
-            self._update_status(f"⚠ Wallet: {reason} · ciclo mantido", TEMA["fg_warn"])
+            self._status(f"⚠ Wallet: {reason} · ciclo mantido", "fg_warn")
             return
         if (self._phase() == ACTIVE and self._anchor_utc is not None
                 and self._anchor_utc > last):
@@ -633,22 +649,22 @@ class TimerSyncMixin:
             self._wallet_payout_ts = payout_ts
             _log(f"[sync] AVISO: fase deslocada {delta:+.0f}s pela Wallet "
                  f"(payout {payout_ts:%H:%M:%S})")
-            self._update_status(
+            self._status(
                 f"⚠ Wallet diverge {delta:+.0f}s (fase deslocada) · cronômetro mantido; "
-                "use Reload logo após o próximo payout", TEMA["fg_warn"])
+                "use Reload logo após o próximo payout", "fg_warn")
             return
         self._clear_wallet_phase_warning("fase dentro da tolerância")
         self._latest_anchor_source = "wallet"
         self._update_confidence_indicator()
         if abs(delta) < 1.0:
-            self._update_status("✓ fase conferida pela Wallet", TEMA["fg_sync"])
+            self._status("✓ fase conferida pela Wallet", "fg_sync")
             self._persist_cycle_state()
             return
         self._deadline += delta
         self.remaining = max(1, math.ceil(self._deadline - time.monotonic()))
         self.alert_done = self.remaining <= ALERT_AT
-        self._update_status(f"✓ ajuste de {delta:+.1f}s pela Wallet",
-                            TEMA["fg_sync"])
+        self._status(f"✓ ajuste de {delta:+.1f}s pela Wallet",
+                            "fg_sync")
         self._render(); self._schedule(); self._persist_cycle_state()
 
     def _apply_wallet_payout(self, payout_ts):
@@ -664,8 +680,8 @@ class TimerSyncMixin:
             self._cancel_payout_retry()
             _log(f"[cycle] Wallet confirma o Reload de {anchor:%H:%M:%S} "
                  f"(payout {payout_ts:%H:%M:%S})")
-            self._update_status(
-                f"✓ payout confirmado · EVE {payout_ts:%H:%M:%S}", TEMA["fg_sync"])
+            self._status(
+                f"✓ payout confirmado · EVE {payout_ts:%H:%M:%S}", "fg_sync")
             self._update_confidence_indicator(); self._persist_cycle_state()
             return
         now_eve, _, _ = _sane_now_eve(
@@ -682,11 +698,11 @@ class TimerSyncMixin:
         if first is None:
             _log(f"[cycle] IDLE após payout {payout_ts:%H:%M:%S}; sem kill nova")
             self._reset_idle("✓ payout confirmado · aguardando primeira kill",
-                             TEMA["fg_sync"])
+                             "fg_sync")
             return
-        self._update_status(
+        self._status(
             f"✓ payout EVE {payout_ts:%H:%M:%S} · nova kill {first:%H:%M:%S}",
-            TEMA["fg_sync"])
+            "fg_sync")
         _log(f"[cycle] payout confirmado {payout_ts:%H:%M:%S}; "
              f"nova âncora {first:%H:%M:%S}")
         self._start_cycle_from_kill(first, source="wallet", now_eve=now_eve)
@@ -695,22 +711,22 @@ class TimerSyncMixin:
         self._wallet_failures = getattr(self, "_wallet_failures", 0) + 1
         _log(f"[wallet] indisponível: {str(error)[:160]}")
         if self._phase() == WAIT_PAYOUT:
-            self._update_status("Wallet indisponível · tentando novamente…",
-                                TEMA["fg_alerta"])
+            self._status("Wallet indisponível · tentando novamente…",
+                                "fg_alerta")
         elif self._phase() == IDLE:
-            self._update_status("aguardando primeira kill · Wallet indisponível",
-                                TEMA["fg_hint"])
+            self._status("aguardando primeira kill · Wallet indisponível",
+                                "fg_hint")
 
     def _schedule_payout_retry(self):
         if getattr(self, "_payout_job", None) is not None: return
         try: self._payout_job = self.after(20000, self._payout_retry)
-        except tk.TclError: pass
+        except self._host_errors: pass
 
     def _cancel_payout_retry(self):
         job = getattr(self, "_payout_job", None)
         if job is not None:
             try: self.after_cancel(job)
-            except tk.TclError: pass
+            except self._host_errors: pass
             self._payout_job = None
 
     def _payout_retry(self):
@@ -724,7 +740,7 @@ class TimerSyncMixin:
                 self._wallet_fallback()
             else:
                 self._reset_idle("payout não registrado · aguardando primeira kill",
-                                 TEMA["fg_alerta"])
+                                 "fg_alerta")
             return
         self._request_wallet(force=True)
         self._schedule_payout_retry()
@@ -734,7 +750,7 @@ class TimerSyncMixin:
         if not self._recent_activity():
             _log("[cycle] fallback: sem atividade recente; aguardando primeira kill")
             self._reset_idle("payout não confirmado · aguardando primeira kill",
-                             TEMA["fg_alerta"])
+                             "fg_alerta")
             return
         cycle = self._wallet_cycle or TOTAL_SECONDS
         self._cancel_payout_retry()
@@ -746,10 +762,9 @@ class TimerSyncMixin:
         self._deadline = time.monotonic() + cycle
         self.running = True
         self._paused_left = None
-        if self.start_btn is not None:
-            self._restyle(self.start_btn, "⏸", TEMA["btn_pause"], TEMA["btn_pause_h"])
-        self._update_status("⚠ payout não confirmado · ciclo estimado de 20 min",
-                            TEMA["accent_alert"])
+        self._set_running_style(True)
+        self._status("⚠ payout não confirmado · ciclo estimado de 20 min",
+                            "accent_alert")
         _log("[cycle] fallback estimado: Wallet indisponível")
         self._render(); self._update_confidence_indicator(); self._schedule()
         self._persist_cycle_state()
@@ -758,13 +773,13 @@ class TimerSyncMixin:
         if not self._wallet_enabled(): return
         if getattr(self, "_wallet_poll_job", None) is not None: return
         try: self._wallet_poll_job = self.after(60000, self._wallet_poll)
-        except tk.TclError: pass
+        except self._host_errors: pass
 
     def _stop_wallet_poll(self):
         job = getattr(self, "_wallet_poll_job", None)
         if job is not None:
             try: self.after_cancel(job)
-            except tk.TclError: pass
+            except self._host_errors: pass
             self._wallet_poll_job = None
 
     def _wallet_poll(self):
@@ -785,14 +800,14 @@ class TimerSyncMixin:
         else:
             delay = WALLET_POLL_IDLE_S
         try: self._wallet_poll_job = self.after(delay * 1000, self._wallet_poll)
-        except tk.TclError: pass
+        except self._host_errors: pass
 
     def _sync_wallet_now(self):
         if not self._wallet_enabled():
-            self._update_status("Wallet ESI não configurada para este personagem",
-                                TEMA["fg_hint"])
+            self._status("Wallet ESI não configurada para este personagem",
+                                "fg_hint")
             return
-        self._update_status("consultando Wallet…", TEMA["fg_hint"])
+        self._status("consultando Wallet…", "fg_hint")
         self._request_wallet(force=True)
 
     # ------------------------------------------------------------ persistence
@@ -885,8 +900,8 @@ class TimerSyncMixin:
                 self._cycle_seconds = cycle
                 self.running = False; self._deadline = None; self._paused_left = None
                 self.remaining = 0; self.alert_done = True
-                self._update_status("prazo vencido · confirmando payout…",
-                                    TEMA["accent_alert"])
+                self._status("prazo vencido · confirmando payout…",
+                                    "accent_alert")
                 self._render(); self._update_confidence_indicator()
                 self._wallet_retry_started = time.monotonic()
                 self._request_wallet(force=True)
@@ -939,16 +954,14 @@ class TimerSyncMixin:
         self.alert_done = self.remaining <= ALERT_AT
         label = format_remaining(self.remaining)
         if origin == "gamelog":
-            if self.start_btn is not None:
-                self._restyle(self.start_btn, "⏸", TEMA["btn_pause"], TEMA["btn_pause_h"])
-            self._update_status(f"ciclo estimado pelo gamelog · {label}",
-                                TEMA["fg_warn"])
+            self._set_running_style(True)
+            self._status(f"ciclo estimado pelo gamelog · {label}",
+                                "fg_warn")
         elif self.running:
-            if self.start_btn is not None:
-                self._restyle(self.start_btn, "⏸", TEMA["btn_pause"], TEMA["btn_pause_h"])
-            self._update_status(f"ciclo retomado · {label}", TEMA["fg_sync"])
+            self._set_running_style(True)
+            self._status(f"ciclo retomado · {label}", "fg_sync")
         else:
-            self._update_status(f"pausa retomada · {label}", TEMA["fg_hint"])
+            self._status(f"pausa retomada · {label}", "fg_hint")
         self._render(); self._update_confidence_indicator()
         if self.running: self._schedule()
         _log(f"[state] {origin} left={left:.1f}s cycle={self._cycle_seconds} "
@@ -989,11 +1002,8 @@ class TimerSyncMixin:
             idle_seconds=idle, log_available=self._log_observation_ok)
         changed = (state[0] != (self._confidence_state or (None,))[0])
         self._confidence_state = state
-        if self.confidence_label is not None:
-            try:
-                self.confidence_label.config(text=state[0], fg=TEMA[state[2]])
-            except tk.TclError: pass
+        self._show_confidence(state[0], state[2])
         if changed:
             _log(f"[confidence] {state[0]}: {state[1]}")
             if state[0] in ("INCERTO", "SEM LOG"):
-                self._update_status("⚠ " + state[0].lower() + " · aguarde bounty ou confirme Reload", TEMA[state[2]])
+                self._status("⚠ " + state[0].lower() + " · aguarde bounty ou confirme Reload", state[2])

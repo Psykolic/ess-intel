@@ -3,6 +3,11 @@
 Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões em SemVer.
 Datas em UTC.
 
+## [Não lançado]
+
+### Interno
+- **Motor do ciclo sem toolkit (ESS-Intel F1):** `TimerSyncMixin` não importa mais `tkinter` nem `TEMA`. A interface é chamada pelo protocolo `evetimer.services.cycle_host.CycleHost` (`after`/`after_cancel`, `_status(texto, papel)`, `_set_running_style`, `_show_confidence`, `_show_error`, `_host_alive`, `_host_errors`); cores viram papéis (`fg_sync`, `accent_alert`...) que cada interface traduz. A janela Tk implementa o protocolo e o comportamento não muda. Teste novo garante que `core/`, `services/` e `config/` não importam toolkit nem `evetimer.ui`; `FakeHost` para testes.
+
 ## [8.3.0] — 2026-12-05
 
 ### Adicionado

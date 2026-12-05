@@ -700,7 +700,26 @@ class TimerFrame(TimerSyncMixin, TimerCycleMixin, tk.Frame):
     def _beep(self, count):
         beep(count)
 
+    # --- protocolo de host do motor do ciclo (CycleHost) ------------------
+    _host_errors = (tk.TclError,)
+
+    def _status(self, text, role=None):
+        self._update_status(text, TEMA.get(role, role) if role else None)
+
+    def _host_alive(self):
+        return self.winfo_exists()
+
+    def _show_confidence(self, text, role):
+        if self.confidence_label is None: return
+        try: self.confidence_label.config(text=text, fg=TEMA[role])
+        except tk.TclError: pass
+
+    def _show_error(self, title, message):
+        from tkinter import messagebox
+        messagebox.showerror(title, message, parent=self.master)
+
     def _set_running_style(self, running):
+        if self.start_btn is None: return
         if running:
             self._restyle(self.start_btn, "⏸", TEMA["btn_pause"], TEMA["btn_pause_h"])
         else:
