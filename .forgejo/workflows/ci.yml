@@ -7,8 +7,8 @@ on:
   workflow_dispatch:
 
 jobs:
-  linux:
-    name: Linux (Python ${{ matrix.python }})
+  ess:
+    name: ESS (Python ${{ matrix.python }})
     runs-on: ess-linux
     strategy:
       fail-fast: false
@@ -16,25 +16,35 @@ jobs:
         python: ["3.10", "3.12", "3.13"]
     timeout-minutes: 10
     steps:
-      - name: Checkout (git puro, sem depender de actions externas)
+      - name: Checkout
         run: |
           git init -q .
           git fetch -q --depth 1 "https://oauth2:${{ github.token }}@192.168.18.24:3000/${{ github.repository }}.git" "${{ github.sha }}"
           git checkout -q FETCH_HEAD
           git log --oneline -1
-
-      - name: Versao do interpretador
-        run: python${{ matrix.python }} -V
-
       - name: Byte-compile
+        working-directory: ess
         run: python${{ matrix.python }} -B -m compileall -q evetimer tests EVETimer_Dashboard_Melhorado.py
-
       - name: Suite de testes
+        working-directory: ess
         run: python${{ matrix.python }} -B -m unittest discover -s tests -q
-
       - name: Fingerprints de migracao
+        working-directory: ess
         run: python${{ matrix.python }} tools/refresh_fingerprints.py
-
       - name: GUI sob Xvfb (3.12)
         if: matrix.python == '3.12'
+        working-directory: ess
         run: ESS_GUI=1 xvfb-run -a python${{ matrix.python }} -B -m unittest discover -s tests/gui -t . -q
+
+  intel:
+    name: Intel (Python 3.12)
+    runs-on: ess-linux
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        run: |
+          git init -q .
+          git fetch -q --depth 1 "https://oauth2:${{ github.token }}@192.168.18.24:3000/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - name: verify do intel (ruff + pytest offscreen, venv em cache)
+        run: intel/scripts/verify.sh

@@ -1,0 +1,46 @@
+name: CI (Forgejo, Windows)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    name: Windows (Python 3.12)
+    runs-on: ess-windows
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        run: |
+          git init -q .
+          git fetch -q --depth 1 "https://oauth2:${{ github.token }}@192.168.18.24:3000/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          git log --oneline -1
+      - name: ESS - byte-compile e testes
+        working-directory: ess
+        run: |
+          python -c "import sys; assert sys.version_info[:2] == (3, 12), sys.version"
+          python -m compileall -q evetimer tests EVETimer_Dashboard_Melhorado.py
+          python -m unittest discover -s tests -q
+          python tools/refresh_fingerprints.py
+      - name: Intel - venv em cache e pytest offscreen
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $deps = python -c "import tomllib,hashlib;d=tomllib.load(open('intel/pyproject.toml','rb'));p=d['project'];x=sorted(p['dependencies']+p.get('optional-dependencies',{}).get('dev',[]));print(hashlib.sha256('|'.join(x).encode()).hexdigest()[:16])"
+          $venv = "C:\ci-cache\intel-$deps"
+          if (-not (Test-Path "$venv\Scripts\python.exe")) {
+            python -m venv $venv
+            & "$venv\Scripts\python.exe" -m pip install -q -U pip
+            $pkgs = python -c "import tomllib;d=tomllib.load(open('intel/pyproject.toml','rb'));p=d['project'];print(' '.join(p['dependencies']+p.get('optional-dependencies',{}).get('dev',['pytest','ruff'])))"
+            & "$venv\Scripts\python.exe" -m pip install -q $pkgs.Split(' ')
+          }
+          $env:QT_QPA_PLATFORM = "offscreen"
+          $env:QT_QPA_FONTDIR = "C:\Windows\Fonts"
+          $env:EVE_INTEL_HOME = Join-Path ([IO.Path]::GetTempPath()) ("eve-intel-ci-" + [guid]::NewGuid())
+          $env:PYTHONPATH = (Resolve-Path intel).Path
+          Set-Location intel
+          & "$venv\Scripts\python.exe" -m pytest -q -p no:cacheprovider
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
