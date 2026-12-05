@@ -7,7 +7,8 @@ import time
 from datetime import datetime, timedelta
 
 import pytest
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QEvent, QPointF, Qt, QTimer
+from PySide6.QtGui import QMouseEvent
 from PySide6.QtTest import QTest
 
 from ess_intel import palette as P
@@ -470,3 +471,52 @@ def test_esi_button_opens_single_dialog(qapp, monkeypatch):
     assert window.esi_dialog is not first
     window.esi_dialog.close()
     window.shutdown()
+
+
+def test_heatmap_has_one_row_per_valid_stat(qapp):
+    page = DashboardPage(hours=1, collect=fake_collect())
+    page.refresh()
+    assert wait_until(qapp, lambda: page.last is not None)
+    grid = page.heatmap.grid
+    assert [row["name"] for row in grid["rows"]] == ["Alfa"]
+    assert len(grid["rows"][0]["counts"]) == 61       # 1 h em buckets de 60 s
+    page.close_page()
+
+
+def test_heatmap_cell_tooltip_reports_bounty_entries(qapp):
+    raw = raw_for(1)
+    raw["stats"][0]["bounty_timestamps"] = [NOW - timedelta(minutes=30)]
+    page = DashboardPage(hours=1, collect=fake_collect())
+    page.resize(1240, 800)
+    page.show()
+    page.show_data(raw)
+    qapp.processEvents()
+    bucket_s = page.heatmap.grid["bucket_s"]
+    bucket = int((NOW - timedelta(minutes=30) - raw["since"]).total_seconds() // bucket_s)
+    tip = page.heatmap.cell_tooltip(0, bucket)
+    assert tip.startswith("Alfa\n")
+    assert "1 entradas de bounty" in tip
+    label_w, _chart_w, _n, bw = page.heatmap._geometry()
+    point = QPointF(label_w + (bucket + 0.5) * bw, page.heatmap.TOP + 5)
+    event = QMouseEvent(QEvent.Type.MouseMove, point, point,
+                        Qt.MouseButton.NoButton, Qt.MouseButton.NoButton,
+                        Qt.KeyboardModifier.NoModifier)
+    page.heatmap.mouseMoveEvent(event)
+    assert "entradas de bounty" in page.heatmap.toolTip()
+    page.close_page()
+
+
+def test_heatmap_without_valid_stats_shows_short_message(qapp):
+    page = DashboardPage(hours=1, collect=fake_collect())
+    page.show_data(raw_for(1, members=[]))
+    assert page.heatmap.grid is None
+    assert page.heatmap.visible_message() == "Sem atividade no periodo."
+    page.close_page()
+
+
+def test_heatmap_empty_cell_uses_active_theme_track(qapp):
+    P.apply_theme("escuro")
+    page = DashboardPage(hours=1, collect=fake_collect())
+    page.show_data(raw_for(1))
+    assert page.heatmap.cell_color(0).name().lower() == P.THEMES["escuro"]["TRACK"].lower()
+    page.close_page()

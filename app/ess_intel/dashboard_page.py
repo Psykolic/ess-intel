@@ -11,6 +11,7 @@ from __future__ import annotations
 import queue
 import threading
 from collections.abc import Callable
+from datetime import timedelta
 
 from PySide6.QtCore import QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter
@@ -38,6 +39,7 @@ from evetimer.config.storage import update_config
 from evetimer.services import dashboard_details as dd
 from evetimer.services import dashboard_model as dm
 from evetimer.services import history
+from evetimer.services.activity_heatmap import heatmap_grid
 from evetimer.services.dashboard_text import DETAIL_TABS
 from evetimer.services.intel_bridge import format_intel_line, read_bridge
 from evetimer.services.report import cycle_report
@@ -53,6 +55,9 @@ EMPTY_TEXT = ("Nenhum personagem autorizado na ESI. A Fleet do dashboard usa só
               "autorizados (Wallet ESI): use o botão Contas ESI, no canto superior direito, "
               "para autorizar.")
 EMPTY_TAB_TEXT = "Sem dados nesta aba."
+EMPTY_HEATMAP_TEXT = "Sem atividade no periodo."
+# Níveis 1..5 do heatmap: opacidade crescente de CONFIRMED sobre PANEL.
+HEAT_LEVEL_ALPHA = (0.0, 0.25, 0.4, 0.55, 0.75, 1.0)
 # Papel de cor do modelo -> atributo da paleta ativa (lido ao pintar).
 DETAIL_ROLE_KEYS = {"text": "TEXT", "normal": "TITLE", "live": "CONFIRMED",
                     "sync": "SYNC_TEXT", "warn": "ESTIMATE", "orange": "CYCLE_TEXT",
@@ -139,6 +144,165 @@ class CycleChart(QWidget):
             painter.setBrush(color)
             x = i * slot + (slot - bar) / 2
             painter.drawRoundedRect(QRectF(x, h - 1 - height, bar, height), 2, 2)
+
+
+def _heat_color(level: int) -> QColor:
+    """Cor da célula: vazia = TRACK; 1..5 = CONFIRMED com opacidade crescente."""
+    if level <= 0:
+        return QColor(P.TRACK)
+    color = QColor(P.CONFIRMED)
+    color.setAlphaF(HEAT_LEVEL_ALPHA[min(level, 5)])
+    return color
+
+
+class _HeatSwatch(QWidget):
+    """Quadradinho da legenda "Menos ... Mais" (cor lida ao pintar)."""
+
+    def __init__(self, level: int) -> None:
+        super().__init__()
+        self.level = level
+        self.setFixedSize(10, 10)
+
+    def paintEvent(self, _event) -> None:  # noqa: N802
+        painter = QPainter(self)
+        painter.fillRect(self.rect(), QColor(P.PANEL))
+        painter.fillRect(self.rect(), _heat_color(self.level))
+
+
+class ActivityHeatmap(QWidget):
+    """Grade de atividade de bounty: linhas = personagens, colunas = buckets."""
+
+    ROW_H = 22
+    GAP = 3
+    TOP = 26
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.grid: dict | None = None
+        self._hover = ""
+        self.setMouseTracking(True)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setMinimumWidth(0)
+        self.setFixedHeight(self._height(0))
+
+    @staticmethod
+    def cell_color(level: int) -> QColor:
+        return _heat_color(level)
+
+    @property
+    def rows(self) -> list[dict]:
+        return (self.grid or {}).get("rows") or []
+
+    def set_grid(self, grid: dict | None) -> None:
+        self.grid = grid
+        self._hover = ""
+        self.setToolTip("")
+        rows = len(grid["rows"]) if grid else 0
+        self.setFixedHeight(self._height(rows))
+        self.update()
+
+    def _height(self, rows: int) -> int:
+        if not rows:
+            return 48
+        return rows * (self.ROW_H + self.GAP) + 34
+
+    def visible_message(self) -> str:
+        return "" if self.grid and self.grid.get("rows") else EMPTY_HEATMAP_TEXT
+
+    def cell_tooltip(self, row: int, bucket: int) -> str:
+        rows = (self.grid or {}).get("rows") or []
+        if not (0 <= row < len(rows)):
+            return ""
+        counts = rows[row].get("counts") or []
+        if not (0 <= bucket < len(counts)):
+            return ""
+        start = self.grid["start"]
+        end = self.grid["end"]
+        bucket_s = self.grid["bucket_s"]
+        begin = start + timedelta(seconds=bucket * bucket_s)
+        finish = min(end, begin + timedelta(seconds=bucket_s))
+        name = rows[row].get("name") or "?"
+        return (f"{name}\n{begin:%d/%m %H:%M:%S} – {finish:%H:%M:%S} UTC\n"
+                f"{counts[bucket]} entradas de bounty")
+
+    def _geometry(self) -> tuple[int, int, int, float] | None:
+        rows = (self.grid or {}).get("rows") or []
+        if not rows:
+            return None
+        w = self.width()
+        label_w = min(140, max(80, w // 5))
+        chart_w = max(1, w - label_w - 8)
+        n = len(rows[0].get("counts") or [])
+        return label_w, chart_w, n, chart_w / max(1, n)
+
+    def _cell_at(self, x: float, y: float) -> tuple[int, int] | None:
+        geo = self._geometry()
+        if geo is None:
+            return None
+        label_w, _chart_w, n, bw = geo
+        rows = self.grid["rows"]
+        if x < label_w:
+            return None
+        row = int((y - self.TOP) / (self.ROW_H + self.GAP))
+        col = int((x - label_w) / bw)
+        if not (0 <= row < len(rows) and 0 <= col < n):
+            return None
+        top = self.TOP + row * (self.ROW_H + self.GAP)
+        if not (top <= y <= top + self.ROW_H):
+            return None
+        return row, col
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+        cell = self._cell_at(event.position().x(), event.position().y())
+        text = self.cell_tooltip(*cell) if cell else ""
+        if text != self._hover:
+            self._hover = text
+            self.setToolTip(text)
+        super().mouseMoveEvent(event)
+
+    def paintEvent(self, _event) -> None:  # noqa: N802
+        painter = QPainter(self)
+        painter.fillRect(self.rect(), QColor(P.PANEL))
+        message = self.visible_message()
+        if message:
+            painter.setPen(QColor(P.LABEL))
+            painter.setFont(P.font(P.TEXT_FONT, 12))
+            painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, message)
+            return
+        geo = self._geometry()
+        if geo is None:
+            return
+        label_w, chart_w, n, bw = geo
+        rows = self.grid["rows"]
+        painter.setFont(P.font(P.TEXT_FONT, 10))
+        painter.setPen(QColor(P.MUTED))
+        for fraction, text in self.grid.get("ticks") or ():
+            x = label_w + fraction * chart_w
+            if fraction <= 0:
+                rect = QRectF(x, 2, 120, 18)
+                align = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+            elif fraction >= 1:
+                rect = QRectF(x - 120, 2, 120, 18)
+                align = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+            else:
+                rect = QRectF(x - 60, 2, 120, 18)
+                align = Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter
+            painter.drawText(rect, align, text)
+        metrics = painter.fontMetrics()
+        for i, row in enumerate(rows):
+            y = self.TOP + i * (self.ROW_H + self.GAP)
+            painter.setPen(QColor(P.TEXT))
+            name = metrics.elidedText(str(row.get("name") or "?"),
+                                      Qt.TextElideMode.ElideRight, max(10, label_w - 10))
+            painter.drawText(QRectF(0, y, label_w - 6, self.ROW_H),
+                             Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                             name)
+            levels = row.get("levels") or []
+            painter.setPen(Qt.PenStyle.NoPen)
+            for j in range(n):
+                level = levels[j] if j < len(levels) else 0
+                painter.setBrush(_heat_color(level))
+                painter.drawRect(QRectF(label_w + j * bw, y, max(1.0, bw - 1), self.ROW_H))
 
 
 class DashboardPage(QtScheduleMixin, QWidget):
@@ -276,6 +440,26 @@ class DashboardPage(QtScheduleMixin, QWidget):
         chart_layout.addWidget(legend)
         row.addWidget(chart_box, 2)
         box.addLayout(row)
+
+        heatmap_box, heatmap_layout = self._section("Atividade de bounty")
+        legend = QHBoxLayout()
+        legend.setContentsMargins(0, 0, 0, 0)
+        legend.setSpacing(2)
+        legend.addStretch(1)
+        less = QLabel("Menos")
+        less.setFont(P.font(P.TEXT_FONT, 10))
+        less.setStyleSheet(_qss_label(P.LABEL))
+        legend.addWidget(less)
+        for level in range(1, 6):
+            legend.addWidget(_HeatSwatch(level))
+        more = QLabel("Mais")
+        more.setFont(P.font(P.TEXT_FONT, 10))
+        more.setStyleSheet(_qss_label(P.LABEL))
+        legend.addWidget(more)
+        heatmap_layout.addLayout(legend)
+        self.heatmap = ActivityHeatmap()
+        heatmap_layout.addWidget(self.heatmap)
+        box.addWidget(heatmap_box)
 
         self.details_box, details_layout = self._section("Detalhes")
         self.detail_selector = QWidget()
@@ -638,6 +822,7 @@ class DashboardPage(QtScheduleMixin, QWidget):
         self.notice.setStyleSheet(_qss_label(P.ESTIMATE if warn else P.MUTED))
         self._fill_table(out["rows"], out["fleet_row"])
         self.chart.set_bins(out["bins"])
+        self.heatmap.set_grid(heatmap_grid(raw))
         self._render_details()
         self.footer.setText(out["status"])
         self.chips_changed.emit(self._chips(raw, out, bridge))
