@@ -19,6 +19,8 @@ def _assess_sync_confidence(source, has_anchor, idle_seconds=None, log_available
         return ("SEM LOG", "Gamelog indisponível: não é possível observar atividade. O timer não é alterado.", "fg_alerta")
     if source == "resume":
         return ("RETOMADO", "Ciclo retomado do estado salvo. Se o horário não coincidir com o payout, confirme com Reload.", "fg_sync")
+    if source == "gamelog-estimate":
+        return ("ESTIMADO", "Ciclo estimado pelo Gamelog durante o ratting; não confirmado pela Wallet.", "fg_warn")
     if source == "rollover":
         return ("CICLO", "Ciclo contínuo da sessão: começou na primeira kill após o prazo. A Wallet confirma o payout quando responder.", "fg_sync")
     if idle_seconds is not None and idle_seconds >= TOTAL_SECONDS:

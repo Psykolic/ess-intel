@@ -29,7 +29,7 @@ from evetimer.core.confidence import _assess_sync_confidence
 from evetimer.core.metrics import wallet_age_line
 from evetimer.core.cycle import (ACTIVE, IDLE, WAIT_PAYOUT, WAIT_GRACE_S,
                                  plan_from_kill)
-from evetimer.core.session import RESUME_MAX_AGE_S, remaining_on_resume, valid_cycle
+from evetimer.core.session import startup_plan, valid_cycle
 from evetimer.core.timekeeping import _extract_ts, _remaining_from_payout
 from evetimer.core.timer import format_remaining
 from evetimer.services.clock import _sane_now_eve, _utc_now_corrected
@@ -37,7 +37,7 @@ from evetimer.services.economy import PAYOUT_NET_RATE
 from evetimer.services.esi_payouts import character_id_for, summarize as wallet_summary
 from evetimer.services.gamelogs import (_count_burst_waves, bounty_gross_between,
                                         find_latest_log, first_bounty_after,
-                                        npc_combat_target)
+                                        npc_combat_target, read_recent_bounty_run)
 from evetimer.services.payouts import _register_burst, _register_payout
 from evetimer.services.session_state import (build_state, clear_state, load_state,
                                               save_state, state_path)
@@ -838,7 +838,11 @@ class TimerSyncMixin:
             _log(f"[state] falha ao salvar: {exc}")
 
     def _restore_cycle(self):
-        """Retoma fase/pausa salvas. Não inventa payout."""
+        """Retoma se o app fechou há pouco; senão estima pelo Gamelog.
+
+        Fechado há muito tempo e sem ratting agora: abre parado, esperando a
+        primeira kill. Nunca inventa payout.
+        """
         target = self._state_target()
         legacy_target = self._legacy_state_target()
         if not _load_config().get("resume_cycle", True):
@@ -850,76 +854,96 @@ class TimerSyncMixin:
             # Estado global gravado por uma versão anterior: migra uma vez.
             state = load_state(legacy_target)
             legacy_source = state is not None
-        if not state: return False
-        state_char = (state.get("char") or "").lower()
-        if state_char != (self.char_name or "").lower():
-            # O ciclo salvo pertence a outro personagem (ou a um modo manual).
-            return False
-        phase = state.get("phase") or ACTIVE
-        if phase == WAIT_PAYOUT and self._mode() != "log_wallet":
-            # O modo legado não consulta a Wallet: restaurar uma confirmação
-            # pendente deixaria o cronômetro parado em 00:00.
-            clear_state(target)
-            if legacy_source: clear_state(legacy_target)
-            return False
-        self._wallet_last = state.get("wallet_last") or getattr(self, "_wallet_last", None)
-        self._wallet_cycle = state.get("wallet_cycle") or self._predicted_cycle()
-        if phase == IDLE:
+        owns_state = state is not None
+        if state is not None:
+            state_char = (state.get("char") or "").lower()
+            if state_char != (self.char_name or "").lower():
+                # O ciclo salvo pertence a outro personagem (ou a um modo manual).
+                state = None
+                legacy_source = False
+                owns_state = False
+        if state is not None:
+            self._wallet_last = state.get("wallet_last") or getattr(self, "_wallet_last", None)
+            self._wallet_cycle = state.get("wallet_cycle") or self._predicted_cycle()
+            phase = state.get("phase") or ACTIVE
+            if phase == WAIT_PAYOUT:
+                if self._mode() != "log_wallet":
+                    # O modo legado não consulta a Wallet: restaurar uma
+                    # confirmação pendente deixaria o cronômetro parado em 00:00.
+                    clear_state(target)
+                    if legacy_source: clear_state(legacy_target)
+                    return False
+                now_eve, _, _ = _sane_now_eve(self.log_path)
+                saved_at = state.get("saved_at")
+                if (saved_at is not None
+                        and (now_eve - saved_at).total_seconds() > WAIT_GRACE_S):
+                    clear_state(target); return False
+                cycle = valid_cycle(state["cycle_seconds"])
+                self._set_phase(WAIT_PAYOUT)
+                self._first_anchor = state["anchor"]; self._anchor_utc = state["anchor"]
+                self._latest_anchor_source = "wallet-wait"
+                self._cycle_seconds = cycle
+                self.running = False; self._deadline = None; self._paused_left = None
+                self.remaining = 0; self.alert_done = True
+                self._update_status("prazo vencido · confirmando payout…",
+                                    TEMA["accent_alert"])
+                self._render(); self._update_confidence_indicator()
+                self._wallet_retry_started = time.monotonic()
+                self._request_wallet(force=True)
+                self._schedule_payout_retry()
+                self._persist_cycle_state()
+                if legacy_source: clear_state(legacy_target)
+                return True
+
+        now_eve, _, _ = _sane_now_eve(self.log_path)
+        run = read_recent_bounty_run(self.log_path) if self.log_path else []
+        last_payout = (state.get("wallet_last") if state is not None
+                       else getattr(self, "_wallet_last", None))
+        origin, phase, deadline_utc, anchor = startup_plan(
+            state, now_eve, run, last_payout)
+        if origin == "parado":
+            if owns_state:
+                clear_state(target)
+                if legacy_source: clear_state(legacy_target)
             self._set_phase(IDLE)
             self._first_anchor = None; self._anchor_utc = None
             self._latest_anchor_source = None
             self.running = False; self._deadline = None; self._paused_left = None
             self.remaining = TOTAL_SECONDS
-            if legacy_source: clear_state(legacy_target)
             return False
-        now_eve, _, _ = _sane_now_eve(self.log_path)
-        cycle = valid_cycle(state["cycle_seconds"])
-        if phase == WAIT_PAYOUT:
-            saved_at = state.get("saved_at")
-            if (saved_at is not None
-                    and (now_eve - saved_at).total_seconds() > WAIT_GRACE_S):
-                clear_state(target); return False
-            self._set_phase(WAIT_PAYOUT)
-            self._first_anchor = state["anchor"]; self._anchor_utc = state["anchor"]
-            self._latest_anchor_source = "wallet-wait"
-            self._cycle_seconds = cycle
-            self.running = False; self._deadline = None; self._paused_left = None
-            self.remaining = 0; self.alert_done = True
-            self._update_status("prazo vencido · confirmando payout…",
-                                TEMA["accent_alert"])
-            self._render(); self._update_confidence_indicator()
-            self._wallet_retry_started = time.monotonic()
-            self._request_wallet(force=True)
-            self._schedule_payout_retry()
-            self._persist_cycle_state()
-            if legacy_source: clear_state(legacy_target)
-            return True
-        if state["running"]:
-            result = remaining_on_resume(state["deadline_utc"], now_eve, cycle,
-                                         state["saved_at"])
-            if result is None:
-                clear_state(target); return False
-            left, cycle = result
+
+        self._set_phase(phase)
+        self._first_anchor = self._anchor_utc = anchor
+        left = (deadline_utc - now_eve).total_seconds()
+        if origin == "gamelog":
+            cycle = TOTAL_SECONDS
             self.running = True; self._paused_left = None
-            self._cycle_seconds = cycle
             self._deadline = time.monotonic() + left
+            self._latest_anchor_source = "gamelog-estimate"
         else:
-            left = state["paused_left"]
-            if left is None:
-                clear_state(target); return False
-            saved_at = state["saved_at"]
-            if (saved_at is not None
-                    and (now_eve - saved_at).total_seconds() > RESUME_MAX_AGE_S):
-                clear_state(target); return False
-            self.running = False; self._cycle_seconds = cycle
-            self._paused_left = float(left); self._deadline = None
-        self._set_phase(ACTIVE)
-        self._first_anchor = state["anchor"]; self._anchor_utc = state["anchor"]
-        self._latest_anchor_source = "resume"
+            cycle = valid_cycle(state["cycle_seconds"])
+            self.running = bool(state.get("running"))
+            self._latest_anchor_source = "resume"
+            if self.running:
+                saved_deadline = state.get("deadline_utc")
+                if saved_deadline is not None and saved_deadline <= now_eve:
+                    # Ciclos vencidos voltam ao passo de 20 min.
+                    cycle = TOTAL_SECONDS
+                self._paused_left = None
+                self._deadline = time.monotonic() + left
+            else:
+                self._paused_left = float(state["paused_left"])
+                self._deadline = None
+        self._cycle_seconds = cycle
         self.remaining = max(1, math.ceil(left))
         self.alert_done = self.remaining <= ALERT_AT
         label = format_remaining(self.remaining)
-        if self.running:
+        if origin == "gamelog":
+            if self.start_btn is not None:
+                self._restyle(self.start_btn, "⏸", TEMA["btn_pause"], TEMA["btn_pause_h"])
+            self._update_status(f"ciclo estimado pelo gamelog · {label}",
+                                TEMA["fg_warn"])
+        elif self.running:
             if self.start_btn is not None:
                 self._restyle(self.start_btn, "⏸", TEMA["btn_pause"], TEMA["btn_pause_h"])
             self._update_status(f"ciclo retomado · {label}", TEMA["fg_sync"])
@@ -927,11 +951,12 @@ class TimerSyncMixin:
             self._update_status(f"pausa retomada · {label}", TEMA["fg_hint"])
         self._render(); self._update_confidence_indicator()
         if self.running: self._schedule()
-        _log(f"[state] retomado left={left:.1f}s cycle={self._cycle_seconds} "
+        _log(f"[state] {origin} left={left:.1f}s cycle={self._cycle_seconds} "
              f"running={self.running} phase={self._phase()}")
+        if origin == "gamelog" or legacy_source:
+            self._persist_cycle_state()
         if legacy_source:
             # Persiste no arquivo do personagem antes de descartar o global.
-            self._persist_cycle_state()
             clear_state(legacy_target)
         return True
 
