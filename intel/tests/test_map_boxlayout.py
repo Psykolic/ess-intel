@@ -2,14 +2,51 @@
 
 from __future__ import annotations
 
+import json
 import random
 import time
 import unittest
+from pathlib import Path
 
 from eve_intel.map import boxlayout
 from eve_intel.map.boxlayout import BOX_H, BOX_W, box_layout
 from eve_intel.map.renderer import LayoutEdge, LayoutNode, MapLayout, _bounds_of
-from tests.test_map_hexgrid import build_layout, load_region
+
+FIXTURE = Path(__file__).parent / "fixtures" / "hex_region.json"
+
+
+def load_region() -> dict:
+    return json.loads(FIXTURE.read_text(encoding="utf-8"))
+
+
+def build_layout(data: dict, *, shuffle_seed: int | None = None) -> MapLayout:
+    """Monta o MapLayout da fixture (índice do JSON vira system_id)."""
+    home = data["home"]
+    nodes = [
+        LayoutNode(
+            system_id=index,
+            name=f"S{index}",
+            region_id=1,
+            x=float(x),
+            y=float(y),
+            security=0.5,
+            distance=jumps,
+            is_home=index == home,
+        )
+        for index, (x, y, jumps) in enumerate(data["nodes"])
+    ]
+    edges = [LayoutEdge(a, b) for a, b in data["links"]]
+    if shuffle_seed is not None:
+        rng = random.Random(shuffle_seed)
+        rng.shuffle(nodes)
+        rng.shuffle(edges)
+    return MapLayout(
+        nodes=tuple(nodes),
+        edges=tuple(edges),
+        home_id=home,
+        mode="regiao",
+        bounds=_bounds_of(nodes),
+    )
 
 
 def make_layout(

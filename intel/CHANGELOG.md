@@ -12,8 +12,8 @@ Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
   caixas sobrepostas por relaxamento de pares, ampliando e repetindo se preciso;
   o resultado nunca tem caixas sobrepostas, é determinístico, independe da ordem
   de `nodes`/`edges` e fica em cache de memória. `ui/map_layout_loader.py` passou
-  a aquecer também esse cache na thread de trabalho. O desenho hexagonal continua
-  no mapa até a tarefa 2.
+  a aquecer também esse cache na thread de trabalho. O desenho hexagonal foi
+  substituído pelas caixas na tarefa 2.
 - **Céu estrelado no mapa (etapa 3/3):** o fundo do mapa agora é um céu
   estrelado gerado em código (semente fixa, sem imagem externa) com uma grade
   hexagonal fraca alinhada às células, no lugar da grade quadrada. O mapa
@@ -47,6 +47,17 @@ Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
   opções e, em tela mais estreita que a faixa, ela encosta na borda esquerda.
 
 ### Alterado
+- **Mapa em caixas estilo Dotlan (tarefa 2/4):** o desenho hexagonal deu lugar a
+  caixas `BOX_W`×`BOX_H` (92×48) centradas em `box_layout`, com cantos
+  arredondados, interior azul escuro e borda na cor da segurança (dourada no
+  home, cinza sem rota). Dentro da caixa ficam o nome em negrito e, abaixo,
+  `{N}j · {segurança}` (ou `home`), com elipse no nome longo. Seleção e hover
+  usam borda branca/ciano; o pulso virou um anel que expande em volta da caixa
+  e o fundo fica avermelhado durante o avistamento (movimento reduzido
+  mantido). Stargates são linhas retas finas entre os centros, por baixo das
+  caixas; o fundo é liso, sem céu estrelado nem grade hexagonal. Removidos
+  `eve_intel/map/hexgrid.py` e `tests/test_map_hexgrid.py`; `map_layout_loader.py`
+  passou a aquecer só o cache de `box_layout`.
 - **Zoom do mapa calibrado:** os botões "Zoom +/−" e a roda do mouse passam a multiplicar o zoom atual pelo fator correto (1,25 por clique nos botões; `ZOOM_WHEEL_FACTOR` por notch de 120, proporcional em deltas fracionários), mantendo os limites e `self.zoom` igual à transformação aplicada.
 - **Disposição do mapa fora da thread da interface:** `build_layout` + `hex_layout`
   agora rodam numa thread de trabalho (`ui/map_layout_loader.py`) e voltam para a

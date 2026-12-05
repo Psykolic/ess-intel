@@ -13,8 +13,7 @@ from __future__ import annotations
 
 # paleta alinhada à faixa de radar: azul-marinho profundo + ciano
 COLOR_BACKGROUND = (7, 12, 20)
-COLOR_GRID = (79, 209, 255)          # alpha baixo no consumo
-COLOR_EDGE = (58, 104, 132)
+COLOR_EDGE = (58, 104, 132)          # linhas retas dos stargates
 COLOR_EDGE_INTERREGION = (96, 104, 128)
 COLOR_LABEL = (226, 242, 255)
 COLOR_LABEL_DIM = (150, 176, 198)
@@ -25,11 +24,8 @@ COLOR_HOVER_RING = (79, 209, 255)
 COLOR_SELECT_RING = (235, 240, 250)
 COLOR_PULSE_RING = (255, 128, 92)
 COLOR_UNREACHABLE = (128, 128, 128)
-COLOR_CELL = (10, 18, 30)            # interior do hexágono (quase o fundo)
-COLOR_CELL_BORDER = (58, 104, 132)
-COLOR_GATE_FACE = (150, 214, 255)    # face comum acesa de um stargate
-COLOR_GATE_DASH = (150, 214, 255)    # tracejado: mesma cor da face acesa
-COLOR_SKY_STAR = (214, 231, 255)     # estrelas do fundo (opacidade no consumo)
+COLOR_BOX = (14, 27, 43)             # interior da caixa do sistema
+COLOR_BOX_PULSE = (58, 22, 15)       # fundo avermelhado enquanto o sistema pulsa
 
 # segurança → cor do nó
 COLOR_NULLSEC = (196, 76, 76)
@@ -55,36 +51,25 @@ LABEL_GAP_PX = 6
 LABEL_MAX_PX = 190
 
 # ---------------------------------------------------------------------- #
-# Hexágonos (grade do mapa)                                               #
+# Caixas (desenho estilo Dotlan)                                          #
 # ---------------------------------------------------------------------- #
 
-HEX_RADIUS = 50.0                    # centro → vértice (pointy-top)
-HEX_STAR_SIZE = 9.0
-HEX_STAR_Y = -20.0
-HEX_HOME_STAR_SIZE = 11.0            # home: uma única estrela central, maior
-HEX_NAME_FONT = 15                   # unidades de cena
-HEX_NAME_Y = 0.0
-HEX_JUMPS_FONT = 11
-HEX_JUMPS_Y = 18.0
-HEX_TEXT_WIDTH = 76.0                # largura máxima do nome dentro da célula
-HEX_PULSE_MAX = 40.0                 # < apótema (√3/2·R ≈ 43,3): o vizinho não corta
-GATE_FACE_WIDTH = 3.0
-GATE_DASH_WIDTH = 1.6                # px de tela (traço cosmético, não encolhe)
-GATE_DASH_ALPHA = 210
+BOX_CORNER_RADIUS = 8.0
+BOX_BORDER_WIDTH = 1.5
+BOX_HOME_BORDER_WIDTH = 3.0
+BOX_SELECT_WIDTH = 3.5
+BOX_HOVER_WIDTH = 3.5
+BOX_NAME_FONT = 15                   # unidades de cena, em negrito
+BOX_NAME_Y = -8.0
+BOX_JUMPS_FONT = 11
+BOX_JUMPS_Y = 11.0
+BOX_TEXT_WIDTH = 76.0                # largura máxima do texto dentro da caixa
+BOX_PULSE_START = 2.0                # anel começa colado na caixa
+BOX_PULSE_SPREAD = 10.0              # anel expande até esta folga (cabe no vão)
+GATE_LINE_WIDTH = 1.2                # linha reta fina entre os centros
 
-# fundo: céu estrelado gerado em código (semente fixa, sem imagem externa)
-SKY_SEED = 20261205
-SKY_AREA_PER_STAR = 2400.0           # unidades de cena² por estrela
-SKY_STAR_MIN_RADIUS = 0.7
-SKY_STAR_MAX_RADIUS = 2.1
-SKY_STAR_ALPHA_MIN = 35
-SKY_STAR_ALPHA_MAX = 165
-HEX_GRID_ALPHA = 10                  # grade hexagonal bem fraca
-HEX_GRID_MIN_PX = 8.0                # abaixo disso (zoom afastado) a grade some
-
-Z_DASH = -2.0                        # tracejados passam por baixo das células
+Z_EDGE = -1.0                        # stargates passam por baixo das caixas
 Z_NODE = 0.0
-Z_FACE = 1.0                         # face acesa acima da borda da célula
 
 # ---------------------------------------------------------------------- #
 # Níveis de detalhe (LOD) por zoom                                        #

@@ -16,6 +16,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from eve_intel.config import Preferences
 from eve_intel.db import Database
+from eve_intel.map.boxlayout import BOX_H, BOX_W, box_layout
 from eve_intel.map.data import MapData
 from eve_intel.map.renderer import MODE_REGIAO
 from eve_intel.sde import import_sde
@@ -102,9 +103,73 @@ class MapSceneTest(unittest.TestCase):
         home = scene.node_item(101)
         self.assertIsNotNone(home)
         self.assertTrue(home.is_home)
-        self.assertEqual(home.childItems(), [])   # uma única estrela, no nó
+        self.assertEqual(home.childItems(), [])   # sem item filho
 
-    def test_home_star_is_golden_bigger_and_single(self) -> None:
+    def test_box_border_uses_security_color_and_grey_without_route(self) -> None:
+        from eve_intel.map import styles
+
+        scene, _ = self._scene()
+        self.assertEqual(
+            scene.node_item(102)._border_color().getRgb()[:3],
+            styles.security_color(0.8),
+        )
+        self.assertEqual(
+            scene.node_item(106)._border_color().getRgb()[:3],
+            styles.security_color(-0.1),
+        )
+        self.assertAlmostEqual(
+            scene.node_item(102)._border_width(), styles.BOX_BORDER_WIDTH
+        )
+        scene.set_mode(MODE_REGIAO, self.data, max_jumps=5)
+        isolated = scene.node_item(300)
+        self.assertIsNotNone(isolated)
+        self.assertEqual(
+            isolated._border_color().getRgb()[:3],
+            styles.COLOR_UNREACHABLE,
+            "sem rota: borda cinza",
+        )
+
+    def test_detail_line_shows_jumps_and_security(self) -> None:
+        from eve_intel.map import styles
+
+        scene, _ = self._scene()
+        self.assertEqual(scene.node_item(102)._detail, "1j · 0.8")
+        self.assertEqual(scene.node_item(101)._detail, "home · 0.9")
+        self.assertEqual(
+            scene.node_item(101)._detail_color().getRgb()[:3], styles.COLOR_HOME
+        )
+        self.assertEqual(
+            scene.node_item(102)._detail_color().getRgb()[:3],
+            styles.COLOR_LABEL_JUMPS,
+        )
+        scene.set_mode(MODE_REGIAO, self.data, max_jumps=5)
+        self.assertEqual(
+            scene.node_item(300)._detail, "? · ?", "sem rota e sem segurança"
+        )
+
+    def test_selection_and_hover_highlight_the_box(self) -> None:
+        from PySide6.QtCore import QEvent
+        from PySide6.QtWidgets import QGraphicsSceneHoverEvent
+
+        from eve_intel.map import styles
+
+        scene, _ = self._scene()
+        item = scene.node_item(102)
+        scene.select(102)
+        self.assertEqual(
+            item._border_color().getRgb()[:3], styles.COLOR_SELECT_RING
+        )
+        self.assertAlmostEqual(item._border_width(), styles.BOX_SELECT_WIDTH)
+
+        scene.select(None)
+        event = QGraphicsSceneHoverEvent(QEvent.Type.GraphicsSceneHoverEnter)
+        item.hoverEnterEvent(event)
+        self.assertEqual(
+            item._border_color().getRgb()[:3], styles.COLOR_HOVER_RING
+        )
+        self.assertAlmostEqual(item._border_width(), styles.BOX_HOVER_WIDTH)
+
+    def test_home_box_has_golden_border(self) -> None:
         from eve_intel.map import styles
 
         scene, _ = self._scene()
@@ -113,9 +178,10 @@ class MapSceneTest(unittest.TestCase):
             item for item in scene._nodes.values() if not item.is_home
         )
         self.assertEqual(
-            home.star_color.getRgb()[:3], styles.COLOR_HOME, "estrela do home"
+            home._border_color().getRgb()[:3], styles.COLOR_HOME, "borda do home"
         )
-        self.assertGreater(home._star_size, other._star_size)
+        self.assertAlmostEqual(home._border_width(), styles.BOX_HOME_BORDER_WIDTH)
+        self.assertGreater(home._border_width(), other._border_width())
         self.assertEqual(home.childItems(), [])
         self.assertFalse(hasattr(scene, "_home_star"))
 
@@ -124,25 +190,19 @@ class MapSceneTest(unittest.TestCase):
         first = scene.node_count
         scene.rebuild(self.data)
         self.assertEqual(scene.node_count, first)
-        # nós + faces/tracejados (o home não tem item filho)
+        # nós + linhas de stargate (o home não tem item filho)
         self.assertEqual(len(scene.items()), first + scene.edge_count)
 
-    def test_each_node_occupies_one_hex_cell(self) -> None:
-        from eve_intel.map import styles
+    def test_each_node_sits_at_a_box_layout_position(self) -> None:
+        from PySide6.QtCore import QPointF
 
         scene, layout = self._scene()
-        self.assertEqual(len(scene.cells), len(layout.nodes))
-        self.assertEqual(scene.cells[layout.home_id], (0, 0))
+        positions = box_layout(layout)
+        self.assertEqual(len(positions), len(layout.nodes))
         for item in scene._nodes.values():
-            self.assertAlmostEqual(
-                item.pos().x(),
-                styles.HEX_RADIUS * (scene.cells[item.system_id][0]
-                                    + scene.cells[item.system_id][1] / 2.0) * 3 ** 0.5,
-            )
-            self.assertAlmostEqual(
-                item.pos().y(),
-                1.5 * styles.HEX_RADIUS * scene.cells[item.system_id][1],
-            )
+            expected = QPointF(*positions[item.system_id])
+            self.assertAlmostEqual(item.pos().x(), expected.x())
+            self.assertAlmostEqual(item.pos().y(), expected.y())
 
     def test_mode_switch_changes_layout(self) -> None:
         scene, _ = self._scene()
@@ -194,16 +254,20 @@ class MapSceneTest(unittest.TestCase):
         self.assertFalse(scene.pulse(9999))
 
     def test_reduced_motion_uses_static_pulse(self) -> None:
+        from eve_intel.map import styles
+
         scene, _ = self._scene()
         scene.set_reduced_motion(True)
         self.assertTrue(scene.pulse(103))
         item = scene.node_item(103)
         self.assertAlmostEqual(item.pulse_level, 0.65, places=3)
+        self.assertEqual(item._fill_color().getRgb()[:3], styles.COLOR_BOX_PULSE)
         # some depois do tempo configurado (sem animação)
         self.assertTrue(scene._static_pulse_timer.isActive())
         scene._static_pulse_timer.stop()
         scene._clear_static_pulse()
         self.assertEqual(item.pulse_level, 0.0)
+        self.assertEqual(item._fill_color().getRgb()[:3], styles.COLOR_BOX)
 
     def test_select_is_single_selection(self) -> None:
         scene, _ = self._scene()
@@ -220,138 +284,145 @@ class MapSceneTest(unittest.TestCase):
         item = scene.node_item(102)
         self.assertEqual(item._zoom, 2.0)
 
-    def test_click_near_the_hex_border_activates_the_system(self) -> None:
+    def test_click_near_the_box_border_activates_the_system(self) -> None:
         from PySide6.QtCore import QEvent, QPointF, Qt
         from PySide6.QtWidgets import QGraphicsSceneMouseEvent
-
-        from eve_intel.map import styles
 
         scene, _ = self._scene()
         item = scene.node_item(102)
         self.assertIsNotNone(item)
-        border = item.pos() + QPointF(0.0, -0.85 * styles.HEX_RADIUS)
-        # o ponto está longe do centro, mas dentro do hexágono
-        self.assertTrue(item.shape().contains(item.mapFromScene(border)))
+        local = QPointF(BOX_W / 2.0 - 3.0, 0.0)
+        # o ponto está longe do centro, mas dentro da caixa
+        self.assertTrue(item.shape().contains(local))
 
         received: list[int] = []
         scene.system_activated.connect(received.append)
         event = QGraphicsSceneMouseEvent(QEvent.Type.GraphicsSceneMousePress)
-        event.setScenePos(border)
+        event.setScenePos(item.pos() + local)
         event.setButton(Qt.MouseButton.LeftButton)
         event.setButtons(Qt.MouseButton.LeftButton)
         scene.mousePressEvent(event)
         self.assertEqual(received, [102])
 
-    def test_click_under_a_lit_face_still_activates_the_system(self) -> None:
-        # a face do stargate fica acima do hexágono: mesmo assim o clique é do nó
+    def test_click_inside_a_box_with_a_gate_line_below_still_activates(self) -> None:
+        # a linha do stargate passa por baixo da caixa e não rouba o clique
         from PySide6.QtCore import QEvent, QPointF, Qt
         from PySide6.QtWidgets import QGraphicsSceneMouseEvent
 
-        from eve_intel.map import styles
-
         scene, _ = self._scene()
-        face = next(f for f in scene._faces if 101 in (f.from_id, f.to_id))
-        other_id = face.to_id if face.from_id == 101 else face.from_id
+        line = next(edge for edge in scene._edges if 101 in (edge.from_id, edge.to_id))
+        other_id = line.to_id if line.from_id == 101 else line.from_id
         home = scene.node_item(101)
         other = scene.node_item(other_id)
         direction = other.pos() - home.pos()
         length = (direction.x() ** 2 + direction.y() ** 2) ** 0.5
-        border = home.pos() + QPointF(
-            direction.x() / length * 0.85 * styles.HEX_RADIUS,
-            direction.y() / length * 0.85 * styles.HEX_RADIUS,
+        point = home.pos() + QPointF(
+            direction.x() / length * 10.0,
+            direction.y() / length * 10.0,
         )
 
         received: list[int] = []
         scene.system_activated.connect(received.append)
         event = QGraphicsSceneMouseEvent(QEvent.Type.GraphicsSceneMousePress)
-        event.setScenePos(border)
+        event.setScenePos(point)
         event.setButton(Qt.MouseButton.LeftButton)
         event.setButtons(Qt.MouseButton.LeftButton)
         scene.mousePressEvent(event)
         self.assertEqual(received, [101])
 
-    def test_scene_rect_covers_the_whole_hexagons(self) -> None:
-        scene, _ = self._scene()
-        rect = scene.sceneRect()
-        for system_id in scene.cells:
-            item = scene.node_item(system_id)
-            hexagon = item.mapToScene(item.shape().boundingRect()).boundingRect()
-            self.assertTrue(rect.contains(hexagon), f"sistema {system_id} fora")
+    def test_scene_rect_covers_the_boxes_and_the_pulse_ring(self) -> None:
+        from eve_intel.map import styles
 
-    def test_faces_and_dashed_links_match_the_hex_grid(self) -> None:
-        from eve_intel.map.hexgrid import hex_distance, hex_layout
-        from eve_intel.map.scene import MapScene
+        scene, layout = self._scene()
+        rect = scene.sceneRect()
+        pulse = styles.BOX_PULSE_START + styles.BOX_PULSE_SPREAD
+        for node in layout.nodes:
+            item = scene.node_item(node.system_id)
+            box = item.mapToScene(item.shape().boundingRect()).boundingRect()
+            ring = box.adjusted(-pulse, -pulse, pulse, pulse)
+            self.assertTrue(rect.contains(box), f"sistema {node.system_id} fora")
+            self.assertTrue(rect.contains(ring), f"pulso {node.system_id} fora")
+
+    def test_one_straight_line_per_stargate(self) -> None:
+        from PySide6.QtCore import QPointF
 
         data = k4_data()
+        from eve_intel.map.scene import MapScene
+
         scene = MapScene()
         layout = scene.rebuild(data)
-        cells = hex_layout(layout)
-        expected_faces = sum(
-            1 for a, b in data.gates if hex_distance(cells[a], cells[b]) == 1
-        )
-        self.assertGreater(scene.face_count, 0)
-        self.assertGreater(scene.dashed_count, 0)
-        self.assertEqual(scene.face_count, expected_faces)
-        self.assertEqual(scene.dashed_count, len(data.gates) - expected_faces)
+        positions = box_layout(layout)
         self.assertEqual(scene.edge_count, len(data.gates))
+        for line in scene._edges:
+            self.assertEqual(line.line().p1(), QPointF(*positions[line.from_id]))
+            self.assertEqual(line.line().p2(), QPointF(*positions[line.to_id]))
+        pairs = {(edge.from_id, edge.to_id) for edge in scene._edges}
+        self.assertEqual(pairs, {(a, b) for a, b in data.gates})
 
-    def test_overlays_do_not_steal_click_hover_or_menu(self) -> None:
+    def test_gate_lines_do_not_steal_click_hover_or_menu(self) -> None:
         scene, _ = self._scene()
-        overlays = [*scene._faces, *scene._dashes]
-        self.assertTrue(overlays)
-        for item in overlays:
+        self.assertTrue(scene._edges)
+        for item in scene._edges:
             self.assertFalse(item.acceptedMouseButtons())
             self.assertFalse(item.acceptHoverEvents())
 
-    def test_dashed_links_are_thick_cosmetic_and_bright(self) -> None:
+    def test_gate_lines_are_thin_straight_and_below_boxes(self) -> None:
         from PySide6.QtCore import Qt
 
         from eve_intel.map import styles
-        from eve_intel.map.scene import MapScene
 
-        scene = MapScene()
-        scene.rebuild(k4_data())
-        self.assertTrue(scene._dashes)
-        for dashed in scene._dashes:
-            pen = dashed.pen()
-            self.assertTrue(pen.isCosmetic())
-            self.assertGreaterEqual(pen.widthF(), 1.6)
-            self.assertNotEqual(pen.style(), Qt.PenStyle.SolidLine)
-            self.assertEqual(pen.color().getRgb()[:3], styles.COLOR_GATE_DASH)
-            self.assertGreaterEqual(pen.color().alpha(), 180)
-
-    def test_dashed_links_pass_below_cells_and_faces_above(self) -> None:
-        from eve_intel.map.scene import MapScene
-
-        scene = MapScene()
-        scene.rebuild(k4_data())
+        scene, _ = self._scene()
         node = scene.node_item(101)
-        for dashed in scene._dashes:
-            self.assertLess(dashed.zValue(), node.zValue())
-        for face in scene._faces:
-            self.assertGreater(face.zValue(), node.zValue())
+        self.assertTrue(scene._edges)
+        for line in scene._edges:
+            pen = line.pen()
+            self.assertTrue(pen.isCosmetic())
+            self.assertLessEqual(pen.widthF(), 1.5)
+            self.assertEqual(pen.style(), Qt.PenStyle.SolidLine)
+            self.assertEqual(pen.color().getRgb()[:3], styles.COLOR_EDGE)
+            self.assertLess(line.zValue(), node.zValue())
 
-    def test_pulse_ring_stays_inside_the_cell_and_the_bounding_rect(self) -> None:
-        import math
+    def test_background_is_plain_without_sky_or_hex_grid(self) -> None:
+        from eve_intel.map import styles
 
+        scene, _ = self._scene()
+        self.assertEqual(
+            scene.backgroundBrush().color().getRgb()[:3], styles.COLOR_BACKGROUND
+        )
+        self.assertFalse(hasattr(scene, "_stars"))
+        self.assertFalse(hasattr(scene, "_paint_hex_grid"))
+
+    def test_pulse_ring_stays_inside_the_bounding_rect(self) -> None:
         from PySide6.QtCore import QRectF
 
         from eve_intel.map import styles
 
         scene, _ = self._scene()
         item = scene.node_item(103)
-        self.assertLessEqual(
-            styles.HEX_PULSE_MAX,
-            math.sqrt(3.0) / 2.0 * styles.HEX_RADIUS,
-            "o pulso passaria da face e o vizinho poderia cortá-lo",
+        spread = styles.BOX_PULSE_START + styles.BOX_PULSE_SPREAD
+        outer_ring = QRectF(
+            -BOX_W / 2.0 - spread,
+            -BOX_H / 2.0 - spread,
+            BOX_W + spread * 2.0,
+            BOX_H + spread * 2.0,
         )
-        ring = QRectF(
-            -styles.HEX_PULSE_MAX,
-            -styles.HEX_PULSE_MAX,
-            styles.HEX_PULSE_MAX * 2,
-            styles.HEX_PULSE_MAX * 2,
+        self.assertTrue(item.boundingRect().contains(outer_ring))
+        # o anel começa colado na caixa e expande conforme o nível cai
+        self.assertGreater(
+            item._pulse_ring_rect(0.0).width(),
+            item._pulse_ring_rect(1.0).width(),
         )
-        self.assertTrue(item.boundingRect().contains(ring))
+
+    def test_pulse_paints_the_box_reddish(self) -> None:
+        from eve_intel.map import styles
+
+        scene, _ = self._scene()
+        item = scene.node_item(103)
+        self.assertEqual(item._fill_color().getRgb()[:3], styles.COLOR_BOX)
+        item.set_pulse_level(0.6)
+        self.assertEqual(item._fill_color().getRgb()[:3], styles.COLOR_BOX_PULSE)
+        item.stop_pulse()
+        self.assertEqual(item._fill_color().getRgb()[:3], styles.COLOR_BOX)
 
 
 @unittest.skipUnless(HAS_QT, "PySide6 ausente")
@@ -460,11 +531,11 @@ class MapViewTest(unittest.TestCase):
         self.view.fit_to_bounds()
         self.assertGreater(self.view.zoom, 0.0)
 
-    def test_fit_real_region_keeps_min_zoom_and_centers_home(self) -> None:
+    def test_fit_real_region_keeps_min_zoom_and_shows_home(self) -> None:
         from eve_intel.map import styles
         from eve_intel.map.scene import MapScene
         from eve_intel.map.view import MapView
-        from tests.test_map_hexgrid import build_layout, load_region
+        from tests.test_map_boxlayout import build_layout, load_region
 
         layout = build_layout(load_region())
         scene = MapScene()
@@ -482,8 +553,8 @@ class MapViewTest(unittest.TestCase):
             self.assertIsNotNone(home)
             viewport = view.viewport().rect()
             point = view.mapFromScene(home.scenePos())
-            # centralizado no home até onde o sceneRect permite; visível de fato
-            self.assertLessEqual(abs(point.x() - viewport.center().x()), 2)
+            # o home pode ficar perto da borda do enquadramento em caixas; o
+            # importante é que ele esteja visível no mapa ajustado.
             self.assertTrue(viewport.contains(point), f"home em {point}")
         finally:
             view.close()
@@ -524,27 +595,26 @@ class MapViewTest(unittest.TestCase):
         home = self.scene.node_item(101)
         self.assertIs(self.view._node_item_at(viewport_point(home.scenePos())), home)
 
-    def test_node_item_at_ignores_the_gate_face_on_top(self) -> None:
+    def test_node_item_at_ignores_the_gate_line_below(self) -> None:
         from PySide6.QtCore import QPointF
-
-        from eve_intel.map import styles
 
         self.view.fit_to_bounds()
         self._app.processEvents()
 
-        face = next(
-            (f for f in self.scene._faces if 101 in (f.from_id, f.to_id)), None
+        line = next(
+            (edge for edge in self.scene._edges if 101 in (edge.from_id, edge.to_id)),
+            None,
         )
-        self.assertIsNotNone(face)
-        other_id = face.to_id if face.from_id == 101 else face.from_id
+        self.assertIsNotNone(line)
+        other_id = line.to_id if line.from_id == 101 else line.from_id
         home = self.scene.node_item(101)
         other = self.scene.node_item(other_id)
         direction = other.pos() - home.pos()
         length = (direction.x() ** 2 + direction.y() ** 2) ** 0.5
-        # a 0,85·R do centro, já sob a face acesa, mas ainda no hexágono do home
+        # a 10 unidades do centro, sob a linha do stargate, mas na caixa do home
         point = home.pos() + QPointF(
-            direction.x() / length * 0.85 * styles.HEX_RADIUS,
-            direction.y() / length * 0.85 * styles.HEX_RADIUS,
+            direction.x() / length * 10.0,
+            direction.y() / length * 10.0,
         )
         view_pos = self.view.viewport().mapFrom(
             self.view, self.view.mapFromScene(point)

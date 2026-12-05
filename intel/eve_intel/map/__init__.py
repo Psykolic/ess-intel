@@ -29,7 +29,6 @@ __all__ = [
     "MapView",
     "SystemNodeItem",
     "GateEdgeItem",
-    "GateFaceItem",
 ]
 
 _LAZY = {
@@ -37,7 +36,6 @@ _LAZY = {
     "MapView": ("eve_intel.map.view", "MapView"),
     "SystemNodeItem": ("eve_intel.map.items", "SystemNodeItem"),
     "GateEdgeItem": ("eve_intel.map.items", "GateEdgeItem"),
-    "GateFaceItem": ("eve_intel.map.items", "GateFaceItem"),
 }
 
 

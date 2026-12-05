@@ -2,7 +2,7 @@
 
 Cobre a abertura, a troca de modo (descarte por geração) e o fechamento da
 janela com o cálculo em andamento. Sem sleep fixo e sem depender do relógio: os
-laços só esperam a condição observada; o `hex_layout` é substituído por uma
+laços só esperam a condição observada; o `box_layout` é substituído por uma
 função que bloqueia num `Event` enquanto roda na thread de trabalho.
 """
 
@@ -74,7 +74,7 @@ class MapLayoutAsyncTest(unittest.TestCase):
         self.assertGreater(boxlayout._compute_cached.cache_info().currsize, 0)
 
     def test_trigger_returns_before_the_layout_is_calculated(self) -> None:
-        from eve_intel.map import hexgrid
+        from eve_intel.map import boxlayout
         from eve_intel.map import scene as scene_module
         from eve_intel.map.renderer import MODE_PROXIMIDADE, MODE_REGIAO
 
@@ -85,20 +85,20 @@ class MapLayoutAsyncTest(unittest.TestCase):
         started = threading.Event()
         release = threading.Event()
         on_ui_thread: list[str] = []
-        real_hex_layout = hexgrid.hex_layout
+        real_box_layout = boxlayout.box_layout
 
-        def blocking_hex_layout(layout):
+        def blocking_box_layout(layout):
             if threading.current_thread() is threading.main_thread():
                 if not release.is_set():
                     on_ui_thread.append(layout.mode)
-                return real_hex_layout(layout)   # rebuild final: cache quente
+                return real_box_layout(layout)   # rebuild final: cache quente
             started.set()
             self.assertTrue(release.wait(10))
-            return real_hex_layout(layout)
+            return real_box_layout(layout)
 
         try:
-            with mock.patch.object(scene_module, "hex_layout", blocking_hex_layout), \
-                    mock.patch.object(hexgrid, "hex_layout", blocking_hex_layout):
+            with mock.patch.object(scene_module, "box_layout", blocking_box_layout), \
+                    mock.patch.object(boxlayout, "box_layout", blocking_box_layout):
                 window.mode_combo.setCurrentIndex(
                     window.mode_combo.findData(MODE_REGIAO)
                 )
@@ -124,7 +124,7 @@ class MapLayoutAsyncTest(unittest.TestCase):
         self.assertAlmostEqual(scene.node_item(103).pulse_level, 0.65, places=3)
 
     def test_newer_request_discards_the_older_layout(self) -> None:
-        from eve_intel.map import hexgrid
+        from eve_intel.map import boxlayout
         from eve_intel.map import scene as scene_module
 
         window = self._window()
@@ -134,19 +134,19 @@ class MapLayoutAsyncTest(unittest.TestCase):
 
         started: dict[int, threading.Event] = {}
         release: dict[int, threading.Event] = {}
-        real_hex_layout = hexgrid.hex_layout
+        real_box_layout = boxlayout.box_layout
 
-        def blocking_hex_layout(layout):
+        def blocking_box_layout(layout):
             if threading.current_thread() is threading.main_thread():
-                return real_hex_layout(layout)
+                return real_box_layout(layout)
             key = len(layout.nodes)
             started.setdefault(key, threading.Event()).set()
             release.setdefault(key, threading.Event()).wait(10)
-            return real_hex_layout(layout)
+            return real_box_layout(layout)
 
         try:
-            with mock.patch.object(scene_module, "hex_layout", blocking_hex_layout), \
-                    mock.patch.object(hexgrid, "hex_layout", blocking_hex_layout):
+            with mock.patch.object(scene_module, "box_layout", blocking_box_layout), \
+                    mock.patch.object(boxlayout, "box_layout", blocking_box_layout):
                 window._prefs.max_jumps = 1                # recorte menor: 4 nós
                 window._apply_layout()
                 self.assertTrue(started[4].wait(10))
@@ -179,24 +179,24 @@ class MapLayoutAsyncTest(unittest.TestCase):
         )
 
     def test_closing_the_window_during_the_calculation_is_safe(self) -> None:
-        from eve_intel.map import hexgrid
+        from eve_intel.map import boxlayout
         from eve_intel.map import scene as scene_module
         from eve_intel.ui.main_window import LOADING_TEXT
 
         started = threading.Event()
         release = threading.Event()
-        real_hex_layout = hexgrid.hex_layout
+        real_box_layout = boxlayout.box_layout
 
-        def blocking_hex_layout(layout):
+        def blocking_box_layout(layout):
             if threading.current_thread() is threading.main_thread():
-                return real_hex_layout(layout)
+                return real_box_layout(layout)
             started.set()
             release.wait(10)
-            return real_hex_layout(layout)
+            return real_box_layout(layout)
 
         try:
-            with mock.patch.object(scene_module, "hex_layout", blocking_hex_layout), \
-                    mock.patch.object(hexgrid, "hex_layout", blocking_hex_layout):
+            with mock.patch.object(scene_module, "box_layout", blocking_box_layout), \
+                    mock.patch.object(boxlayout, "box_layout", blocking_box_layout):
                 window = self._window(ready=False)   # o construtor voltou na hora
                 self.assertTrue(started.wait(10))
                 loader = window._layout_loader
