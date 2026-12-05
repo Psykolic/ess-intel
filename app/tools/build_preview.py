@@ -25,6 +25,13 @@ ENTRY = REPO / "app" / "ess_intel" / "__main__.py"
 LAUNCHER = REPO / "app" / "launcher" / "ESS-Intel.pyw"
 PACKAGE_NAME = "ESS-Intel-preview"
 
+# Dados lidos em runtime por caminho relativo ao módulo (o grafo de imports só
+# acha `.py`). Lista de inclusão explícita: nada de varrer a árvore.
+DATA_FILES = (
+    REPO / "intel" / "eve_intel" / "db" / "schema.sql",
+    REPO / "intel" / "eve_intel" / "ui" / "assets" / "check.svg",
+)
+
 
 def _resolve(module: str) -> Path | None:
     parts = module.split(".")
@@ -75,12 +82,19 @@ def import_closure(entry: Path = ENTRY) -> set[Path]:
     return seen
 
 
+def _arc(path: Path) -> str:
+    """Caminho do arquivo dentro do zip (``app/...``, ``ess/...``, ``intel/...``)."""
+    root = next(r for r in ROOTS if r in path.parents)
+    return f"{root.name}/{path.relative_to(root).as_posix()}"
+
+
 def package_files() -> list[tuple[Path, str]]:
-    """(arquivo no disco, caminho no zip) — código alcançável + fontes."""
+    """(arquivo no disco, caminho no zip) — código alcançável + dados + fontes."""
     files = []
     for path in sorted(import_closure()):
-        root = next(r for r in ROOTS if r in path.parents)
-        files.append((path, f"{root.name}/{path.relative_to(root).as_posix()}"))
+        files.append((path, _arc(path)))
+    for path in DATA_FILES:
+        files.append((path, _arc(path)))
     fonts = REPO / "app" / "ess_intel" / "assets" / "fonts"
     for path in sorted(fonts.iterdir()):
         if path.suffix in (".ttf", ".txt"):

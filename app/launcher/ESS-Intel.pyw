@@ -1,7 +1,8 @@
 """ESS-Intel — lançador da prévia sem console (duplo clique no Windows).
 
 1ª vez (ou quando o requisito muda): cria ``.venv`` ao lado deste arquivo,
-atualiza o pip e instala ``PySide6>=6.7``, mostrando o progresso numa
+atualiza o pip e instala ``PySide6>=6.7`` mais as dependências de runtime do
+intel (``watchdog``, ``httpx``, ``PyYAML``), mostrando o progresso numa
 janelinha. Depois reabre este mesmo arquivo com o pythonw do ``.venv`` e roda
 ``ess_intel`` (com ``ROOT/app`` no ``sys.path``).
 
@@ -27,7 +28,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 VENV = ROOT / ".venv"
-REQUIREMENT = "PySide6>=6.7"
+# Runtime do app: PySide6 + as dependências de intel/pyproject.toml. A lista
+# fica aqui (o lançador é autossuficiente dentro do pacote); o teste do app
+# falha se ela divergir da do pyproject.toml do intel.
+REQUIREMENTS = [
+    "PySide6>=6.7",
+    "watchdog>=4.0",
+    "httpx>=0.27",
+    "PyYAML>=6.0",
+]
 MIN_PYTHON = (3, 10)
 WINDOWS = os.name == "nt"
 NO_WINDOW = 0x08000000 if WINDOWS else 0   # CREATE_NO_WINDOW: pip sem console piscando
@@ -56,7 +65,9 @@ def running_in_venv() -> bool:
 
 
 def requirement_hash() -> str:
-    return hashlib.sha256(REQUIREMENT.encode("utf-8")).hexdigest()
+    """Hash da lista inteira: mudar qualquer requisito refaz o ``.venv``."""
+    payload = "\n".join(REQUIREMENTS)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 def venv_ready() -> bool:
@@ -112,7 +123,7 @@ def install_steps() -> list[tuple[str, list[str]]]:
     py = str(venv_python())
     steps.append(("Atualizando o pip…", [py, "-m", "pip", "install", "--upgrade", "pip"]))
     steps.append(("Instalando o ESS-Intel e dependências (PySide6 é grande; alguns minutos)…",
-                  [py, "-m", "pip", "install", REQUIREMENT]))
+                  [py, "-m", "pip", "install", *REQUIREMENTS]))
     return steps
 
 
@@ -230,7 +241,7 @@ def describe() -> int:
     print(f"pasta: {ROOT}")
     print(f"dentro do .venv: {running_in_venv()}")
     print(f"precisa instalar: {needs_install()}")
-    print(f"requisito: {REQUIREMENT}")
+    print(f"requisitos: {', '.join(REQUIREMENTS)}")
     if not python_ok():
         print(old_python_message())
     if needs_install():

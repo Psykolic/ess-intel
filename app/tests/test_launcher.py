@@ -4,12 +4,25 @@ from __future__ import annotations
 
 import importlib.machinery
 import importlib.util
+import re
 from pathlib import Path
 
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 LAUNCHER = REPO / "app" / "launcher" / "ESS-Intel.pyw"
+_REQUIREMENT_NAME = re.compile(r"^\s*([A-Za-z0-9_.-]+)")
+
+
+def _requirements_by_name(requirements):
+    """``{"pyside6": "PySide6>=6.7", ...}`` (nome normalizado, requisito original)."""
+    result = {}
+    for requirement in requirements:
+        match = _REQUIREMENT_NAME.match(requirement)
+        assert match, requirement
+        name = match.group(1).lower().replace("_", "-").replace(".", "-")
+        result[name] = requirement
+    return result
 
 
 def load_launcher():
@@ -47,7 +60,36 @@ def test_needs_install_without_venv(launcher, tmp_path):
 def test_install_steps_create_venv_and_install_pyside6(launcher):
     commands = [" ".join(command) for _title, command in launcher.install_steps()]
     assert any("-m venv" in command for command in commands)
-    assert any("PySide6>=6.7" in command for command in commands)
+    install = next(command for command in commands
+                   if "pip install" in command and "--upgrade" not in command)
+    for requirement in launcher.REQUIREMENTS:
+        assert requirement in install
+
+
+def test_launcher_requirements_follow_intel_pyproject(launcher):
+    """A lista do lançador não pode divergir das dependências do intel."""
+    try:
+        import tomllib
+    except ModuleNotFoundError:   # Python 3.10 sem o backport: nada a comparar
+        pytest.skip("tomllib (Python 3.11+) necessário para ler o pyproject")
+    with open(REPO / "intel" / "pyproject.toml", "rb") as handle:
+        intel = tomllib.load(handle)["project"]["dependencies"]
+    intel_by_name = _requirements_by_name(intel)
+    launcher_by_name = _requirements_by_name(launcher.REQUIREMENTS)
+
+    assert set(launcher_by_name) == set(intel_by_name)
+    for name, requirement in launcher_by_name.items():
+        if name == "pyside6":
+            assert requirement == "PySide6>=6.7"
+        else:
+            assert requirement == intel_by_name[name]
+
+
+def test_marker_hash_covers_the_whole_requirement_list(launcher, monkeypatch):
+    before = launcher.requirement_hash()
+    monkeypatch.setattr(launcher, "REQUIREMENTS",
+                        [*launcher.REQUIREMENTS, "pacote-extra>=1"])
+    assert launcher.requirement_hash() != before
 
 
 def test_marker_hash_controls_needs_install(launcher, tmp_path):

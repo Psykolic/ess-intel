@@ -16,16 +16,46 @@ import build_preview  # noqa: E402
 
 DEV_MARKERS = ("tests/", "AGENTS.md", "CHANGELOG", "HANDOFF", "verify.sh", "/tools/",
                "pyproject.toml", "Makefile", ".forgejo", ".github")
+REPO = Path(__file__).resolve().parents[2]
+
+
+def _package_arcs() -> list[str]:
+    return [arc for _path, arc in build_preview.package_files()]
 
 
 def test_closure_has_only_runtime_code():
-    arcs = [arc for _path, arc in build_preview.package_files()]
+    arcs = _package_arcs()
     assert "app/ess_intel/__main__.py" in arcs
     assert "app/ess_intel/dashboard_page.py" in arcs
     assert "ess/evetimer/services/dashboard_model.py" in arcs
     assert not [a for a in arcs if any(m in a for m in DEV_MARKERS)]
     assert not [a for a in arcs if a.startswith("ess/evetimer/ui/")]   # telas Tk ficam de fora
     assert any(a.endswith("OFL-Inter.txt") for a in arcs)
+
+
+def test_runtime_data_files_are_in_the_package():
+    """Schema e ícone lidos por caminho relativo ao módulo vão no zip."""
+    arcs = _package_arcs()
+    assert "intel/eve_intel/db/schema.sql" in arcs
+    assert "intel/eve_intel/ui/assets/check.svg" in arcs
+
+
+def test_every_runtime_data_file_is_included():
+    """Nenhum dado de runtime (ess/, intel/ ou app/) fica fora por esquecimento."""
+    arcs = set(_package_arcs())
+    roots = (REPO / "app" / "ess_intel", REPO / "ess" / "evetimer",
+             REPO / "intel" / "eve_intel")
+    missing = []
+    for root in roots:
+        for path in root.rglob("*"):
+            if not path.is_file() or path.suffix == ".py":
+                continue
+            if "__pycache__" in path.parts or path.suffix == ".pyc":
+                continue
+            arc = build_preview._arc(path)
+            if arc not in arcs:
+                missing.append(arc)
+    assert not missing
 
 
 def test_preview_zip_has_pyw_launcher_and_no_bat(tmp_path):
