@@ -13,7 +13,7 @@ timer em janela pequena separada sempre no topo, **design novo unificado** (apro
 |---|---|
 | `ess/` | ESS EVE Timer 8.3.0 (motor do ciclo, Gamelog, Wallet ESI, dashboard Tk legado) |
 | `intel/` | EVE Intel 1.0.0.0 (PySide6 + SQLite: chatlogs, mapa, radar, zKill, DOTLAN) |
-| `app/` | app Qt conjunto (`ess_intel`): cronômetro (`timer_window`), janela principal (`main_window`) com Dashboard (`dashboard_page`, dados de `evetimer.services.dashboard_model`) e Contas ESI (`esi_accounts`); Intel e shell na F4. Prévia: `app/tools/build_preview.py` (pacote pelo grafo de imports). Roda com `python -m ess_intel` a partir de `app/` |
+| `app/` | app Qt conjunto (`ess_intel`): cronômetro (`timer_window`), janela principal (`main_window`) com Dashboard (`dashboard_page`, dados de `evetimer.services.dashboard_model`) e Contas ESI (`esi_accounts`); Shell (F4): `intel_service.IntelService` nasce na abertura do app com a janela do intel escondida (alerta em memória); a aba Intel de `main_window` embute essa mesma janela, que pertence ao serviço. Prévia: `app/tools/build_preview.py` (pacote pelo grafo de imports). Roda com `python -m ess_intel` a partir de `app/` |
 
 ## ⭐ Regra de atuação da pasta-mãe (paridade Claude/OpenCode, 05/12/2026)
 
@@ -51,6 +51,9 @@ timer em janela pequena separada sempre no topo, **design novo unificado** (apro
    fila + contador de geração); widget nunca é tocado fora da thread da interface. Janela fechável com
    closures de thread se destrói com `deleteLater` ao fechar (senão o GC pode coletá-la numa thread de
    trabalho e derrubar o processo). Testes do app rodam offscreen e não usam rede nem o cofre real.
+   **Testes nunca abrem o áudio real** (`QSoundEffect` com PipeWire trava a suíte para sempre; nem SIGINT mata):
+   os `conftest.py` barram, e subprocesso de teste precisa do mesmo guarda. Folha de estilo na janela embutida
+   do intel faz o Qt parar de propagar a paleta aos filhos: conferir tema por captura (`grab()`).
 8. Nunca `git push`, nunca tag, nunca mexer em `.forgejo/` (o dispatch recusa o diff).
 9. Lançador de prévia/pacote é sempre `.pyw` (`app/launcher/ESS-Intel.pyw`), nunca `.bat` —
    regra do dono 05/12/2026; um `.bat` quebrou a prévia f3b2.

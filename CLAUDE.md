@@ -55,11 +55,10 @@ corte da F5** — não quebre o Tk nem o intel standalone durante a migração.
 
 ## Estado atual (05/12/2026)
 
-- **F3b encerrada:** o dono testou a prévia
-  `ess-intel-9.0-preview-f3b3.zip` no Windows em 05/12 e aprovou (junto com o
-  intel avulso). **F4 em andamento**, em 4 fatias em série (abaixo). Toda
-  implementação sai da esteira (branches `agent/ess-intel-…`), a partir da
-  `main`; o cockpit revisa, roda o verify, espera a CI e faz o merge.
+- **F4 completa no código** (`main` = `397dba7`; PRs #22, #23, #26, #27).
+  Prévia publicada em 05/12: `/dev/pacotes/ess-intel-9.0-preview-f4.zip`
+  (smoke no Linux e na VM Windows, sem tela). **Aguardando o teste do dono.**
+  Se aprovado: F5 (empacotamento e release 9.0.0, com autorização do dono).
 - Árvore limpa. Remote: `https://192.168.18.24:3000/ess/ess-intel.git`.
 
 | Fase | Entrega | Situação |
@@ -73,7 +72,7 @@ corte da F5** — não quebre o Tk nem o intel standalone durante a migração.
 | F3a | Janela principal + Dashboard Qt (períodos 1h/6h/24h/Sessão/3d, 4 cartões, tabela + Fleet, barras 20 min) | **Feita** (PR #5) |
 | F3b | Contas ESI Qt; Copiar relatório e Exportar CSV no Dashboard | **Feita** (PRs #6 e #7) |
 | F3b (resto) | Ver checklist abaixo | **Feita** — aprovada pelo dono em 05/12 |
-| F4 | Shell único: 1 QApplication, timer + janela principal + aba Intel (alertas em memória via `IntelMonitor`, sem arquivo-ponte) | **Em andamento** |
+| F4 | Shell único: 1 QApplication, timer + janela principal + aba Intel (alertas em memória via `IntelMonitor`, sem arquivo-ponte) | **Feita no código** — falta o teste do dono |
 | F5 | Empacotamento final e release **9.0.0** (gate: pacote validado + teste do dono + autorização) | Pendente |
 
 Hoje a janela principal já tem o cabeçalho com chips de estado e a aba
@@ -84,12 +83,18 @@ tooltip ("chega na F4" / "em breve").
 
 | Fatia | Conteúdo | Situação |
 |---|---|---|
-| F4a | Sem Qt: `parse_bridge`, fonte de intel injetável no motor, `LiveRound.bridge`, gravação do arquivo opcional | Na esteira (`ess-intel-20261205T082741Z`) |
-| F4b | Shell: intel iniciado junto com o app (não no 1º F4), alerta em memória no cronômetro, desligamento ordenado (thread → faixa → banco) | Pendente |
-| F4c | Aba Intel: janela do intel embutida e habilitada, chip alimentado pela memória | Pendente |
-| F4d | Prévia: lançador instala `watchdog`/`httpx`/`PyYAML`, pacote leva `db/schema.sql` e `ui/assets/*.svg`, teste na VM, painel | Pendente |
+| F4a | `parse_bridge`, fonte de intel injetável, `LiveRound.bridge` | **Feita** (PR #22) |
+| F4b | Intel inicia com o app, alerta em memória, um som, convivência com o avulso | **Feita** (PR #23) |
+| F4c | Aba Intel embutida, temas, testes sem áudio real | **Feita** (PR #26) |
+| F4d | Lançador com as dependências do intel, dados no pacote, teste de fumaça | **Feita** (PR #27) |
 
-Critérios que as specs de F4b–F4d precisam cobrir:
+**Requisito da F5 revelado pela prévia F4:** o intel só funciona de primeira
+para quem já tem o SDE em `%APPDATA%\\EVE-Intel` (do avulso). O pacote não leva
+`dados/` nem a CLI de importação, e o aviso do mapa manda rodar
+`python -m eve_intel --import-sde`. Como o pacote é único para todos os testers,
+a F5 precisa semear ou importar o SDE (padrão `seed_data` de `intel/iniciar.pyw`).
+
+Regras que a F4 implementa (manter):
 - **Um som por evento:** o som é o do intel; o `beep(2)` do cronômetro não toca
   junto quando o intel roda no próprio app.
 - Embutido, o intel **não** chama `apply_theme` no `QApplication` (restilizaria
@@ -191,6 +196,12 @@ o app termina com o cronômetro). F8/F9/Esc: partida/parada e compacto.
 | `app/tools/build_preview.py` | Prévia por grafo de imports (não reutilizar `ess/tools/build_release.py` como está) |
 
 ## Armadilhas (não reaprender do zero)
+
+- **Testes nunca abrem o áudio real:** criar `QSoundEffect` com PipeWire travou
+  a suíte para sempre (nem SIGINT mata). Os `conftest.py` de `app/` e `intel/`
+  barram isso; use `timeout -s KILL` ao repetir suítes.
+- Folha de estilo na janela embutida faz o Qt parar de propagar a paleta aos
+  filhos: conferir tema por captura (`grab`), não só por propriedades.
 
 - Lançador de prévia/pacote é sempre `.pyw` (`app/launcher/ESS-Intel.pyw`), nunca `.bat` —
   regra do dono 05/12/2026; um `.bat` quebrou a prévia f3b2.

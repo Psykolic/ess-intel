@@ -63,6 +63,8 @@ mesmo que os testes passem.
 
 ## Armadilhas conhecidas
 
+- Testes nunca abrem o áudio real: `QSoundEffect` (PipeWire) trava a suíte para sempre.
+  O `tests/conftest.py` troca o player; subprocesso de teste precisa do mesmo guarda.
 - `__init__` de `sde`, `map`, `logs`, `intel`, `ui` é preguiçoso de propósito: não mova imports
   para o topo (`intel/parser.py` importa `classifier` dentro da função).
 - Coluna nova em tabela existente: em `db/migrations.py` **e** em `schema.sql`; sem índice
