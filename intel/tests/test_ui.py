@@ -19,6 +19,7 @@ from eve_intel.config import Preferences
 from eve_intel.db import Database
 from eve_intel.sde import import_sde
 from tests.factories import make_sde_dir
+from tests.qt_wait import wait_for_layout
 
 HAS_QT = importlib.util.find_spec("PySide6") is not None
 
@@ -47,6 +48,8 @@ class MainWindowTest(unittest.TestCase):
 
         self.prefs = Preferences(home_system="Home-One")
         self.window = MainWindowShim(self.prefs, base / "intel.db")
+        # a disposição é calculada fora da thread da interface
+        self.assertTrue(wait_for_layout(self._app, self.window))
 
     def tearDown(self) -> None:
         self.database.close()
@@ -86,6 +89,7 @@ class MainWindowTest(unittest.TestCase):
             self.window.mode_combo.findData(MODE_REGIAO)
         )
         self.assertEqual(self.window._mode, MODE_REGIAO)
+        self.assertTrue(wait_for_layout(self._app, self.window))
         self.assertEqual(scene.layout.mode, MODE_REGIAO)
         # região: 300 (sem rota) entra visualmente; 201 (outra região) sai
         self.assertIsNotNone(scene.node_item(300))
@@ -94,6 +98,7 @@ class MainWindowTest(unittest.TestCase):
         self.window.mode_combo.setCurrentIndex(
             self.window.mode_combo.findData(MODE_PROXIMIDADE)
         )
+        self.assertTrue(wait_for_layout(self._app, self.window))
         self.assertEqual(scene.layout.mode, MODE_PROXIMIDADE)
         self.assertIsNone(scene.node_item(300))
 
@@ -112,6 +117,7 @@ class MainWindowTest(unittest.TestCase):
         self.window._on_set_home(201)  # VinteUm
         self.assertEqual(self.window._prefs.home_system, "VinteUm")
         self.assertIn("VinteUm", self.window.windowTitle())
+        self.assertTrue(wait_for_layout(self._app, self.window))
         # distâncias recalculadas: 107 passa a 1 jump do novo home
         self.window._on_system_activated(107)
         self.assertEqual(self.window.detail.distance_value.text(), "1 jumps de VinteUm")

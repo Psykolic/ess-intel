@@ -17,6 +17,7 @@ from eve_intel.intel.vocabulary import Vocabulary
 from eve_intel.sde import import_sde
 from eve_intel.ui.config_model import draft_from, validate_draft
 from tests.factories import make_sde_dir
+from tests.qt_wait import wait_for_layout
 
 HAS_QT = importlib.util.find_spec("PySide6") is not None
 
@@ -159,6 +160,7 @@ class MainWindowConfigTest(unittest.TestCase):
                                  db_path=base / "intel.db")
         self.window._player = FakePlayer()
         self.addCleanup(self.window.close)
+        self.assertTrue(wait_for_layout(self._app, self.window))
 
     def test_ok_applies_and_updates_window(self) -> None:
         from eve_intel.utils.paths import prefs_path, vocabulary_path
@@ -186,6 +188,7 @@ class MainWindowConfigTest(unittest.TestCase):
         dialog = self.window.open_config_dialog(exec_dialog=False)
         dialog.max_spin.setValue(1)                             # só a faixa
         self.assertTrue(self.window.apply_config(dialog.draft()))
+        self.assertTrue(wait_for_layout(self._app, self.window))
 
         after = {node.system_id for node in self.window.map_scene._layout.nodes}
         self.assertLess(after, before)                          # recorte menor

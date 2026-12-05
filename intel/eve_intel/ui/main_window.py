@@ -31,7 +31,7 @@ from PySide6.QtWidgets import (
 from ..config import Preferences
 from ..db import open_read_connection
 from ..map.data import MapData
-from ..map.renderer import MODE_PROXIMIDADE, MODE_REGIAO, LayoutNode
+from ..map.renderer import MODE_PROXIMIDADE, MODE_REGIAO, LayoutNode, MapLayout
 from ..sde.reader import SdeReadError
 from ..sde.service import (
     HomeNotFound,
@@ -58,6 +58,8 @@ MODE_LABELS = {
     MODE_PROXIMIDADE: "Proximidade",
     MODE_REGIAO: "Região",
 }
+
+LOADING_TEXT = "Calculando o mapa…"
 
 
 class MainWindow(QMainWindow):
@@ -94,6 +96,12 @@ class MainWindow(QMainWindow):
         self._map_data: MapData | None = None
         self._selected_id: int | None = None
         self._mode = prefs.map_mode
+        self._layout_loader = None
+        self._layout_pending = False   # cálculo da disposição em andamento
+        self._map_ready = False        # já existe mapa montado na cena
+        self._pending_fit = False
+        self._pending_selection: int | None = None
+        self._pending_pulses: list[int] = []
         self._write_bridge_file = write_bridge_file
         self._embedded = embedded
 
@@ -244,6 +252,11 @@ class MainWindow(QMainWindow):
         return self._conn
 
     def closeEvent(self, event) -> None:
+        loader = getattr(self, "_layout_loader", None)
+        if loader is not None:   # cálculo em voo vira lixo: thread daemon
+            loader.close()
+            self._layout_loader = None
+        self._pending_pulses.clear()
         timer = getattr(self, "_feed_timer", None)
         if timer is not None:
             timer.stop()
@@ -268,22 +281,55 @@ class MainWindow(QMainWindow):
     def _build_map(self) -> None:
         from ..map.scene import MapScene
         from ..map.view import MapView
+        from .map_layout_loader import MapLayoutLoader
 
         self.map_scene = MapScene(self)
         self.map_scene.set_reduced_motion(self._prefs.reduced_motion)
         self.map_view = MapView(self.map_scene, self.map_container)
         self.map_container.layout().addWidget(self.map_view)
-        self.placeholder.hide()
+        # a cena nasce vazia: o mapa aparece quando a disposição ficar pronta
+        self.map_view.hide()
+        self.placeholder.setText(LOADING_TEXT)
+        self.placeholder.show()
 
-        self._apply_layout()
-        self.map_view.fit_to_bounds()
+        self._layout_loader = MapLayoutLoader(self._on_layout_ready, parent=self)
+        self._apply_layout(fit=True)
 
-    def _apply_layout(self) -> None:
-        if self.map_scene is None or self._map_data is None:
+    def _apply_layout(self, *, fit: bool = False) -> None:
+        """Pede a disposição à thread de trabalho (volta na hora).
+
+        O resultado chega em `_on_layout_ready`; até lá o mapa anterior (ou o
+        aviso de carregando, na primeira vez) continua na tela.
+        """
+        if self._map_data is None or self._layout_loader is None:
             return
-        layout = self.map_scene.set_mode(
-            self._mode, self._map_data, self._prefs.max_jumps
+        self._layout_pending = True
+        if fit:
+            self._pending_fit = True
+        self._layout_loader.request(
+            self._map_data, self._mode, self._prefs.max_jumps
         )
+
+    def _on_layout_ready(self, data: MapData, layout: MapLayout) -> None:
+        """Resultado da thread de trabalho (chamado na thread da interface)."""
+        if self.map_scene is None:
+            return
+        self._layout_pending = False
+        self.map_scene.rebuild(data, layout)
+        self._map_ready = True
+        self.placeholder.hide()
+        if self.map_view is not None:
+            self.map_view.show()
+
+        if self._pending_selection is not None:
+            self.map_scene.select(self._pending_selection)
+            self._pending_selection = None
+        if self._pending_fit:
+            self._pending_fit = False
+            if self.map_view is not None:
+                self.map_view.fit_to_bounds()
+        self._replay_pending_pulses()
+
         log.debug(
             "layout %s: %d nós, %d arestas, %d sem rota fora do recorte",
             layout.mode,
@@ -291,6 +337,18 @@ class MainWindow(QMainWindow):
             len(layout.edges),
             layout.excluded_unreachable,
         )
+
+    def _replay_pending_pulses(self) -> None:
+        """Avistamentos pedidos durante o cálculo aparecem no mapa novo."""
+        pending, self._pending_pulses = self._pending_pulses, []
+        scene = self.map_scene
+        if scene is None:
+            return
+        for system_id in pending:
+            try:
+                scene.pulse(system_id)
+            except RuntimeError:
+                log.exception("pulso do sistema %s falhou", system_id)
 
     # ------------------------------------------------------------------ #
     # Sinais                                                             #
@@ -338,8 +396,7 @@ class MainWindow(QMainWindow):
         self._mode = mode
         self._prefs.map_mode = mode
         self._save_prefs()
-        self._apply_layout()
-        self.map_view.fit_to_bounds()
+        self._apply_layout(fit=True)
 
     def _on_zoom_in(self) -> None:
         if self.map_view is not None:
@@ -350,7 +407,11 @@ class MainWindow(QMainWindow):
             self.map_view.zoom_out()
 
     def _on_fit(self) -> None:
-        if self.map_view is not None:
+        if self.map_view is None:
+            return
+        if self._layout_pending:
+            self._pending_fit = True   # aplica quando a disposição chegar
+        else:
             self.map_view.fit_to_bounds()
 
     def _on_motion_toggled(self, checked: bool) -> None:
@@ -365,6 +426,8 @@ class MainWindow(QMainWindow):
         self._selected_id = system_id
         if self.map_scene is not None:
             self.map_scene.select(system_id)
+        if not self._map_ready or self._layout_pending:
+            self._pending_selection = system_id   # árvore ainda vazia: aplica depois
         self._show_system_detail(system_id)
         self._select_feed_event_for_system(system_id)
 
@@ -566,6 +629,8 @@ class MainWindow(QMainWindow):
         self._selected_id = system_id
         if self.map_scene is not None:
             self.map_scene.select(system_id)
+        if not self._map_ready or self._layout_pending:
+            self._pending_selection = system_id
         self._show_system_detail(system_id)
 
     def _on_feed_event_activated(self, event_id: int) -> None:
@@ -636,8 +701,7 @@ class MainWindow(QMainWindow):
             return False
         if self.map_view is None:
             return False
-        self._apply_layout()
-        self.map_view.fit_to_bounds()
+        self._apply_layout(fit=True)
         return True
 
     def _refresh_labels(self) -> None:
@@ -746,8 +810,7 @@ class MainWindow(QMainWindow):
         if result.home_changed:
             self._reload_world_for_home(conn)
         elif relayout and self.map_view is not None:
-            self._apply_layout()
-            self.map_view.fit_to_bounds()
+            self._apply_layout(fit=True)
         if self._selected_id is not None:
             self._show_system_detail(self._selected_id)
         self._refresh_feed()
@@ -786,6 +849,11 @@ class MainWindow(QMainWindow):
         scene = getattr(self, "map_scene", None)
         if scene is None:
             return False
+        if self._layout_pending or not self._map_ready:
+            # avistamento durante o cálculo: não se perde, pulsa ao montar
+            if system_id not in self._pending_pulses:
+                self._pending_pulses.append(system_id)
+            return True
         return bool(scene.pulse(system_id))
 
     def _show_system_detail(self, system_id: int) -> None:

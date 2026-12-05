@@ -38,6 +38,15 @@ Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
   opções e, em tela mais estreita que a faixa, ela encosta na borda esquerda.
 
 ### Alterado
+- **Disposição do mapa fora da thread da interface:** `build_layout` + `hex_layout`
+  agora rodam numa thread de trabalho (`ui/map_layout_loader.py`) e voltam para a
+  interface por um coletor em QTimer; a janela não congela mais na abertura, na
+  troca de modo, na troca de home nem ao aplicar a configuração. O mapa anterior
+  continua na tela enquanto calcula (na primeira vez, “Calculando o mapa…”); cada
+  pedido tem geração e resposta antiga é descartada; seleção, pulso e
+  `fit_to_bounds` pedidos no meio do cálculo são aplicados ao mapa novo. A thread
+  é daemon e não toca em Qt/sqlite: fechar a janela durante o cálculo não segura
+  o processo. `MapScene.set_mode` continua síncrono para os testes e consumidores.
 - **Enquadramento legível no mapa (etapa 3/3):** `fit_to_bounds` (inclusive no
   `resizeEvent` com `auto_fit`) nunca reduz abaixo de `styles.MIN_FIT_ZOOM =
   0.75`; quando o mapa não cabe, mantém esse piso e centraliza no home. A roda
