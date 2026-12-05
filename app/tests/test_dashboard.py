@@ -334,6 +334,80 @@ def test_main_keeps_running_after_dashboard_closes(qapp, monkeypatch):
     assert events == [True, True]
 
 
+def _detail_titles(page, index):
+    from PySide6.QtWidgets import QLabel
+
+    return [label.text() for label in page.details_tabs.widget(index).findChildren(QLabel)]
+
+
+def test_details_tabs_and_selector_follow_stats(qapp):
+    page = DashboardPage(hours=1, collect=fake_collect())
+    page.refresh()
+    assert wait_until(qapp, lambda: page.last is not None)
+    assert [page.details_tabs.tabText(i) for i in range(page.details_tabs.count())] == [
+        "Economia", "Wallet ESI", "Combate"]
+    assert [btn.text() for btn in page.detail_buttons.values()] == ["Fleet", "Alfa", "Beta"]
+    assert page.detail_buttons[None].isChecked()
+    assert page.detail_selection is None
+    assert any(title.endswith("ECONOMIA DA FLEET")
+               for title in _detail_titles(page, 0))
+    page.close_page()
+
+
+def test_clicking_member_fills_wallet_tab(qapp):
+    page = DashboardPage(hours=1, collect=fake_collect())
+    page.refresh()
+    assert wait_until(qapp, lambda: page.last is not None)
+    page.detail_buttons[1].click()
+    assert page.detail_selection == 1 and page.detail_buttons[1].isChecked()
+    assert any(title.endswith("WALLET ESI · POR PERSONAGEM")
+               for title in _detail_titles(page, 1))
+    page.close_page()
+
+
+def test_new_read_without_selected_member_returns_to_fleet(qapp):
+    page = DashboardPage(hours=1, collect=fake_collect())
+    page.refresh()
+    assert wait_until(qapp, lambda: page.last is not None)
+    page.detail_buttons[2].click()
+    assert page.detail_selection == 2
+    only_alfa = [{"character_id": 1, "name": "Alfa", "missing": False}]
+    page.show_data(raw_for(1, members=only_alfa), None)
+    assert page.detail_selection is None
+    assert page.detail_buttons[None].isChecked()
+    assert [btn.text() for btn in page.detail_buttons.values()] == ["Fleet", "Alfa"]
+    page.close_page()
+
+
+def test_dark_theme_live_value_uses_confirmed_color(qapp):
+    P.apply_theme("escuro")
+    page = DashboardPage(hours=1, collect=fake_collect())
+    page.refresh()
+    assert wait_until(qapp, lambda: page.last is not None)
+    from PySide6.QtWidgets import QLabel
+
+    labels = page.details_tabs.widget(0).findChildren(QLabel)
+    confirmed = P.THEMES["escuro"]["CONFIRMED"].lower()
+    assert any(confirmed in label.styleSheet().lower() for label in labels)
+    page.close_page()
+
+
+def test_theme_switch_keeps_details_and_returns_to_fleet(qapp):
+    window = MainWindow(collect=fake_collect())
+    window.open()
+    assert wait_until(qapp, lambda: window.dashboard.last is not None)
+    window.dashboard.detail_buttons[1].click()
+    assert window.dashboard.detail_selection == 1
+    P.apply_theme("escuro")
+    window.apply_theme()
+    page = window.dashboard
+    assert [page.details_tabs.tabText(i) for i in range(page.details_tabs.count())] == [
+        "Economia", "Wallet ESI", "Combate"]
+    assert page.detail_selection is None and page.detail_buttons[None].isChecked()
+    assert any(title.endswith("ECONOMIA DA FLEET") for title in _detail_titles(page, 0))
+    window.shutdown()
+
+
 def test_esi_button_opens_single_dialog(qapp, monkeypatch):
     import shiboken6
 

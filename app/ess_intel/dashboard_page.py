@@ -17,6 +17,7 @@ from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
+    QButtonGroup,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -27,14 +28,17 @@ from PySide6.QtWidgets import (
     QSizePolicy,
     QTableWidget,
     QTableWidgetItem,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
 from evetimer.config.constants import WINDOW_OPTIONS
 from evetimer.config.storage import update_config
+from evetimer.services import dashboard_details as dd
 from evetimer.services import dashboard_model as dm
 from evetimer.services import history
+from evetimer.services.dashboard_text import DETAIL_TABS
 from evetimer.services.intel_bridge import format_intel_line, read_bridge
 from evetimer.services.report import cycle_report
 
@@ -48,6 +52,15 @@ COLUMNS = ("Personagem", "Líquido", "ISK/h", "Eventos", "Payout ESI")
 EMPTY_TEXT = ("Nenhum personagem autorizado na ESI. A Fleet do dashboard usa só personagens "
               "autorizados (Wallet ESI): use o botão Contas ESI, no canto superior direito, "
               "para autorizar.")
+EMPTY_TAB_TEXT = "Sem dados nesta aba."
+# Papel de cor do modelo -> atributo da paleta ativa (lido ao pintar).
+DETAIL_ROLE_KEYS = {"text": "TEXT", "normal": "TITLE", "live": "CONFIRMED",
+                    "sync": "SYNC_TEXT", "warn": "ESTIMATE", "orange": "CYCLE_TEXT",
+                    "alert": "HOSTILE", "hint": "MUTED"}
+
+
+def _detail_color(role: str | None) -> str:
+    return getattr(P, DETAIL_ROLE_KEYS.get(role or "", "TEXT"))
 
 
 def _qss_label(color: str, px: int | None = None, weight: int | None = None) -> str:
@@ -150,6 +163,7 @@ class DashboardPage(QtScheduleMixin, QWidget):
         self._index = None
         self.last: dict | None = None
         self._last_raw: tuple | None = None
+        self.detail_selection: int | None = None
         self._build()
 
     # --- construção -------------------------------------------------------
@@ -263,6 +277,21 @@ class DashboardPage(QtScheduleMixin, QWidget):
         row.addWidget(chart_box, 2)
         box.addLayout(row)
 
+        self.details_box, details_layout = self._section("Detalhes")
+        self.detail_selector = QWidget()
+        self.detail_selector_layout = QHBoxLayout(self.detail_selector)
+        self.detail_selector_layout.setContentsMargins(0, 0, 0, 0)
+        self.detail_selector_layout.setSpacing(6)
+        details_layout.addWidget(self.detail_selector)
+        self._detail_group = QButtonGroup(self.detail_selector)
+        self._detail_group.setExclusive(True)
+        self.detail_buttons: dict[int | None, QPushButton] = {}
+        self.detail_fleet_button: QPushButton | None = None
+        self.details_tabs = QTabWidget()
+        self.details_tabs.setDocumentMode(True)
+        details_layout.addWidget(self.details_tabs)
+        box.addWidget(self.details_box)
+
         self.footer = QLabel("")
         self.footer.setWordWrap(True)
         self.footer.setFont(P.font(P.TEXT_FONT, 13))
@@ -271,6 +300,7 @@ class DashboardPage(QtScheduleMixin, QWidget):
                                   "padding:10px 14px")
         box.addWidget(self.footer)
         box.addStretch(1)
+        self._render_details()
 
     def _section(self, title: str) -> tuple[QFrame, QVBoxLayout]:
         frame = QFrame()
@@ -293,6 +323,169 @@ class DashboardPage(QtScheduleMixin, QWidget):
             self.cards_grid.removeWidget(card)
         for i, (key, _title) in enumerate(CARD_TITLES):
             self.cards_grid.addWidget(self.cards[key], i // columns, i % columns)
+
+    # --- Detalhes -------------------------------------------------------
+    def _render_details(self) -> None:
+        raw = self._last_raw[0] if self._last_raw else None
+        stats = (raw or {}).get("stats") or []
+        ids = {stat.get("character_id") for stat in stats}
+        if self.detail_selection is not None and self.detail_selection not in ids:
+            self.detail_selection = None
+        self._render_detail_selector(stats)
+        self._render_detail_content(raw)
+
+    def _render_detail_selector(self, stats: list[dict]) -> None:
+        layout = self.detail_selector_layout
+        while layout.count():
+            widget = layout.takeAt(0).widget()
+            if widget is not None:
+                self._detail_group.removeButton(widget)
+                widget.setParent(None)
+                widget.deleteLater()
+        self.detail_buttons.clear()
+        self.detail_fleet_button = self._detail_button("Fleet", None)
+        layout.addWidget(self.detail_fleet_button)
+        for stat in stats:
+            layout.addWidget(self._detail_button(str(stat.get("name", "?")),
+                                                 stat.get("character_id")))
+        layout.addStretch(1)
+        chosen = self.detail_buttons.get(self.detail_selection) or self.detail_fleet_button
+        chosen.setChecked(True)
+
+    def _detail_button(self, text: str, character_id: int | None) -> QPushButton:
+        btn = QPushButton(text)
+        btn.setCheckable(True)
+        btn.setFixedHeight(30)
+        btn.setFont(P.font(P.TEXT_FONT, 12, 600))
+        btn.setStyleSheet(
+            f"QPushButton{{border-radius:6px;padding:0 12px;border:1px solid {P.BUTTON_BORDER};"
+            f"background:transparent;color:{P.MUTED}}}"
+            f"QPushButton:checked{{background:{P.BUTTON};border-color:{P.SYNC};"
+            f"color:{P.TITLE}}}")
+        btn.clicked.connect(lambda _checked=False, cid=character_id: self.select_detail(cid))
+        self._detail_group.addButton(btn)
+        self.detail_buttons[character_id] = btn
+        return btn
+
+    def select_detail(self, character_id: int | None) -> None:
+        if character_id is not None and character_id not in self.detail_buttons:
+            character_id = None
+        self.detail_selection = character_id
+        button = self.detail_buttons.get(character_id) or self.detail_fleet_button
+        if button is not None:
+            button.setChecked(True)
+        raw = self._last_raw[0] if self._last_raw else None
+        self._render_detail_content(raw)
+
+    def _render_detail_content(self, raw: dict | None) -> None:
+        tabs = self.details_tabs
+        current = tabs.currentIndex()
+        while tabs.count():
+            page = tabs.widget(0)
+            tabs.removeTab(0)
+            if page is not None:
+                page.setParent(None)
+                page.deleteLater()
+        if raw is None:
+            sections = []
+        elif self.detail_selection is None:
+            sections = dd.fleet_details(raw)
+        else:
+            sections = dd.member_details(raw, self.detail_selection)
+        by_tab = {name: [] for name in DETAIL_TABS}
+        for section in sections:
+            by_tab.get(section.get("tab"), by_tab[DETAIL_TABS[0]]).append(section)
+        for name in DETAIL_TABS:
+            tabs.addTab(self._detail_tab(by_tab[name]), name)
+        tabs.setCurrentIndex(current if 0 <= current < tabs.count() else 0)
+
+    def _detail_tab(self, sections: list[dict]) -> QWidget:
+        page = QWidget()
+        page.setObjectName("detailTab")
+        page.setStyleSheet(f"#detailTab{{background:{P.PANEL}}}")
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(10, 10, 10, 10)
+        layout.setSpacing(12)
+        if not sections:
+            empty = QLabel(EMPTY_TAB_TEXT)
+            empty.setFont(P.font(P.TEXT_FONT, 13))
+            empty.setStyleSheet(_qss_label(P.MUTED))
+            layout.addWidget(empty)
+        else:
+            for section in sections:
+                layout.addWidget(self._detail_section_widget(section))
+        layout.addStretch(1)
+        return page
+
+    def _detail_section_widget(self, section: dict) -> QWidget:
+        frame = QWidget()
+        layout = QVBoxLayout(frame)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(4)
+        title = QLabel(str(section.get("title", "")))
+        title.setFont(P.font(P.TITLE_FONT, 13, 700))
+        title.setStyleSheet(_qss_label(P.TITLE))
+        title.setWordWrap(True)
+        layout.addWidget(title)
+        subtitle = section.get("subtitle")
+        if subtitle:
+            sub = QLabel(str(subtitle))
+            sub.setFont(P.font(P.TEXT_FONT, 11))
+            sub.setStyleSheet(_qss_label(P.MUTED))
+            sub.setWordWrap(True)
+            layout.addWidget(sub)
+        for label, value, role in section.get("lines") or []:
+            layout.addWidget(self._detail_line_widget(label, value, role))
+        metrics = section.get("metrics") or []
+        if metrics:
+            grid = QGridLayout()
+            grid.setHorizontalSpacing(8)
+            grid.setVerticalSpacing(8)
+            for i, (label, value, role) in enumerate(metrics):
+                grid.addWidget(self._detail_metric_widget(label, value, role),
+                               i // 2, i % 2)
+            grid.setColumnStretch(0, 1)
+            grid.setColumnStretch(1, 1)
+            layout.addLayout(grid)
+        return frame
+
+    def _detail_line_widget(self, label, value, role) -> QWidget:
+        row = QWidget()
+        line = QHBoxLayout(row)
+        line.setContentsMargins(0, 0, 0, 0)
+        line.setSpacing(12)
+        name = QLabel(str(label))
+        name.setFont(P.font(P.TEXT_FONT, 12))
+        name.setStyleSheet(_qss_label(P.MUTED))
+        name.setWordWrap(True)
+        amount = QLabel(str(value))
+        amount.setFont(P.font(P.MONO_FONT, 12, 500))
+        amount.setStyleSheet(_qss_label(_detail_color(role)))
+        amount.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        amount.setWordWrap(True)
+        line.addWidget(name)
+        line.addWidget(amount, 1)
+        return row
+
+    def _detail_metric_widget(self, label, value, role) -> QWidget:
+        cell = QFrame()
+        cell.setObjectName("detailMetric")
+        cell.setStyleSheet(f"#detailMetric{{background:{P.BUTTON};"
+                           f"border:1px solid {P.BORDER};border-radius:6px}}")
+        box = QVBoxLayout(cell)
+        box.setContentsMargins(8, 6, 8, 6)
+        box.setSpacing(2)
+        name = QLabel(str(label))
+        name.setFont(P.font(P.TEXT_FONT, 10, 600))
+        name.setStyleSheet(_qss_label(P.MUTED))
+        name.setWordWrap(True)
+        amount = QLabel(str(value))
+        amount.setFont(P.font(P.MONO_FONT, 14, 700))
+        amount.setStyleSheet(_qss_label(_detail_color(role)))
+        amount.setWordWrap(True)
+        box.addWidget(name)
+        box.addWidget(amount)
+        return cell
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)
@@ -424,6 +617,7 @@ class DashboardPage(QtScheduleMixin, QWidget):
         self.notice.setStyleSheet(_qss_label(P.ESTIMATE if warn else P.MUTED))
         self._fill_table(out["rows"], out["fleet_row"])
         self.chart.set_bins(out["bins"])
+        self._render_details()
         self.footer.setText(out["status"])
         self.chips_changed.emit(self._chips(raw, out, bridge))
 
