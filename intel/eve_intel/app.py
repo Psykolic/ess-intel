@@ -26,7 +26,7 @@ from . import __version__
 from .config import Preferences
 from .db import Database
 from .utils import db_path, logs_dir, prefs_path
-from .utils.logging import get_logger, setup_logging
+from .utils.logging import get_logger, reset_logging, setup_logging
 
 EXIT_OK = 0
 EXIT_ARGS = 2
@@ -180,6 +180,7 @@ def main(argv: list[str] | None = None) -> int:
 
     # Todo caminho fecha o banco (no Windows um arquivo SQLite aberto impede
     # apagar a pasta; vários _cmd_* retornavam sem fechar).
+    gui_mode = False
     try:
         # --- modos de manutencao ---------------------------------------------- #
         if args.import_sde:
@@ -232,8 +233,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"banco inicializado: {db_file} ({len(tables)} tabelas)")
             database.close()
             return EXIT_OK
+        gui_mode = True
     finally:
         database.close()
+        if not gui_mode:
+            reset_logging()   # CLI encerra: solta o arquivo de log também
 
     # --- modo grafico ------------------------------------------------------ #
     return _run_gui(prefs, db_file)
