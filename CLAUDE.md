@@ -55,9 +55,11 @@ corte da F5** — não quebre o Tk nem o intel standalone durante a migração.
 
 ## Estado atual (05/12/2026)
 
-- **`main` = `d4fb677`** (PR #9: itens 1–3 da F3b). Docs de estado chegam
-  pelo PR #8 (`docs/f3-estado`). Implementação nova sai sempre da esteira
-  (branches `agent/ess-intel-…`), a partir da `main`.
+- **`main` = `c6491be`**: F3b completa no código (PRs #9, #11–#17). Toda
+  implementação sai da esteira (branches `agent/ess-intel-…`), a partir da
+  `main`; o cockpit revisa, roda o verify, espera a CI e faz o merge.
+- Prévia publicada: `/dev/pacotes/ess-intel-9.0-preview-f3b2.zip`
+  (05/12, aguardando teste do dono na VM).
 - Árvore limpa. Remote: `https://192.168.18.24:3000/ess/ess-intel.git`.
 
 | Fase | Entrega | Situação |
@@ -70,7 +72,7 @@ corte da F5** — não quebre o Tk nem o intel standalone durante a migração.
 | F2b | Temas claro (padrão) e escuro no cronômetro Qt | **Feita** (PR #4) |
 | F3a | Janela principal + Dashboard Qt (períodos 1h/6h/24h/Sessão/3d, 4 cartões, tabela + Fleet, barras 20 min) | **Feita** (PR #5) |
 | F3b | Contas ESI Qt; Copiar relatório e Exportar CSV no Dashboard | **Feita** (PRs #6 e #7) |
-| F3b (resto) | Ver checklist abaixo | **Em andamento** |
+| F3b (resto) | Ver checklist abaixo | **Feita no código** — falta o teste do dono (item 8) |
 | F4 | Shell único: 1 QApplication, timer + janela principal + aba Intel (alertas em memória via `IntelMonitor`, sem arquivo-ponte) | Pendente |
 | F5 | Empacotamento final e release **9.0.0** (gate: pacote validado + teste do dono + autorização) | Pendente |
 
@@ -78,18 +80,26 @@ Hoje a janela principal já tem o cabeçalho com chips de estado e a aba
 Dashboard ativa; as abas **Intel** e **Configuração** estão desabilitadas com
 tooltip ("chega na F4" / "em breve").
 
-### Falta fechar a F3b (nessa ordem de prioridade)
+### F3b — checklist (05/12/2026)
 
-1. ~~Layout a 800×560~~, 2. ~~rótulo do Copiar relatório~~ e 3. ~~texto do
-   estado vazio com Contas ESI~~ — **feitos** (PR #9, `d4fb677`).
-4. Abas de detalhe do Dashboard: **Economia / Wallet ESI / Combate** (as seções
-   que existiam nos "Detalhes" do dashboard Tk). Dividido na esteira:
-   **4a** modelo sem toolkit `ess/evetimer/services/dashboard_details.py` +
-   unittest (enfileirada 05/12); **4b** tela Qt + testes do app (depois da 4a).
-5. Heatmap de atividade.
-6. Adicionar personagem à Fleet pela tela nova.
-7. Fixar a janela principal no topo (opção, igual ao espírito do timer).
-8. Nova prévia no painel `/dev/` e teste do dono na VM abrindo o Dashboard.
+1–3. Layout 800×560, rótulo do Copiar relatório, estado vazio com Contas ESI
+   — **feitos** (PR #9).
+4. Detalhes do Dashboard (Economia / Wallet ESI / Combate) — **feito**:
+   modelo `services/dashboard_details.py` (PR #11), tela (PR #12),
+   acabamento (PR #13).
+5. Heatmap de atividade — **feito** (`services/activity_heatmap.py` + tela, PR #14).
+6. Adicionar personagem à Fleet — **feito** como atalho "+ Adicionar
+   personagem" que abre Contas ESI (PR #17). **Decisão do dono (05/12):** a
+   Fleet continua só com personagens autorizados na ESI; não reativar a
+   janela Tk por Gamelog.
+7. Fixar a janela principal no topo — **feito** (PR #15; config
+   `main_window_on_top`).
+8. Prévia no painel — **publicada** (`ess-intel-9.0-preview-f3b2.zip`);
+   falta o teste do dono na VM. Depois: F4.
+
+Fora da checklist: faixa de radar do intel com 6 posições (topo/base ×
+esquerda/centro/direita), pedido do dono 05/12 — feita em `intel/` (PR #16) e
+no intel avulso; aparece no app só quando a aba Intel chegar (F4).
 
 Artefato atual: `app/tools/build_preview.py` monta o zip de prévia pelo grafo
 de imports (base do empacotador da F5). A prévia F2 já foi publicada no painel.
