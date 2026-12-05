@@ -2,6 +2,15 @@
 
 Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Datas em UTC.
 
+## [Não lançado]
+
+### Adicionado
+- **Faixa de radar com seis posições** (pedido do dono, 05/12): topo/base × centro,
+  esquerda e direita (`top`, `top-left`, `top-right`, `bottom`, `bottom-left`,
+  `bottom-right`). Os valores antigos `top` e `bottom` continuam no centro, então
+  `prefs.json` existente não muda de comportamento. O combo "Posição:" lista as seis
+  opções e, em tela mais estreita que a faixa, ela encosta na borda esquerda.
+
 ## [1.0.0.0] — 2026-12-05
 
 Primeira versão publicada. Testada pelo dono no Windows 11.

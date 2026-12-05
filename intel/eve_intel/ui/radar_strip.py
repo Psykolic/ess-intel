@@ -215,13 +215,24 @@ class RadarStrip(QWidget):
         return QGuiApplication.primaryScreen()
 
     def place(self) -> None:
-        """Centro horizontal da tela escolhida (ou principal), no topo ou na base."""
+        """Topo/base × centro/esquerda/direita da tela escolhida (ou principal).
+
+        `top`/`bottom` continuam centralizando. Tela mais estreita que a faixa:
+        encosta em `area.x()` (como o centro já faz).
+        """
         screen = self.target_screen()
         if screen is None:
             return
         area = screen.availableGeometry()
-        x = area.x() + max((area.width() - self.width()) // 2, 0)   # tela estreita: encosta
-        if self.position == "bottom":
+        if self.position.endswith("-left"):
+            x = area.x() + SCREEN_MARGIN
+        elif self.position.endswith("-right"):
+            x = area.x() + max(
+                area.width() - self.width() - SCREEN_MARGIN, 0
+            )
+        else:
+            x = area.x() + max((area.width() - self.width()) // 2, 0)
+        if self.position.startswith("bottom"):
             y = area.y() + area.height() - self.height() - SCREEN_MARGIN
         else:
             y = area.y() + SCREEN_MARGIN

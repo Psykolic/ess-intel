@@ -147,6 +147,20 @@ class OverlayPrefsTest(unittest.TestCase):
             path.write_text(json.dumps({"home_system": "P-UCRP"}), encoding="utf-8")
             self.assertTrue(Preferences.load(path).overlay_enabled)
 
+    def test_six_overlay_positions_and_bottom_right_round_trip(self) -> None:
+        for position in ("top", "top-left", "top-right",
+                         "bottom", "bottom-left", "bottom-right"):
+            with self.subTest(position=position):
+                self.assertTrue(Preferences(overlay_position=position).is_valid())
+        for position in ("meio", "top-center"):
+            with self.subTest(position=position):
+                self.assertFalse(Preferences(overlay_position=position).is_valid())
+
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "prefs.json"
+            Preferences(overlay_position="bottom-right").save(path)
+            self.assertEqual(Preferences.load(path).overlay_position, "bottom-right")
+
 
 @unittest.skipUnless(HAS_QT, "PySide6 ausente")
 class RadarStripTest(unittest.TestCase):
@@ -203,6 +217,49 @@ class RadarStripTest(unittest.TestCase):
         strip.show_blips([blip(1, 2)])
         strip.configure(home_name="Tres")
         self.assertEqual(strip.frame.blips, [])
+
+    def test_place_honours_six_positions_and_narrow_screen(self) -> None:
+        from PySide6.QtCore import QRect
+
+        from eve_intel.ui.radar_strip import SCREEN_MARGIN, STRIP_HEIGHT, STRIP_WIDTH
+
+        def places(area: QRect) -> dict[str, tuple[int, int]]:
+            screen = mock.Mock()
+            screen.availableGeometry.return_value = area
+            result = {}
+            for position in ("top", "top-left", "top-right",
+                             "bottom", "bottom-left", "bottom-right"):
+                strip = self.strip(position=position)
+                with mock.patch.object(strip, "target_screen", return_value=screen):
+                    strip.place()
+                result[position] = (strip.x(), strip.y())
+            return result
+
+        area = QRect(100, 50, 1920, 1080)
+        top = area.y() + SCREEN_MARGIN
+        bottom = area.y() + area.height() - STRIP_HEIGHT - SCREEN_MARGIN
+        center = area.x() + (area.width() - STRIP_WIDTH) // 2
+        left = area.x() + SCREEN_MARGIN
+        right = area.x() + area.width() - STRIP_WIDTH - SCREEN_MARGIN
+        self.assertEqual(places(area), {
+            "top": (center, top),
+            "top-left": (left, top),
+            "top-right": (right, top),
+            "bottom": (center, bottom),
+            "bottom-left": (left, bottom),
+            "bottom-right": (right, bottom),
+        })
+
+        narrow = QRect(100, 50, 700, 500)
+        narrow_bottom = narrow.y() + narrow.height() - STRIP_HEIGHT - SCREEN_MARGIN
+        self.assertEqual(places(narrow), {
+            "top": (narrow.x(), narrow.y() + SCREEN_MARGIN),
+            "top-left": (narrow.x() + SCREEN_MARGIN, narrow.y() + SCREEN_MARGIN),
+            "top-right": (narrow.x(), narrow.y() + SCREEN_MARGIN),
+            "bottom": (narrow.x(), narrow_bottom),
+            "bottom-left": (narrow.x() + SCREEN_MARGIN, narrow_bottom),
+            "bottom-right": (narrow.x(), narrow_bottom),
+        })
 
     def test_paints_something(self) -> None:
         from PySide6.QtCore import Qt
@@ -287,6 +344,28 @@ class MainWindowRadarTest(unittest.TestCase):
         dialog.overlay_check.setChecked(False)
         self.assertTrue(window.apply_config(dialog.draft()))
         self.assertFalse(strip.isVisible())                      # desligar esconde
+
+    def test_position_combo_lists_six_options_and_saves_top_left(self) -> None:
+        window = self.window()
+        dialog = window.open_config_dialog(exec_dialog=False)
+        combo = dialog.overlay_position_combo
+        self.assertEqual(
+            [(combo.itemText(i), combo.itemData(i)) for i in range(combo.count())],
+            [
+                ("Topo (centro)", "top"),
+                ("Topo (esquerda)", "top-left"),
+                ("Topo (direita)", "top-right"),
+                ("Base (centro)", "bottom"),
+                ("Base (esquerda)", "bottom-left"),
+                ("Base (direita)", "bottom-right"),
+            ],
+        )
+        combo.setCurrentIndex(combo.findData("top-left"))
+        dialog.test_radar_button.click()                         # prévia, sem salvar
+        self.assertEqual(window._radar.position, "top-left")
+        self.assertTrue(window.apply_config(dialog.draft()))
+        self.assertEqual(window._prefs.overlay_position, "top-left")
+        self.assertEqual(window.radar_strip().position, "top-left")
 
     def test_cancel_after_preview_restores_live_prefs(self) -> None:
         window = self.window()

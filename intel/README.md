@@ -52,7 +52,7 @@ Entregue nestas fases:
   classe (vermelho = hostil, âmbar = em rota) e o último relato à direita.
   Sempre no topo, **nunca rouba o foco**, cliques atravessam para o jogo
   (opcional), some sozinha após N segundos e não gasta CPU escondida.
-  Configurável na aba Mapa (posição topo/base, tempo, opacidade,
+  Configurável na aba Mapa (posição topo/base × centro/esquerda/direita, tempo, opacidade,
   click-through, monitor, botão "Testar faixa"). Requer o EVE em janela ou
   janela sem bordas (tela cheia exclusiva cobre qualquer overlay)
 - **mapa e detalhe (4.3)**: paleta marinho/ciano da faixa de radar, grade

@@ -31,12 +31,15 @@ DEFAULT_EXPIRY_MINUTES = 30
 
 # Faixa de radar (overlay compacto, so aparece em alerta)
 DEFAULT_OVERLAY_ENABLED = True
-DEFAULT_OVERLAY_POSITION = "top"       # "top" | "bottom" (centro da tela)
+DEFAULT_OVERLAY_POSITION = "top"       # topo/base x centro/esquerda/direita; "top" = centro
 DEFAULT_OVERLAY_HIDE_SECONDS = 12      # some sozinha depois do ultimo alerta
 DEFAULT_OVERLAY_OPACITY = 90           # porcentagem (30..100)
 DEFAULT_OVERLAY_CLICK_THROUGH = True   # cliques atravessam para o jogo
 DEFAULT_OVERLAY_SCREEN = ""            # nome da tela (Qt); vazio = principal
-VALID_OVERLAY_POSITIONS = ("top", "bottom")
+VALID_OVERLAY_POSITIONS = (
+    "top", "top-left", "top-right",
+    "bottom", "bottom-left", "bottom-right",
+)
 OVERLAY_HIDE_RANGE = (3, 120)
 OVERLAY_OPACITY_RANGE = (30, 100)
 
