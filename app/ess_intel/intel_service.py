@@ -133,13 +133,9 @@ class IntelService:
             return
         self._started = True
         try:
-            # O EVE Intel avulso aberto deixa a ponte fresca: nada a subir.
-            from evetimer.services.intel_bridge import read_bridge
-
-            if read_bridge()[0] == "ok":
-                self._reason = ("EVE Intel avulso aberto (ponte fresca): "
-                                "lendo a ponte em disco")
-                return
+            # O app conjunto sempre sobe o pipeline ao vivo (modo memory)
+            # para ler os chatlogs em tempo real. A ponte do avulso eh usada
+            # apenas como fallback quando o pipeline nao esta disponivel.
             self._start_intel()
         except Exception as exc:
             self._fail(exc)
