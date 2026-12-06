@@ -25,11 +25,15 @@ unificado** (aprovado pelo dono antes da UI).
   `python3 app/tools/build_preview.py SAIDA.zip --release 9.0.0` (pasta
   `ESS-Intel-9.0.0`, lançador `.pyw` na raiz, só indispensáveis + LEIA-ME).
 - `ess/` segue **8.3.0** e `intel/` **1.0.0.0** (versões próprias). O avulso
-  `ess-eve-timer` publicou a 8.3.0 em 05/12 e está em prévia **8.4.0** (cópia integral de `ess/`, ponte inalterada; tag/release só com o dono). Em 06/12/2026
-  o avulso `eve-intel` recebeu por cópia integral o motor e a interface do
-  intel do ESS-Intel 9.0.0 (canal nunca trava, hora do EVE, botão do mapa,
-  formulários legíveis, linha de estado) e tem uma prévia **1.0.2.0** no
-  painel `/dev/` aguardando teste do dono (1.0.2.0 só com autorização dele).
+  `ess-eve-timer` publicou a **8.4.0 em 06/12/2026** (tag `v8.4.0` em
+  `9265d05`, release no Forgejo, `ess-eve-timer-8.4.0.zip` no painel `/dev/`),
+  substituindo a 8.3.0 de 05/12; a ponte do Intel segue como na 8.3.0 (cópia
+  integral de `ess/`, lê `ess-bridge.json`, `off` sem o arquivo). Em 06/12/2026
+  o avulso `eve-intel` publicou a **1.0.2.0** (tag `v1.0.2.0` em `93decb5`,
+  release no Forgejo, `eve-intel-1.0.2.0.zip` no painel), substituindo a
+  1.0.1.0: recebeu por cópia integral o motor e a interface do intel do
+  ESS-Intel 9.0.0 (canal nunca trava, hora do EVE, botão do mapa, formulários
+  legíveis, linha de estado).
 
 ## ⭐ Regra de atuação da pasta-mãe (paridade Claude/OpenCode, 05/12/2026)
 
