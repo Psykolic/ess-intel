@@ -1,5 +1,10 @@
 # HANDOFF — EVE Intel (painel pessoal de intel)
 
+> **⏳ HISTÓRICO (06/12/2026):** este handoff foi escrito em 04/12 (pré-piloto)
+> e não descreve o estado atual. O estado vigente do monorepo está em
+> `../CLAUDE.md`, `../AGENTS.md` e `../CHANGELOG.md`; o changelog do intel fica
+> em `CHANGELOG.md` desta pasta.
+
 > Documento de passagem de bastão. Atualizado em 2026-12-04, **pronto para o piloto (fase 5)**; fases 4.1–4.4 (faixa de radar, pipeline ao vivo, visual do mapa, tema) e o inicializador `iniciar.pyw` (com cópia automática dos dados iniciais) concluídos.
 > Para a sessão que continuar: leia este arquivo, verifique o estado com os
 > comandos da seção 3 e siga o roteiro do piloto na seção 6.
