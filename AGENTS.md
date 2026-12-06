@@ -25,7 +25,7 @@ unificado** (aprovado pelo dono antes da UI).
   `python3 app/tools/build_preview.py SAIDA.zip --release 9.0.0` (pasta
   `ESS-Intel-9.0.0`, lançador `.pyw` na raiz, só indispensáveis + LEIA-ME).
 - `ess/` segue **8.3.0** e `intel/` **1.0.0.0** (versões próprias). O avulso
-  `ess-eve-timer` 8.3.0 segue como está — o dono decide o corte. Em 06/12/2026
+  `ess-eve-timer` publicou a 8.3.0 em 05/12 e está em prévia **8.4.0** (cópia integral de `ess/`, ponte inalterada; tag/release só com o dono). Em 06/12/2026
   o avulso `eve-intel` recebeu por cópia integral o motor e a interface do
   intel do ESS-Intel 9.0.0 (canal nunca trava, hora do EVE, botão do mapa,
   formulários legíveis, linha de estado) e tem uma prévia **1.0.2.0** no

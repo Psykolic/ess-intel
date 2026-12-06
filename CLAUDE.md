@@ -50,7 +50,7 @@ novo unificado já **aprovado pelo dono**, com temas **claro (padrão) e escuro*
 | `intel/` | EVE Intel **1.0.0.0**: PySide6 + SQLite (chatlogs, mapa, radar, zKill, DOTLAN). Histórico completo do repo `eve-intel`. |
 | `app/` | App Qt conjunto (`ess_intel`, `9.0.0`): cronômetro, janela principal/Dashboard, Contas ESI e aba Intel. |
 
-O avulso `ess-eve-timer` 8.3.0 **segue como está** — o dono decide o corte.
+O avulso `ess-eve-timer` publicou a **8.3.0 em 05/12/2026** (tag `v8.3.0`). Em 06/12/2026 o `main` do avulso recebeu, por cópia integral de `ess/` (PR #24), o motor e os serviços do dashboard do ESS-Intel 9.0.0, com a ponte do Intel inalterada (lê `ess-bridge.json`, `off` sem o arquivo), e a versão subiu para **8.4.0** (PR #25). Há uma **prévia** `ess-eve-timer-8.4.0-previa1.zip` no painel `/dev/` aguardando teste do dono; tag, release e pacote final da 8.4.0 **só com autorização dele**.
 Em 06/12/2026 o avulso `eve-intel` recebeu, por cópia integral, o motor e a
 interface do intel do ESS-Intel 9.0.0 (canal nunca trava, hora do EVE, botão do
 mapa, formulários legíveis, linha de estado) e tem uma prévia **1.0.2.0** no
@@ -66,8 +66,8 @@ autorização dele.
   `python3 app/tools/build_preview.py SAIDA.zip --release 9.0.0` (pasta
   `ESS-Intel-9.0.0`, lançador `.pyw` na raiz, só arquivos indispensáveis +
   LEIA-ME).
-- **Próximos passos:** o avulso `ess-eve-timer` 8.3.0 segue como está — o dono
-  decide o corte. O avulso `eve-intel` recebeu por cópia integral o motor e a
+- **Próximos passos:** o avulso `ess-eve-timer` está em prévia **8.4.0** (ver acima;
+  tag/release só com autorização do dono). O avulso `eve-intel` recebeu por cópia integral o motor e a
   interface do intel do ESS-Intel 9.0.0 em 06/12/2026 (canal nunca trava, hora
   do EVE, botão do mapa, formulários legíveis, linha de estado); a prévia
   **1.0.2.0** está no painel `/dev/` aguardando teste do dono, e a versão
