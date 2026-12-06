@@ -24,11 +24,12 @@ unificado** (aprovado pelo dono antes da UI).
 - README do usuário final: `app/release/LEIA-ME.txt`. Pacote de release:
   `python3 app/tools/build_preview.py SAIDA.zip --release 9.0.0` (pasta
   `ESS-Intel-9.0.0`, lançador `.pyw` na raiz, só indispensáveis + LEIA-ME).
-- `ess/` segue **8.3.0** e `intel/` **1.0.0.0** (versões próprias). Os avulsos
-  `ess-eve-timer` 8.3.0 e `eve-intel` 1.0.1.0 seguem como estão — o dono
-  decide o corte; o `eve-intel` avulso tem o mapa novo no `main`, sem release,
-  e herda a falha do canal congelado (correção guardada, só por pedido do
-  dono).
+- `ess/` segue **8.3.0** e `intel/` **1.0.0.0** (versões próprias). O avulso
+  `ess-eve-timer` 8.3.0 segue como está — o dono decide o corte. Em 06/12/2026
+  o avulso `eve-intel` recebeu por cópia integral o motor e a interface do
+  intel do ESS-Intel 9.0.0 (canal nunca trava, hora do EVE, botão do mapa,
+  formulários legíveis, linha de estado) e tem uma prévia **1.0.2.0** no
+  painel `/dev/` aguardando teste do dono (1.0.2.0 só com autorização dele).
 
 ## ⭐ Regra de atuação da pasta-mãe (paridade Claude/OpenCode, 05/12/2026)
 
@@ -72,3 +73,5 @@ unificado** (aprovado pelo dono antes da UI).
 8. Nunca `git push`, nunca tag, nunca mexer em `.forgejo/` (o dispatch recusa o diff).
 9. Lançador de prévia/pacote é sempre `.pyw` (`app/launcher/ESS-Intel.pyw`), nunca `.bat` —
    regra do dono 05/12/2026; um `.bat` quebrou a prévia f3b2.
+10. Correção no intel é feita nos **dois repositórios** (`ess-intel/intel` e `eve-intel`); as duas
+    árvores de `eve_intel/` ficam sincronizadas por cópia de arquivo (não há sincronização automática).

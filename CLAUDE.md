@@ -50,10 +50,12 @@ novo unificado já **aprovado pelo dono**, com temas **claro (padrão) e escuro*
 | `intel/` | EVE Intel **1.0.0.0**: PySide6 + SQLite (chatlogs, mapa, radar, zKill, DOTLAN). Histórico completo do repo `eve-intel`. |
 | `app/` | App Qt conjunto (`ess_intel`, `9.0.0`): cronômetro, janela principal/Dashboard, Contas ESI e aba Intel. |
 
-Os avulsos `ess-eve-timer` 8.3.0 e `eve-intel` 1.0.1.0 **seguem como estão**
-— o dono decide o corte. O `eve-intel` avulso tem o mapa novo no `main`, sem
-release, e herda a falha do canal congelado (correção guardada, só por pedido
-do dono).
+O avulso `ess-eve-timer` 8.3.0 **segue como está** — o dono decide o corte.
+Em 06/12/2026 o avulso `eve-intel` recebeu, por cópia integral, o motor e a
+interface do intel do ESS-Intel 9.0.0 (canal nunca trava, hora do EVE, botão do
+mapa, formulários legíveis, linha de estado) e tem uma prévia **1.0.2.0** no
+painel `/dev/` aguardando teste do dono; a versão 1.0.2.0 só sai com
+autorização dele.
 
 ## Estado atual (06/12/2026)
 
@@ -64,10 +66,12 @@ do dono).
   `python3 app/tools/build_preview.py SAIDA.zip --release 9.0.0` (pasta
   `ESS-Intel-9.0.0`, lançador `.pyw` na raiz, só arquivos indispensáveis +
   LEIA-ME).
-- **Próximos passos:** os avulsos `ess-eve-timer` 8.3.0 e `eve-intel`
-  1.0.1.0 seguem como estão — o dono decide o corte. O `eve-intel` avulso tem
-  o mapa novo no `main`, sem release, e herda a falha do canal congelado
-  (correção guardada, só por pedido do dono).
+- **Próximos passos:** o avulso `ess-eve-timer` 8.3.0 segue como está — o dono
+  decide o corte. O avulso `eve-intel` recebeu por cópia integral o motor e a
+  interface do intel do ESS-Intel 9.0.0 em 06/12/2026 (canal nunca trava, hora
+  do EVE, botão do mapa, formulários legíveis, linha de estado); a prévia
+  **1.0.2.0** está no painel `/dev/` aguardando teste do dono, e a versão
+  1.0.2.0 só é publicada com autorização dele.
 - Árvore limpa. Remote: `https://192.168.18.24:3000/ess/ess-intel.git`.
 
 | Fase | Entrega | Situação |
@@ -157,6 +161,9 @@ de imports (base do empacotador da F5). A prévia F2 já foi publicada no painel
 - Intel: um som por evento; uma transação por linha; DOTLAN/kills nunca são
   presença; local apenas (sem servidor/nuvem/telemetria); horário EVE é UTC
   ingênuo; **um único log por canal**.
+- **Correção no intel vai nos dois repositórios** (`ess-intel/intel` e
+  `eve-intel`); as duas árvores de `eve_intel/` ficam sincronizadas por cópia
+  de arquivo.
 - **Pacotes e arquivos de teste com o usuário** vão sempre para o painel
   **http://192.168.18.24/dev/** (`/var/www/ess-panel/pacotes/`, com descrição
   em `descricoes.json`). Nunca entregar só caminho local.

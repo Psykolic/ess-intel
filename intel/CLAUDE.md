@@ -10,10 +10,12 @@
 - Esta é a cópia do EVE Intel **1.0.0.0 dentro do monorepo** (subtree do repo
   `eve-intel`, histórico preservado). A integração com o ESS vira a aba Intel
   do app conjunto na **F4** (alertas em memória, sem arquivo-ponte).
-- Não confundir com o projeto avulso em `../../intel/` (também 1.0.0.0, em
-  uso até o corte da F5). Correção aplicada numa cópia **não** vai
-  automaticamente para a outra — confirme com o dono qual é a canônica para
-  a mudança antes de corrigir qualquer uma das duas.
+- Não confundir com o projeto avulso em `../../intel/` (o `eve-intel`): em
+  06/12/2026 ele recebeu por cópia integral o motor e a interface do intel do
+  ESS-Intel 9.0.0 e tem prévia **1.0.2.0** no painel `/dev/` aguardando teste do
+  dono (1.0.2.0 só com autorização dele). **Correção no intel vai nos dois
+  repositórios** (`ess-intel/intel` e `eve-intel`); as duas árvores de
+  `eve_intel/` ficam sincronizadas por cópia de arquivo.
 - Regras locais completas: `AGENTS.md` desta pasta; estado detalhado em
   `HANDOFF.md` (escrito em 04/12, pré-piloto — para o presente valem o
   `../CLAUDE.md` e o `CHANGELOG.md`). Resumo que não muda: um som por

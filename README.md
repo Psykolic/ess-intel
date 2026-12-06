@@ -13,7 +13,9 @@ cronômetro abre a janela principal.
 Estado (06/12/2026): **9.0.0 lançada** (tag v9.0.0; pacote `ess-intel-9.0.0.zip` no
 painel `/dev/` e na release do Forgejo). Para instalar, siga o LEIA-ME do pacote
 (`app/release/LEIA-ME.txt` no repositório); o pacote sai de
-`python3 app/tools/build_preview.py SAIDA.zip --release 9.0.0`. Os avulsos ESS 8.3.0 e EVE
-Intel 1.0.1.0 seguem como estão até o dono decidir o corte.
+`python3 app/tools/build_preview.py SAIDA.zip --release 9.0.0`. O avulso ESS 8.3.0 segue
+como está até o dono decidir o corte; o EVE Intel avulso recebeu por cópia integral o
+motor/interface do 9.0.0 em 06/12/2026 e tem prévia 1.0.2.0 no painel `/dev/`, aguardando
+teste do dono (1.0.2.0 só com autorização dele).
 
 Verificação: `./scripts/verify.sh`. Regras do projeto: `AGENTS.md`.
