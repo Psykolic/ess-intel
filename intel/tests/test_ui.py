@@ -151,12 +151,24 @@ class MainWindowWithoutSdeTest(unittest.TestCase):
         self.database.close()
         self.window.close()
 
-    def test_placeholder_shown_and_no_map(self) -> None:
+    def test_download_panel_shown_and_no_map(self) -> None:
         self.assertIsNone(self.window.map_view)
         self.assertIsNone(self.window.map_scene)
         # a janela não é exibida no teste (offscreen): "visível" = não escondida
-        self.assertFalse(self.window.placeholder.isHidden())
-        self.assertIn("SDE", self.window.placeholder.text())
+        self.assertFalse(self.window.sde_setup.isHidden())
+        self.assertIn("dados do mapa", self.window.sde_setup.explanation_label.text())
+        self.assertIn("SDE", self.window.sde_setup.explanation_label.text())
+        self.assertFalse(self.window.sde_setup.download_button.isHidden())
+        self.assertEqual(
+            self.window.sde_setup.download_button.text(),
+            "Baixar dados do mapa (~100 MB)",
+        )
+        self.assertEqual(
+            self.window.sde_setup.home_edit.text(), self.window.prefs.home_system
+        )
+        # nada de instrução de terminal na tela
+        self.assertNotIn("terminal", self.window.sde_setup.explanation_label.text())
+        self.assertNotIn("python -m", self.window.sde_setup.explanation_label.text())
         # 2D: o feed existe mesmo sem SDE (nasce vazio, lendo do banco)
         self.assertIsNotNone(self.window.feed)
         self.assertEqual(self.window.feed.row_count, 0)

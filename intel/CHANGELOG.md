@@ -16,6 +16,23 @@ Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
   estilo). Os três arquivos entram no pacote de prévia
   (`app/tools/build_preview.py`) e no teste de empacotamento. Mapa,
   cronômetro e cores de destaque não mudam.
+- **Baixar os dados do mapa pela aba Intel (primeira execução):** no lugar do
+  texto com comandos de terminal, o placeholder agora tem uma explicação curta,
+  o campo "Sistema home" (preenchido pelas preferências) e o botão "Baixar dados
+  do mapa (~100 MB)" (`ui/sde_setup.py`). O download vem de
+  `eve-online-static-data-latest-yaml.zip`, segue o redirecionamento (o nome
+  final, com o build, é o nome do cache), grava num temporário e só o renomeia
+  depois de conferir o zip; download interrompido ou corrompido não vira cache
+  válido. Download, parse e gravação rodam fora da thread da interface, numa
+  conexão SQLite própria (`ui/sde_import_worker.py`), com progresso em MB,
+  fase "importando" e espera por lock do pipeline ao vivo. Ao terminar, o home
+  digitado é validado (nome inexistente mostra só o campo para corrigir, sem
+  baixar de novo), as preferências são salvas, as distâncias recalculadas, o
+  mapa montado e o rodapé atualizado sem reiniciar; o intel ao vivo também
+  passa a interpretar com o SDE novo. Falhas mostram mensagem clara e o botão
+  "Tentar de novo"; com SDE já importado e home desconhecido, só o campo de
+  home aparece. Testes offline em `tests/test_sde_download.py` e
+  `tests/test_sde_ui.py`.
 - **Rota destacada do mapa em caixas (tarefa 4/4):** novo
   `eve_intel/map/route.py` (Qt-free) calcula o menor caminho até o home com BFS
   sobre as arestas do layout, com empate determinístico pelo menor `system_id`
@@ -66,6 +83,14 @@ Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
   `bottom-right`). Os valores antigos `top` e `bottom` continuam no centro, então
   `prefs.json` existente não muda de comportamento. O combo "Posição:" lista as seis
   opções e, em tela mais estreita que a faixa, ela encosta na borda esquerda.
+
+### Corrigido
+- **Texto da tela de download do SDE sem cortes:** os rótulos com quebra de
+  linha da `ui/sde_setup.py` ficavam estreitos e decepados na vertical porque o
+  layout os alinhava à força (alignment colapsando o heightForWidth). Agora
+  vivem numa coluna central de 560 px que encolhe em janela estreita, com texto
+  de progresso em uma linha; teste offscreen confere os estados sem SDE,
+  baixando, erro e home inexistente em 1200x800 e 800x600.
 
 ### Alterado
 - **Fundo do mapa com nebulosa e holograma tático:** o fundo liso deu lugar à

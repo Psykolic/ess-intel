@@ -190,16 +190,25 @@ class MainWindow(QMainWindow):
         container_layout = QVBoxLayout(self.map_container)
         container_layout.setContentsMargins(0, 0, 0, 0)
 
-        self.placeholder = QLabel(
-            "SDE não importado.\n"
-            "Execute no terminal: python -m eve_intel --import-sde <arquivo>\n"
-            "Depois: python -m eve_intel --set-home <sistema>",
-            self.map_container,
-        )
+        self.placeholder = QLabel("", self.map_container)
         self.placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.placeholder.setWordWrap(True)
         container_layout.addWidget(self.placeholder)
-        self.placeholder.show()
+        self.placeholder.hide()
+
+        from .sde_setup import SdeSetupPanel
+
+        self.sde_setup = SdeSetupPanel(self.map_container)
+        container_layout.addWidget(self.sde_setup)
+        self.sde_setup.hide()
+        self.sde_setup.download_requested.connect(self._on_sde_download)
+        self.sde_setup.save_home_requested.connect(self._on_sde_save_home)
+
+        from .sde_import_worker import SdeImportController
+
+        self.sde_controller = SdeImportController(self._db_path, parent=self)
+        self.sde_controller.progressed.connect(self._on_sde_progress)
+        self.sde_controller.finished.connect(self._on_sde_finished)
 
         self.map_scene = None
         self.map_view = None
@@ -240,10 +249,22 @@ class MainWindow(QMainWindow):
 
             self._map_data = MapData.from_db(conn, home.system_id)
             self._selected_home = home
-        except (SdeNotImported, HomeNotFound) as exc:
+        except SdeNotImported as exc:
             log.info("mapa nao carregado: %s", exc)
             self._map_data = None
             self.sde_status.setText("SDE: não importado")
+            self.placeholder.hide()
+            self.sde_setup.show_no_sde(self._prefs.home_system)
+            return
+        except HomeNotFound as exc:
+            log.info("home ausente no SDE importado: %s", exc)
+            self._map_data = None
+            count = self._system_count(conn)
+            self.sde_status.setText(
+                f"SDE: {count} sistemas" if count else "SDE: —"
+            )
+            self.placeholder.hide()
+            self.sde_setup.show_home_missing(self._prefs.home_system)
             return
 
         self._build_map()
@@ -255,7 +276,105 @@ class MainWindow(QMainWindow):
             self._conn = open_read_connection(self._db_path)
         return self._conn
 
+    def _system_count(self, conn: sqlite3.Connection) -> int:
+        try:
+            return int(conn.execute("SELECT COUNT(*) FROM systems").fetchone()[0])
+        except sqlite3.Error:
+            return 0
+
+    # ------------------------------------------------------------------ #
+    # Primeira execução: baixar o SDE e escolher o home                   #
+    # ------------------------------------------------------------------ #
+
+    def _on_sde_download(self) -> None:
+        if self.sde_controller.running:
+            return
+        self.sde_setup.start_download()
+        if not self.sde_controller.start():   # janela fechando: nada a fazer
+            self.sde_setup.show_no_sde(self._prefs.home_system)
+
+    def _on_sde_progress(self, progress) -> None:
+        from .sde_import_worker import PHASE_IMPORT
+
+        if progress.phase == PHASE_IMPORT:
+            self.sde_setup.show_importing()
+        else:
+            self.sde_setup.show_download_progress(
+                progress.downloaded, progress.total
+            )
+
+    def _on_sde_finished(self, result) -> None:
+        if result.cancelled:
+            return
+        if not result.ok:
+            self.sde_setup.show_error(
+                result.error or "Não foi possível obter os dados do mapa."
+            )
+            return
+
+        version = result.version
+        systems = getattr(version, "systems", 0)
+        if systems:
+            self.sde_status.setText(f"SDE: {systems} sistemas")
+
+        home_name = self.sde_setup.home_name()
+        missing = (
+            f"Os dados do mapa foram baixados ({systems} sistemas), mas o "
+            f"sistema home '{home_name}' não existe neles. Corrija o nome e "
+            "salve — não é preciso baixar de novo."
+        )
+        if not self._apply_map_home(home_name, missing_message=missing):
+            # O resolvedor do intel ao vivo também precisa enxergar o SDE novo.
+            self._reconfigure_live()
+
+    def _on_sde_save_home(self) -> None:
+        self._apply_map_home(self.sde_setup.home_name())
+
+    def _apply_map_home(
+        self, home_name: str, *, missing_message: str | None = None
+    ) -> bool:
+        """Valida o home, recalcula distâncias e monta o mapa sem reiniciar."""
+        if not home_name:
+            self.sde_setup.show_home_missing("", "Informe o nome do sistema home.")
+            return False
+
+        from ..db.repositories.systems import find_system
+
+        conn = self._connect_db()
+        try:
+            target = find_system(conn, home_name)
+            if target is None:
+                self.sde_setup.show_home_missing(home_name, missing_message)
+                return False
+
+            self._prefs.home_system = target.name
+            self._save_prefs()
+            home_distances = recompute_distances_for_prefs(conn, self._prefs)
+            self._map_data = MapData.from_db(conn, home_distances.home.system_id)
+            self._selected_home = home_distances.home
+        except (SdeNotImported, HomeNotFound, SdeReadError, sqlite3.Error,
+                OSError, ValueError) as exc:
+            log.warning("mapa nao carregado apos importar o SDE: %s", exc)
+            self.sde_setup.show_home_error(
+                home_name, f"Não foi possível carregar o mapa: {exc}"
+            )
+            return False
+
+        self.sde_setup.hide()
+        if self.map_scene is None:
+            self._build_map()
+        else:
+            self._apply_layout(fit=True)
+        self.sde_status.setText(f"SDE: {len(self._map_data.systems)} sistemas")
+        self._refresh_labels()
+        self._reconfigure_live()
+        self._refresh_feed()
+        return True
+
     def closeEvent(self, event) -> None:
+        controller = getattr(self, "sde_controller", None)
+        if controller is not None:   # download em voo: cancela, não espera
+            controller.close()
         loader = getattr(self, "_layout_loader", None)
         if loader is not None:   # cálculo em voo vira lixo: thread daemon
             loader.close()
@@ -294,6 +413,7 @@ class MainWindow(QMainWindow):
         self.map_container.layout().addWidget(self.map_view)
         # a cena nasce vazia: o mapa aparece quando a disposição ficar pronta
         self.map_view.hide()
+        self.sde_setup.hide()
         self.placeholder.setText(LOADING_TEXT)
         self.placeholder.show()
 

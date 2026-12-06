@@ -9,10 +9,15 @@ para testes e para quem não quer esperar o download). O download remoto é
 from __future__ import annotations
 
 import json
+import os
 import re
+import tempfile
 import zipfile
+from collections.abc import Callable
+from contextlib import suppress
 from pathlib import Path
 from typing import Protocol
+from urllib.parse import urlsplit
 
 REGIONS_MEMBER = "mapRegions.yaml"
 SYSTEMS_MEMBER = "mapSolarSystems.yaml"
@@ -149,11 +154,59 @@ def security_member(container: SdeContainer) -> str | None:
     return None
 
 
-def download_sde(url: str, dest_dir: Path | str, progress_every_mb: float = 64.0) -> Path:
+class SdeDownloadCancelled(RuntimeError):
+    """Download interrompido pelo chamador (fechar a janela, por exemplo)."""
+
+
+ProgressCallback = Callable[[int, int | None], None]
+CancelCheck = Callable[[], bool]
+
+
+def _download_filename(final_url: str, original_url: str) -> str:
+    """Nome do arquivo depois do redirecionamento (o build vive no nome)."""
+    for candidate in (final_url, original_url):
+        name = Path(urlsplit(candidate).path).name
+        if name.lower().endswith(".zip"):
+            return name
+    return "sde.zip"
+
+
+def _content_length(response) -> int | None:
+    headers = getattr(response, "headers", None)
+    raw = headers.get("content-length") if headers is not None else None
+    try:
+        return int(raw) if raw is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _validate_download(path: Path) -> None:
+    """Zip completo e íntegro antes de virar cache válido."""
+    try:
+        with zipfile.ZipFile(path) as archive:
+            bad_member = archive.testzip()
+    except (zipfile.BadZipFile, OSError) as exc:
+        raise SdeReadError(f"arquivo do SDE corrompido: {exc}") from exc
+    if bad_member is not None:
+        raise SdeReadError(f"arquivo do SDE corrompido: {bad_member}")
+
+
+def download_sde(
+    url: str,
+    dest_dir: Path | str,
+    progress_every_mb: float = 1.0,
+    *,
+    progress: ProgressCallback | None = None,
+    cancelled: CancelCheck | None = None,
+) -> Path:
     """Baixa o SDE para o cache local e devolve o caminho do zip.
 
     Isolado aqui para não contaminar o resto do app; `httpx` só é importado
-    quando esta função é chamada. O build é derivado do nome do arquivo.
+    quando esta função é chamada. O nome final (depois do redirecionamento)
+    nomeia o arquivo em cache e carrega o número do build. O download vai para
+    um temporário no mesmo diretório e só vira cache válido no fim, depois de
+    o zip ser conferido: interrupção ou arquivo corrompido não deixa lixo
+    aproveitável.
     """
     try:
         import httpx
@@ -162,18 +215,41 @@ def download_sde(url: str, dest_dir: Path | str, progress_every_mb: float = 64.0
 
     dest = Path(dest_dir)
     dest.mkdir(parents=True, exist_ok=True)
-    filename = url.rstrip("/").split("/")[-1] or "sde.zip"
-    target = dest / filename
 
-    downloaded = 0
-    next_report = progress_every_mb * 1024 * 1024
-    with httpx.stream("GET", url, follow_redirects=True, timeout=60.0) as response:
-        if response.status_code >= 400:
-            raise SdeReadError(f"download falhou ({response.status_code}): {url}")
-        with open(target, "wb") as handle:
-            for chunk in response.iter_bytes():
-                handle.write(chunk)
-                downloaded += len(chunk)
-                if downloaded >= next_report:
-                    next_report = downloaded + progress_every_mb * 1024 * 1024
+    try:
+        with httpx.stream("GET", url, follow_redirects=True, timeout=60.0) as response:
+            if response.status_code >= 400:
+                raise SdeReadError(f"download falhou ({response.status_code}): {url}")
+            filename = _download_filename(str(response.url), url)
+            target = dest / filename
+            total = _content_length(response)
+
+            fd, tmp_name = tempfile.mkstemp(
+                dir=str(dest), prefix=f".{filename}-", suffix=".part"
+            )
+            tmp = Path(tmp_name)
+            try:
+                downloaded = 0
+                next_report = progress_every_mb * 1024 * 1024
+                with os.fdopen(fd, "wb") as handle:
+                    for chunk in response.iter_bytes():
+                        if cancelled is not None and cancelled():
+                            raise SdeDownloadCancelled()
+                        handle.write(chunk)
+                        downloaded += len(chunk)
+                        if progress is not None and downloaded >= next_report:
+                            progress(downloaded, total)
+                            next_report = downloaded + progress_every_mb * 1024 * 1024
+                    handle.flush()
+                    os.fsync(handle.fileno())
+                if progress is not None:
+                    progress(downloaded, total)
+                _validate_download(tmp)
+                os.replace(tmp, target)
+            except BaseException:
+                with suppress(OSError):
+                    os.unlink(tmp)
+                raise
+    except httpx.HTTPError as exc:
+        raise SdeReadError(f"falha de conexão ao baixar o SDE: {exc}") from exc
     return target
