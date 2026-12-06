@@ -101,7 +101,17 @@ class EsiAccountsDialog(QtScheduleMixin, QDialog):
 
     # --- construção -------------------------------------------------------
     def _build(self) -> None:
-        self.setStyleSheet(f"QDialog{{background:{P.BG}}}")
+        # O QMessageBox de confirmação nasce filho deste diálogo: sem regras
+        # próprias ele herdava só o fundo escuro e mantinha o texto escuro da
+        # paleta do QApplication.
+        self.setStyleSheet(
+            f"QDialog{{background:{P.BG}}}"
+            f"QMessageBox QLabel{{color:{P.TEXT};}}"
+            f"QMessageBox QPushButton{{background:{P.BUTTON};color:{P.TEXT};"
+            f"border:1px solid {P.BUTTON_BORDER};border-radius:4px;"
+            f"padding:4px 12px;}}"
+            f"QMessageBox QPushButton:hover,QMessageBox QPushButton:focus{{"
+            f"border-color:{P.SYNC};}}")
         box = QVBoxLayout(self)
         box.setContentsMargins(24, 20, 24, 20)
         box.setSpacing(12)
@@ -118,17 +128,20 @@ class EsiAccountsDialog(QtScheduleMixin, QDialog):
         label.setStyleSheet(f"color:{P.TEXT}")
         cfg = _load_config()
         self.client = QLineEdit(str(cfg.get("esi_client_id", DEFAULT_CLIENT_ID)))
-        self.client.setStyleSheet(f"background:{P.PANEL};color:{P.TEXT};"
-                                  f"border:1px solid {P.BORDER};border-radius:6px;padding:6px")
+        self.client.setStyleSheet(f"QLineEdit{{background:{P.PANEL};color:{P.TEXT};"
+                                  f"border:1px solid {P.CONTROL_BORDER};"
+                                  f"border-radius:6px;padding:6px}}"
+                                  f"QLineEdit:focus{{border-color:{P.SYNC}}}")
         row.addWidget(label)
         row.addWidget(self.client, 1)
         box.addLayout(row)
 
-        panel = f"background:{P.PANEL};color:{P.TEXT};border:1px solid {P.BORDER};" \
-                "border-radius:8px;padding:6px"
+        panel = f"background:{P.PANEL};color:{P.TEXT};" \
+                f"border:1px solid {P.CONTROL_BORDER};border-radius:8px;padding:6px"
         self.listing = QListWidget()
         self.listing.setMaximumHeight(170)
         self.listing.setStyleSheet(f"QListWidget{{{panel}}}"
+                                   f"QListWidget:focus{{border-color:{P.SYNC}}}"
                                    f"QListWidget::item:selected{{background:{P.BUTTON};"
                                    f"color:{P.TITLE}}}")
         box.addWidget(self.listing)

@@ -17,8 +17,9 @@ from pathlib import Path
 
 THEMES: dict[str, dict[str, str]] = {
     "escuro": {
-        "BG": "#0B1016", "PANEL": "#121A23", "BORDER": "#24313F", "TRACK": "#22303E",
-        "BUTTON": "#17222D", "BUTTON_BORDER": "#2E4052", "TEXT": "#D7DEE6",
+        "BG": "#0B1016", "PANEL": "#121A23", "BORDER": "#425468", "TRACK": "#22303E",
+        "BUTTON": "#17222D", "BUTTON_BORDER": "#5C7085", "CONTROL_BORDER": "#5C7085",
+        "TEXT": "#D7DEE6",
         "TITLE": "#EEF3F8", "TIME": "#F4F7FA", "MUTED": "#9FB0C0", "LABEL": "#7F8C99",
         "CYCLE": "#F2B544", "CYCLE_TEXT": "#F2B544", "ON_CYCLE": "#0B1016",
         "SYNC": "#4FD1FF", "SYNC_TEXT": "#4FD1FF", "HOSTILE": "#FF7A85",
@@ -27,8 +28,9 @@ THEMES: dict[str, dict[str, str]] = {
     },
     # Mesmos papéis; tons escurecidos onde viram texto, para passar 4.5:1 no branco.
     "claro": {
-        "BG": "#EEF1F5", "PANEL": "#FFFFFF", "BORDER": "#D3DAE3", "TRACK": "#E3E8EE",
-        "BUTTON": "#F3F5F8", "BUTTON_BORDER": "#C5CFDA", "TEXT": "#1E2A36",
+        "BG": "#EEF1F5", "PANEL": "#FFFFFF", "BORDER": "#A9B5C3", "TRACK": "#E3E8EE",
+        "BUTTON": "#F3F5F8", "BUTTON_BORDER": "#738496", "CONTROL_BORDER": "#738496",
+        "TEXT": "#1E2A36",
         "TITLE": "#0F1B27", "TIME": "#0F1B27", "MUTED": "#566676", "LABEL": "#5F6F80",
         "CYCLE": "#E9A23B", "CYCLE_TEXT": "#8A5600", "ON_CYCLE": "#1E1300",
         "SYNC": "#0A84B8", "SYNC_TEXT": "#006C99", "HOSTILE": "#C2283A",
@@ -57,7 +59,8 @@ _BADGE_KEYS = {
 theme_name = DEFAULT_THEME
 ROLES: dict[str, str] = {}
 # Preenchidos por apply_theme (declarados para leitores e linters).
-BG = PANEL = BORDER = TRACK = BUTTON = BUTTON_BORDER = TEXT = TITLE = TIME = ""
+BG = PANEL = BORDER = TRACK = BUTTON = BUTTON_BORDER = CONTROL_BORDER = ""
+TEXT = TITLE = TIME = ""
 MUTED = LABEL = CYCLE = CYCLE_TEXT = ON_CYCLE = SYNC = SYNC_TEXT = HOSTILE = ""
 CONFIRMED = ESTIMATE = INTEL_BG = INTEL_BORDER = INTEL_TEXT = ""
 

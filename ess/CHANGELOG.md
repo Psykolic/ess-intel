@@ -6,6 +6,21 @@ Datas em UTC.
 ## [Não lançado]
 
 ### Adicionado
+- **Formulários legíveis nos temas claro e escuro (pedido do dono,
+  05/12/2026):** a paleta unificada ganhou `CONTROL_BORDER`, o contorno dos
+  controles interativos (>=3.0:1 contra `BG`, `PANEL` e `BUTTON`), e
+  `BORDER`/`BUTTON_BORDER` passaram a >=1.8:1 (separadores e caixas de grupo)
+  e >=3.0:1 (borda de botão) nos dois temas; `TEXT`, `TITLE`, `MUTED` e
+  `LABEL` seguem >=4.5:1, o texto desabilitado >=3.0:1 e o foco usa `SYNC`.
+  A folha da aba Intel embutida desenha campo, combo e spinbox (setas
+  próprias), checkbox/radio (caixa desmarcada, preenchimento e marca,
+  inclusive desabilitados e com foco), listas, tabelas e abas com o novo
+  contorno; Contas ESI (inclusive a confirmação de desconexão), escolha de
+  personagem e Dashboard usam o mesmo papel nos campos, linhas clicáveis,
+  tabelas e abas. Testes novos medem o
+  contraste dos papéis nos dois temas e, por captura offscreen, a caixa
+  desmarcada/marcada/desabilitada e as setas do spinbox. Mapa, cronômetro e
+  cores de destaque aprovadas não mudam.
 - **Botões de iniciar/pausar e reload no visual Ultra do cronômetro Qt
   (ESS-Intel 9.0):** o Ultra deixa de ser só tempo e ponto de confiança e
   ganha os mesmos botões dos outros visuais numa linha só: ▶/❚❚ (chama

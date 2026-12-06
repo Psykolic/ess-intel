@@ -5,11 +5,29 @@ from __future__ import annotations
 import time
 
 import shiboken6
+from PySide6.QtCore import QPoint, QRect
+from PySide6.QtGui import QColor
 from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QLabel, QMessageBox
 
 from ess_intel import esi_accounts as ea
+from ess_intel import palette as P
 
 ACCOUNTS = [{"character_id": 11, "name": "Alfa"}, {"character_id": 22, "name": "Beta"}]
+
+
+def _luminance(color: QColor) -> float:
+    def channel(value: int) -> float:
+        value /= 255
+        return value / 12.92 if value <= 0.03928 else ((value + 0.055) / 1.055) ** 2.4
+
+    return (0.2126 * channel(color.red()) + 0.7152 * channel(color.green())
+            + 0.0722 * channel(color.blue()))
+
+
+def _contrast(a: QColor, b: QColor) -> float:
+    high, low = sorted((_luminance(a), _luminance(b)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
 
 
 def wait_until(qapp, cond, timeout=3.0):
@@ -102,6 +120,32 @@ def test_disconnect_asks_and_forgets(qapp, monkeypatch):
     assert forgot == [22] and dlg.listing.count() == 1
     assert dlg.status.text().startswith("Credenciais locais removidas")
     dlg.close()
+
+
+def test_confirm_message_box_text_is_legible_in_dark_theme(qapp):
+    """A confirmação herda o tema do diálogo, não a paleta clara do app."""
+    P.apply_theme("escuro")
+    dlg, _ = dialog()
+    dlg.show()
+    box = QMessageBox(dlg)
+    box.setText("Excluir as credenciais locais de Alfa?")
+    box.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+    box.show()
+    qapp.processEvents()
+    QTest.qWait(50)
+    qapp.processEvents()
+    try:
+        label = next(label for label in box.findChildren(QLabel) if label.text())
+        rect = QRect(label.mapTo(box, QPoint(0, 0)), label.size())
+        image = box.grab().toImage()
+        background = QColor(P.BG)
+        best = max(_contrast(image.pixelColor(x, y), background)
+                   for y in range(rect.top(), rect.bottom() + 1)
+                   for x in range(rect.left(), rect.right() + 1))
+        assert best >= 4.5
+    finally:
+        box.close()
+        dlg.close()
 
 
 def test_closed_dialog_ignores_late_result(qapp, monkeypatch):

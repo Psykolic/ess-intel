@@ -30,6 +30,9 @@ PACKAGE_NAME = "ESS-Intel-preview"
 DATA_FILES = (
     REPO / "intel" / "eve_intel" / "db" / "schema.sql",
     REPO / "intel" / "eve_intel" / "ui" / "assets" / "check.svg",
+    REPO / "intel" / "eve_intel" / "ui" / "assets" / "check-on-accent.svg",
+    REPO / "intel" / "eve_intel" / "ui" / "assets" / "arrow-up.svg",
+    REPO / "intel" / "eve_intel" / "ui" / "assets" / "arrow-down.svg",
 )
 
 

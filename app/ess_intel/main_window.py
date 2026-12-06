@@ -55,10 +55,10 @@ def _intel_palette() -> QPalette:
         QPalette.ColorRole.PlaceholderText: P.MUTED,
         QPalette.ColorRole.Link: P.SYNC_TEXT,
         QPalette.ColorRole.LinkVisited: P.SYNC_TEXT,
-        QPalette.ColorRole.Light: P.BORDER,
+        QPalette.ColorRole.Light: P.CONTROL_BORDER,
         QPalette.ColorRole.Midlight: P.TRACK,
-        QPalette.ColorRole.Mid: P.BORDER,
-        QPalette.ColorRole.Dark: P.BORDER,
+        QPalette.ColorRole.Mid: P.CONTROL_BORDER,
+        QPalette.ColorRole.Dark: P.CONTROL_BORDER,
         QPalette.ColorRole.Shadow: P.BG,
     }
     for role, color in roles.items():
@@ -77,49 +77,114 @@ def _intel_qss() -> str:
     fundo e o texto básicos vêm daqui — inclusive dos viewports e do conteúdo
     das scroll areas (painel de detalhe, tabelas) e dos widgets que só nascem
     depois de a janela ser embutida, como o diálogo Configurar….
+
+    As setas de combo/spinbox e a marca da caixa de seleção são imagens
+    próprias: com folha de estilo o Qt para de desenhar as nativas.
     """
+    from eve_intel.ui.theme import ARROW_DOWN, ARROW_UP, CHECK_ON_ACCENT
+
+    control, focus = P.CONTROL_BORDER, P.SYNC
+    check, up, down = CHECK_ON_ACCENT.as_posix(), ARROW_UP.as_posix(), ARROW_DOWN.as_posix()
+    selected_text = P.BG if P.theme_name == "escuro" else "#FFFFFF"
     return (
         f"QMainWindow,QDialog{{background:{P.BG};}}"
         f"QWidget{{background:{P.BG};color:{P.TEXT};}}"
-        f"QLabel{{color:{P.TEXT};}}"
+        f"QLabel{{color:{P.TEXT};background:transparent;}}"
+        f"QLabel[hint=\"true\"]{{color:{P.MUTED};}}"
+        f"QLabel[warning=\"true\"]{{color:{P.ESTIMATE};}}"
         f"QPushButton{{background:{P.BUTTON};color:{P.TEXT};"
         f"border:1px solid {P.BUTTON_BORDER};border-radius:4px;padding:3px 8px;}}"
-        f"QPushButton:hover{{border-color:{P.SYNC};}}"
-        f"QPushButton:disabled{{color:{P.LABEL};}}"
+        f"QPushButton:hover,QPushButton:focus{{border-color:{focus};}}"
+        f"QPushButton:pressed,QPushButton:checked{{background:{P.TRACK};}}"
+        f"QPushButton:disabled{{color:{P.LABEL};border-color:{P.LABEL};}}"
         f"QGroupBox{{border:1px solid {P.BORDER};border-radius:4px;"
         f"margin-top:10px;padding-top:6px;}}"
         f"QGroupBox::title{{color:{P.TITLE};subcontrol-origin:margin;left:8px;"
         f"padding:0 3px;}}"
         f"QHeaderView::section{{background:{P.PANEL};color:{P.MUTED};border:0;"
-        f"border-bottom:1px solid {P.BORDER};padding:4px;font-weight:600;}}"
-        f"QTableView{{background:{P.PANEL};alternate-background-color:{P.TRACK};"
-        f"color:{P.TEXT};gridline-color:{P.BORDER};border:1px solid {P.BORDER};"
-        f"selection-background-color:{P.SYNC};}}"
+        f"border-right:1px solid {P.BORDER};border-bottom:1px solid {P.BORDER};"
+        f"padding:4px;font-weight:600;}}"
+        f"QTableView,QTableWidget{{background:{P.PANEL};"
+        f"alternate-background-color:{P.TRACK};color:{P.TEXT};"
+        f"gridline-color:{P.BORDER};border:1px solid {control};"
+        f"selection-background-color:{P.SYNC};selection-color:{selected_text};}}"
+        f"QTableView:focus,QTableWidget:focus,QListWidget:focus{{"
+        f"border-color:{focus};}}"
         f"QStatusBar{{background:{P.PANEL};color:{P.MUTED};"
         f"border-top:1px solid {P.BORDER};}}"
         f"QStatusBar QLabel{{color:{P.MUTED};}}"
         f"QSplitter::handle{{background:{P.BORDER};}}"
         f"QScrollArea{{background:transparent;}}"
-        # Controles nativos (combo, campos, abas, listas): o fundo/texto do
-        # QWidget acima já escurece; a borda e o painel mantêm o desenho.
+        f"QLineEdit,QPlainTextEdit,QTextEdit{{background:{P.PANEL};color:{P.TEXT};"
+        f"border:1px solid {control};border-radius:3px;padding:2px 4px;}}"
+        f"QLineEdit:focus,QPlainTextEdit:focus,QTextEdit:focus{{"
+        f"border-color:{focus};}}"
+        f"QLineEdit:disabled,QPlainTextEdit:disabled,QTextEdit:disabled{{"
+        f"color:{P.LABEL};border-color:{P.LABEL};}}"
         f"QComboBox{{background:{P.BUTTON};color:{P.TEXT};"
-        f"border:1px solid {P.BUTTON_BORDER};border-radius:4px;padding:2px 6px;}}"
+        f"border:1px solid {control};border-radius:4px;padding:2px 18px 2px 6px;}}"
+        f"QComboBox:hover,QComboBox:focus{{border-color:{focus};}}"
+        f"QComboBox:disabled{{color:{P.LABEL};border-color:{P.LABEL};}}"
+        f"QComboBox::drop-down{{subcontrol-origin:padding;"
+        f"subcontrol-position:top right;width:18px;"
+        f"border-left:1px solid {control};background:{P.BUTTON};"
+        f"border-top-right-radius:4px;border-bottom-right-radius:4px;}}"
+        f"QComboBox::down-arrow{{image:url(\"{down}\");width:10px;height:10px;}}"
         f"QComboBox QAbstractItemView{{background:{P.PANEL};color:{P.TEXT};"
-        f"selection-background-color:{P.SYNC};}}"
-        # Spinbox fica sem folha: com ela o Qt desenha as setas quase invisíveis.
-        # A paleta (Base/Text) colore o campo e as setas voltam ao estilo nativo.
-        f"QLineEdit{{background:{P.PANEL};color:{P.TEXT};"
-        f"border:1px solid {P.BORDER};border-radius:3px;}}"
+        f"border:1px solid {control};"
+        f"selection-background-color:{P.SYNC};selection-color:{selected_text};}}"
+        f"QAbstractSpinBox{{background:{P.PANEL};color:{P.TEXT};"
+        f"border:1px solid {control};border-radius:3px;padding:1px 4px;}}"
+        f"QAbstractSpinBox:hover,QAbstractSpinBox:focus{{border-color:{focus};}}"
+        f"QAbstractSpinBox:disabled{{color:{P.LABEL};border-color:{P.LABEL};}}"
+        f"QAbstractSpinBox::up-button{{subcontrol-origin:border;"
+        f"subcontrol-position:top right;width:16px;border-left:1px solid {control};"
+        f"background:{P.BUTTON};border-top-right-radius:3px;}}"
+        f"QAbstractSpinBox::down-button{{subcontrol-origin:border;"
+        f"subcontrol-position:bottom right;width:16px;border-left:1px solid {control};"
+        f"background:{P.BUTTON};border-bottom-right-radius:3px;}}"
+        f"QAbstractSpinBox::up-arrow{{image:url(\"{up}\");width:9px;height:9px;}}"
+        f"QAbstractSpinBox::down-arrow{{image:url(\"{down}\");width:9px;height:9px;}}"
+        f"QCheckBox,QRadioButton{{background:transparent;color:{P.TEXT};"
+        f"spacing:6px;padding:1px;border:1px solid transparent;"
+        f"border-radius:3px;}}"
+        f"QCheckBox:disabled,QRadioButton:disabled{{color:{P.LABEL};}}"
+        f"QCheckBox::indicator,QRadioButton::indicator{{width:13px;height:13px;"
+        f"border:1px solid {control};background:{P.PANEL};}}"
+        f"QCheckBox::indicator{{border-radius:2px;}}"
+        f"QRadioButton::indicator{{border-radius:7px;}}"
+        f"QCheckBox::indicator:hover,QRadioButton::indicator:hover{{"
+        f"border-color:{focus};}}"
+        f"QCheckBox::indicator:checked{{background:{P.SYNC};"
+        f"border-color:{P.SYNC};image:url(\"{check}\");}}"
+        f"QRadioButton::indicator:checked{{"
+        f"background:qradialgradient(cx:0.5,cy:0.5,radius:0.5,fx:0.5,fy:0.5,"
+        f"stop:0 {P.SYNC},stop:0.45 {P.SYNC},stop:0.55 {P.PANEL},stop:1 {P.PANEL});"
+        f"border-color:{P.SYNC};}}"
+        f"QCheckBox::indicator:disabled,QRadioButton::indicator:disabled{{"
+        f"border-color:{P.LABEL};background:{P.PANEL};}}"
+        f"QCheckBox::indicator:checked:disabled{{background:{P.LABEL};"
+        f"border-color:{P.LABEL};}}"
+        f"QRadioButton::indicator:checked:disabled{{"
+        f"background:qradialgradient(cx:0.5,cy:0.5,radius:0.5,fx:0.5,fy:0.5,"
+        f"stop:0 {P.LABEL},stop:0.45 {P.LABEL},stop:0.55 {P.PANEL},stop:1 {P.PANEL});"
+        f"border-color:{P.LABEL};}}"
+        f"QCheckBox::indicator:focus,QRadioButton::indicator:focus{{"
+        f"border:2px solid {focus};}}"
+        f"QCheckBox:focus,QRadioButton:focus{{border-color:{focus};}}"
         f"QListWidget{{background:{P.PANEL};color:{P.TEXT};"
-        f"border:1px solid {P.BORDER};}}"
+        f"border:1px solid {control};}}"
+        f"QListWidget::item:selected{{background:{P.SYNC};color:{selected_text};}}"
         f"QTabWidget::pane{{border:1px solid {P.BORDER};}}"
         f"QTabBar::tab{{background:{P.PANEL};color:{P.MUTED};"
-        f"border:1px solid {P.BORDER};padding:4px 10px;}}"
+        f"border:1px solid {control};padding:4px 10px;}}"
+        f"QTabBar::tab:hover{{color:{P.TEXT};border-color:{focus};}}"
         f"QTabBar::tab:selected{{background:{P.BG};color:{P.TITLE};"
-        f"border-bottom-color:{P.BG};}}"
+        f"border-color:{control};border-bottom-color:{P.BG};}}"
+        f"QTabBar::tab:disabled{{color:{P.LABEL};border-color:{P.LABEL};}}"
         f"QScrollBar:vertical{{background:{P.BG};width:10px;margin:0;}}"
         f"QScrollBar:horizontal{{background:{P.BG};height:10px;margin:0;}}"
-        f"QScrollBar::handle{{background:{P.BUTTON_BORDER};border-radius:4px;"
+        f"QScrollBar::handle{{background:{P.CONTROL_BORDER};border-radius:4px;"
         f"min-height:24px;min-width:24px;}}"
         f"QScrollBar::add-line,QScrollBar::sub-line{{width:0;height:0;}}"
         f"QScrollBar::add-page,QScrollBar::sub-page{{background:none;}}"
@@ -301,7 +366,8 @@ class MainWindow(QMainWindow):
         self.esi_btn.setFont(P.font(P.TEXT_FONT, 13, 600))
         self.esi_btn.setStyleSheet(
             f"QPushButton{{border-radius:6px;padding:0 12px;border:1px solid {P.BUTTON_BORDER};"
-            f"background:{P.BUTTON};color:{P.TEXT}}}QPushButton:hover{{border-color:{P.SYNC}}}")
+            f"background:{P.BUTTON};color:{P.TEXT}}}"
+            f"QPushButton:hover,QPushButton:focus{{border-color:{P.SYNC}}}")
         self.esi_btn.clicked.connect(self.open_esi_accounts)
         row.addWidget(self.esi_btn)
         return bar
@@ -315,6 +381,8 @@ class MainWindow(QMainWindow):
                 f"color:{P.TITLE if on else P.MUTED};"
                 f"border-bottom:2px solid {P.CYCLE if on else 'transparent'}}}"
                 f"QPushButton:hover{{color:{P.TEXT}}}"
+                f"QPushButton:focus{{color:{P.TITLE};"
+                f"border-bottom:2px solid {P.SYNC}}}"
                 f"QPushButton:disabled{{color:{P.LABEL}}}")
 
     def show_tab(self, key: str) -> None:
@@ -338,7 +406,8 @@ class MainWindow(QMainWindow):
         border = P.SYNC if on else P.BUTTON_BORDER
         color = P.TITLE if on else P.TEXT
         return (f"QPushButton{{border-radius:6px;padding:0 12px;border:1px solid {border};"
-                f"background:{P.BUTTON};color:{color}}}QPushButton:hover{{border-color:{P.SYNC}}}")
+                f"background:{P.BUTTON};color:{color}}}"
+                f"QPushButton:hover,QPushButton:focus{{border-color:{P.SYNC}}}")
 
     def _set_on_top(self, on: bool) -> None:
         """Liga/desliga o sempre no topo e guarda a escolha na config do ESS."""

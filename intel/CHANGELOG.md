@@ -5,6 +5,17 @@ Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 ## [Não lançado]
 
 ### Adicionado
+- **Formulários legíveis nos dois temas (pedido do dono, 05/12/2026):**
+  `ui/config_dialog.py` deixou de ter cores fixas de texto (`#8a9bb0` nos
+  rótulos de ajuda e `#e0a040` nos problemas): os rótulos usam as propriedades
+  `hint`/`warning`, pintadas pela folha do tema (no avulso, `DARK_QSS`; no
+  app conjunto, a folha do ESS-Intel), e a paleta ativa fornece o contraste.
+  Novos ícones próprios em `ui/assets/`: `check-on-accent.svg` (marca escura
+  sobre a caixa de seleção preenchida), `arrow-up.svg` e `arrow-down.svg`
+  (setas de spinbox/combo, que o Qt deixa de desenhar quando há folha de
+  estilo). Os três arquivos entram no pacote de prévia
+  (`app/tools/build_preview.py`) e no teste de empacotamento. Mapa,
+  cronômetro e cores de destaque não mudam.
 - **Rota destacada do mapa em caixas (tarefa 4/4):** novo
   `eve_intel/map/route.py` (Qt-free) calcula o menor caminho até o home com BFS
   sobre as arestas do layout, com empate determinístico pelo menor `system_id`

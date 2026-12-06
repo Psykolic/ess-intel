@@ -43,6 +43,8 @@ def test_runtime_data_files_are_in_the_package():
     arcs = _package_arcs()
     assert "intel/eve_intel/db/schema.sql" in arcs
     assert "intel/eve_intel/ui/assets/check.svg" in arcs
+    for icon in ("check-on-accent.svg", "arrow-up.svg", "arrow-down.svg"):
+        assert f"intel/eve_intel/ui/assets/{icon}" in arcs
 
 
 def test_every_runtime_data_file_is_included():

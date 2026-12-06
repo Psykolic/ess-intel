@@ -112,7 +112,8 @@ class ConfigDialog(QDialog):
 
         self.problems = QLabel("")
         self.problems.setWordWrap(True)
-        self.problems.setStyleSheet("color: #e0a040;")
+        # Cor vem do tema (QLabel[warning=...]): nada de hex fora da paleta.
+        self.problems.setProperty("warning", True)
         layout.addWidget(self.problems)
 
         buttons = QDialogButtonBox(
@@ -467,7 +468,9 @@ class ConfigDialog(QDialog):
 def _hint(text: str) -> QLabel:
     label = QLabel(text)
     label.setWordWrap(True)
-    label.setStyleSheet("color: #8a9bb0;")   # legível nos dois temas
+    # Cor de ajuda vem do tema (QLabel[hint=...]); a paleta padrão também cobre
+    # o avulso, onde não há folha de estilo compartilhada.
+    label.setProperty("hint", True)
     return label
 
 

@@ -429,7 +429,8 @@ class DashboardPage(QtScheduleMixin, QWidget):
         for col in range(1, len(COLUMNS)):
             header.setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
         self.table.setStyleSheet(
-            f"QTableWidget{{background:{P.PANEL};color:{P.TEXT};border:0;font-size:13px}}"
+            f"QTableWidget{{background:{P.PANEL};color:{P.TEXT};"
+            f"border:1px solid {P.CONTROL_BORDER};font-size:13px}}"
             f"QHeaderView::section{{background:{P.PANEL};color:{P.MUTED};border:0;"
             f"border-bottom:1px solid {P.BORDER};padding:6px;font-weight:600}}"
             f"QTableWidget::item{{border-bottom:1px solid {P.TRACK};padding:4px}}")
@@ -498,12 +499,12 @@ class DashboardPage(QtScheduleMixin, QWidget):
             f"QTabWidget::pane{{background:{P.PANEL};border:1px solid {P.BORDER};"
             f"border-radius:6px;top:-1px}}"
             f"QTabBar::tab{{background:{P.PANEL};color:{P.MUTED};"
-            f"border:1px solid {P.BORDER};border-bottom:0;"
+            f"border:1px solid {P.CONTROL_BORDER};border-bottom:0;"
             f"border-top-left-radius:6px;border-top-right-radius:6px;"
             f"padding:6px 14px;margin-right:2px}}"
             f"QTabBar::tab:selected{{background:{P.BUTTON};color:{P.TITLE};"
             f"border-bottom:2px solid {P.CYCLE}}}"
-            f"QTabBar::tab:hover{{color:{P.TEXT}}}")
+            f"QTabBar::tab:hover{{color:{P.TEXT};border-color:{P.SYNC}}}")
 
     def _section(self, title: str) -> tuple[QFrame, QVBoxLayout]:
         frame = QFrame()
@@ -570,6 +571,7 @@ class DashboardPage(QtScheduleMixin, QWidget):
         btn.setStyleSheet(
             f"QPushButton{{border-radius:6px;padding:0 12px;border:1px solid {P.BUTTON_BORDER};"
             f"background:transparent;color:{color}}}"
+            f"QPushButton:hover,QPushButton:focus{{border-color:{P.SYNC}}}"
             f"QPushButton:checked{{background:{P.BUTTON};border-color:{P.SYNC};"
             f"color:{checked}}}")
         if error:
@@ -589,7 +591,7 @@ class DashboardPage(QtScheduleMixin, QWidget):
         btn.setStyleSheet(
             f"QPushButton{{border-radius:6px;padding:0 12px;border:1px dashed {P.BUTTON_BORDER};"
             f"background:transparent;color:{P.SYNC_TEXT}}}"
-            f"QPushButton:hover{{border-color:{P.SYNC}}}")
+            f"QPushButton:hover,QPushButton:focus{{border-color:{P.SYNC}}}")
         btn.clicked.connect(lambda _checked=False: self.add_member_requested.emit())
         return btn
 
@@ -726,11 +728,12 @@ class DashboardPage(QtScheduleMixin, QWidget):
                 f"border:1px solid {P.BUTTON_BORDER};"
                 f"background:{P.BUTTON if on else 'transparent'};"
                 f"color:{P.TITLE if on else P.MUTED}}}"
-                f"QPushButton:hover{{border-color:{P.SYNC}}}")
+                f"QPushButton:hover,QPushButton:focus{{border-color:{P.SYNC}}}")
         for btn in (self.copy_btn, self.export_btn, self.refresh_btn):
             btn.setStyleSheet(
                 f"QPushButton{{border-radius:6px;padding:0 14px;border:1px solid {P.BUTTON_BORDER};"
-                f"background:{P.BUTTON};color:{P.TEXT}}}QPushButton:hover{{border-color:{P.SYNC}}}")
+                f"background:{P.BUTTON};color:{P.TEXT}}}"
+                f"QPushButton:hover,QPushButton:focus{{border-color:{P.SYNC}}}")
 
     # --- dados ------------------------------------------------------------
     def set_period(self, hours: int) -> None:

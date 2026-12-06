@@ -296,6 +296,28 @@ def _background(image, widget, host) -> QColor:
     return _dominant_color(image, _rect_in(widget, host))
 
 
+def _max_contrast_in(image, rect: QRect, background: QColor) -> float:
+    """Maior contraste de um pixel da área contra o fundo informado."""
+    best = 1.0
+    for y in range(rect.top(), rect.bottom() + 1):
+        for x in range(rect.left(), rect.right() + 1):
+            best = max(best, _contrast(image.pixelColor(x, y), background))
+    return best
+
+
+def _has_color_near(image, rect: QRect, color: str, tolerance: int = 24) -> bool:
+    """Existe pixel da área próximo da cor (borda de foco, por exemplo)?"""
+    target = QColor(color)
+    for y in range(rect.top(), rect.bottom() + 1):
+        for x in range(rect.left(), rect.right() + 1):
+            pixel = image.pixelColor(x, y)
+            if (abs(pixel.red() - target.red()) <= tolerance
+                    and abs(pixel.green() - target.green()) <= tolerance
+                    and abs(pixel.blue() - target.blue()) <= tolerance):
+                return True
+    return False
+
+
 def _assert_dark(image, widget, host, what: str) -> QColor:
     color = _background(image, widget, host)
     assert color.value() <= 80, f"{what}: fundo {color.name()} deveria ser escuro"
@@ -388,6 +410,58 @@ def test_config_spin_and_mode_combo_arrows_are_visible_in_both_themes(qapp, inte
                 qapp.processEvents()
                 shot = dialog.grab().toImage()
                 assert _arrow_rows(shot, dialog.mode_combo, dialog) >= 2
+            finally:
+                dialog.close()
+                qapp.processEvents()
+    finally:
+        window.shutdown()
+
+
+def test_config_checkbox_indicator_is_visible_in_both_themes(qapp, intel):
+    """Caixa desmarcada, marcada, desabilitada e com foco: pixels != fundo."""
+    instance, _home, _logs = intel
+    _wait_live(qapp, instance)
+    window = MainWindow(collect=_collect, intel_service=instance,
+                        intel_source=instance.source)
+    try:
+        window.resize(1240, 860)
+        window.open()
+        assert wait_until(qapp, lambda: window.dashboard.last is not None)
+        for theme in ("escuro", "claro"):
+            P.apply_theme(theme)
+            window.apply_theme()
+            QTest.qWait(100)
+            qapp.processEvents()
+            dialog = instance.window.open_config_dialog(exec_dialog=False)
+            dialog.show()
+            try:
+                dialog.tabs.setCurrentIndex(2)      # Mapa: caixas de seleção
+                check = dialog.motion_check
+                check.setChecked(False)
+                for state in ("desmarcado", "marcado", "desabilitado"):
+                    check.setEnabled(state != "desabilitado")
+                    check.setChecked(state == "marcado")
+                    qapp.processEvents()
+                    QTest.qWait(50)
+                    qapp.processEvents()
+                    shot = dialog.grab().toImage()
+                    rect = _rect_in(check, dialog)
+                    side = min(16, rect.height())
+                    indicator = QRect(rect.left() + 1,
+                                      rect.top() + max(0, (rect.height() - side) // 2),
+                                      side, side)
+                    background = _background(shot, dialog, dialog)
+                    assert _max_contrast_in(shot, indicator, background) >= 3.0, (
+                        theme, state)
+                # Foco de teclado: a borda de destaque aparece na caixa.
+                check.setEnabled(True)
+                check.setChecked(False)
+                check.setFocus(Qt.FocusReason.TabFocusReason)
+                qapp.processEvents()
+                QTest.qWait(50)
+                qapp.processEvents()
+                shot = dialog.grab().toImage()
+                assert _has_color_near(shot, _rect_in(check, dialog), P.SYNC), theme
             finally:
                 dialog.close()
                 qapp.processEvents()

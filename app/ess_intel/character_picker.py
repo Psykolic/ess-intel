@@ -84,7 +84,7 @@ class _CharacterRow(QFrame):
 
     def set_selected(self, selected: bool) -> None:
         background = P.BUTTON if selected else P.PANEL
-        border = P.SYNC if selected else P.BORDER
+        border = P.SYNC if selected else P.CONTROL_BORDER
         self.setStyleSheet(
             f"#characterRow{{background:{background};border:1px solid {border};"
             f"border-radius:8px}}"
@@ -212,12 +212,15 @@ class CharacterPicker(QtScheduleMixin, QWidget):
             f"QLabel{{color:{P.TEXT};background:transparent}}"
             f"QPushButton#refresh{{background:{P.BUTTON};color:{P.TEXT};"
             f"border:1px solid {P.BUTTON_BORDER};border-radius:6px;padding:0 12px}}"
-            f"QPushButton#refresh:hover{{border-color:{P.SYNC}}}"
+            f"QPushButton#refresh:hover,QPushButton#refresh:focus{{"
+            f"border-color:{P.SYNC}}}"
             f"QPushButton#manual{{background:transparent;color:{P.SYNC_TEXT};"
             f"border:1px solid {P.BUTTON_BORDER};border-radius:6px;padding:0 12px}}"
-            f"QPushButton#manual:hover{{border-color:{P.SYNC}}}"
+            f"QPushButton#manual:hover,QPushButton#manual:focus{{"
+            f"border-color:{P.SYNC}}}"
             f"QPushButton#start{{background:{P.CYCLE};color:{P.ON_CYCLE};"
             f"border:0;border-radius:6px;padding:0 18px}}"
+            f"QPushButton#start:focus{{border:1px solid {P.ON_CYCLE}}}"
             f"QPushButton#start:disabled{{background:{P.BUTTON};color:{P.LABEL};"
             f"border:1px solid {P.BUTTON_BORDER}}}")
 

@@ -118,10 +118,18 @@ QToolTip {
     border: 1px solid #4fd1ff;
     padding: 4px;
 }
+QLabel[hint="true"] { color: #8facc4; }
+QLabel[warning="true"] { color: #e6b455; }
 """
 
 
 CHECK_ICON = Path(__file__).with_name("assets") / "check.svg"
+# Marca escura para a caixa preenchida (a de ``CHECK_ICON`` é ciano e some no
+# preenchimento ciano do tema do ESS-Intel); setas próprias porque a folha de
+# estilo do Qt não desenha as nativas.
+CHECK_ON_ACCENT = Path(__file__).with_name("assets") / "check-on-accent.svg"
+ARROW_UP = Path(__file__).with_name("assets") / "arrow-up.svg"
+ARROW_DOWN = Path(__file__).with_name("assets") / "arrow-down.svg"
 
 
 def _indicator_qss() -> str:

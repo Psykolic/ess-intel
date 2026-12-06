@@ -23,6 +23,23 @@ def contrast(a: str, b: str) -> float:
 
 
 @pytest.mark.parametrize("name", sorted(P.THEMES))
+def test_control_borders_separators_and_text_pass_wcag(name):
+    """Metas do dono: contorno de controle 3:1, separador 1.8:1, texto 4.5:1."""
+    c = P.THEMES[name]
+    for surface in ("BG", "PANEL", "BUTTON"):
+        bg = c[surface]
+        for role in ("CONTROL_BORDER", "BUTTON_BORDER", "SYNC"):
+            assert contrast(c[role], bg) >= 3.0, (name, role, surface)
+        assert contrast(c["BORDER"], bg) >= 1.8, (name, "BORDER", surface)
+        for role in ("TEXT", "TITLE", "MUTED", "LABEL"):
+            assert contrast(c[role], bg) >= 4.5, (name, role, surface)
+        # Desabilitado continua legível (3:1) e diferente do texto habilitado.
+        assert contrast(c["LABEL"], bg) >= 3.0, (name, "LABEL", surface)
+    assert c["LABEL"] != c["TEXT"]
+    assert contrast(c["LABEL"], c["TEXT"]) >= 1.5, name
+
+
+@pytest.mark.parametrize("name", sorted(P.THEMES))
 def test_text_colors_pass_aa_on_their_background(name):
     c = P.THEMES[name]
     for key in ("TEXT", "TITLE", "TIME", "MUTED", "CYCLE_TEXT", "SYNC_TEXT", "HOSTILE",
