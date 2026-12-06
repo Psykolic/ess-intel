@@ -16,7 +16,7 @@ Sem PySide6 este módulo não importa (a janela é opcional no app).
 from __future__ import annotations
 
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt, Signal
-from PySide6.QtGui import QColor, QFont
+from PySide6.QtGui import QColor, QFont, QFontMetrics
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QHeaderView,
@@ -192,10 +192,20 @@ class FeedWidget(QWidget):
         self.table.horizontalHeader().setSectionResizeMode(
             2, QHeaderView.ResizeMode.Stretch
         )
-        for column in (0, 3, 4):
+        for column in (0, 4):
             self.table.horizontalHeader().setSectionResizeMode(
                 column, QHeaderView.ResizeMode.ResizeToContents
             )
+        # Idade: largura fixa para o maior texto ("23 h 59"), senão a coluna
+        # encolhe para os valores visíveis e "35 min" vira "35 ...".
+        metrics = QFontMetrics(self.table.font())
+        self.table.horizontalHeader().setSectionResizeMode(
+            3, QHeaderView.ResizeMode.Fixed
+        )
+        self.table.setColumnWidth(
+            3, max(metrics.horizontalAdvance("23 h 59"),
+                   metrics.horizontalAdvance("Idade")) + 16
+        )
         self.table.doubleClicked.connect(self._on_double_click)
         self.table.clicked.connect(self._on_clicked)
         layout.addWidget(self.table)

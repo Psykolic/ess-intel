@@ -35,6 +35,7 @@ from ..logs.discover import eve_clock_now
 from ..logs.watcher import ChatlogWatcher
 from ..utils.logging import get_logger
 from .alerts import AlertPlan, AlertPolicy
+from .parser import parse_chat_line
 from .pilot_log import EventTiming
 from .processor import IntelProcessor
 from .vocabulary import Vocabulary
@@ -43,9 +44,11 @@ log = get_logger("intel.live")
 
 STATE_OK = "ok"
 STATE_NO_FOLDER = "sem-pasta"
+STATE_NO_SDE = "sem-sde"
 STATE_ERROR = "erro"
 
 BRIDGE_HEARTBEAT_SECONDS = 10.0
+SUMMARY_INTERVAL_SECONDS = 300.0
 
 
 @dataclass
@@ -55,6 +58,9 @@ class LiveRound:
     state: str = STATE_OK
     folder: str | None = None
     files: int = 0
+    file_names: tuple[str, ...] = ()
+    channels: tuple[str, ...] = ()
+    last_line_at: datetime | None = None
     lines: int = 0
     events_new: int = 0
     alerts: list[tuple[int, AlertPlan]] = field(default_factory=list)
@@ -73,9 +79,22 @@ class LiveRound:
         if self.state == STATE_NO_FOLDER:
             where = f" ({self.folder})" if self.folder else ""
             return f"ao vivo: pasta de chatlogs não encontrada{where} — configure em Canais"
+        if self.state == STATE_NO_SDE:
+            return "ao vivo: SDE não importado — chatlogs lidos, sem sistemas"
         if self.state == STATE_ERROR:
             return f"ao vivo: erro — {self.errors[-1] if self.errors else 'desconhecido'}"
         return f"ao vivo: seguindo {self.files} arquivo(s) com escrita recente"
+
+    @property
+    def short_state_text(self) -> str:
+        """Estado em poucas palavras (a linha do rodapé da aba Intel)."""
+        if self.state == STATE_NO_FOLDER:
+            return "ao vivo: pasta não encontrada"
+        if self.state == STATE_NO_SDE:
+            return "ao vivo: sem SDE"
+        if self.state == STATE_ERROR:
+            return "ao vivo: erro"
+        return "ao vivo"
 
 
 class LivePipeline:
@@ -119,6 +138,12 @@ class LivePipeline:
         self._last_bridge_write: float | None = None
         self._bridge: dict | None = None
         self._dirty = True   # processor precisa ser (re)montado
+        self._last_line_at: datetime | None = None
+        self._logged_watch: tuple | None = None
+        self._summary_at: float | None = None
+        self._summary_baseline: dict[str, int] | None = None
+        # deltas dos processors anteriores (prefs trocadas no meio da janela)
+        self._summary_carry = _zero_counts()
 
     # ------------------------------------------------------------------ #
     # Configuração                                                        #
@@ -130,6 +155,8 @@ class LivePipeline:
         old_channels = list(self._prefs.channels)
         self._prefs = copy.deepcopy(prefs)
         self._dirty = True
+        # A janela do resumo continua aberta: quem troca o processor
+        # (`_ensure_processor`) acumula o que ele contou antes de recriar.
         if prefs.log_folder != old_folder or list(prefs.channels) != old_channels:
             self._watcher = None
             self._folder = None
@@ -149,6 +176,9 @@ class LivePipeline:
 
     def _ensure_processor(self, conn: sqlite3.Connection) -> IntelProcessor:
         if self._processor is None or self._dirty:
+            # O processor novo zera os contadores; o que o anterior contou
+            # desde o último marco vai para o acumulado (o prazo não reinicia).
+            self._carry_summary_delta()
             self._processor = IntelProcessor(
                 conn,
                 vocabulary=self._vocabulary_loader(self._prefs),
@@ -158,6 +188,7 @@ class LivePipeline:
                 on_alert=lambda event_id, plan: self._pending_alerts.append((event_id, plan)),
             )
             self._dirty = False
+            self._summary_baseline = _stats_snapshot(self._processor)
         return self._processor
 
     # ------------------------------------------------------------------ #
@@ -169,9 +200,14 @@ class LivePipeline:
         self._round_errors = []
         self._timings = []
         self._ignored = []
+        processor = None
         try:
             conn = self._ensure_connection()
             processor = self._ensure_processor(conn)
+            # A janela do resumo abre ANTES de ler: as linhas da primeira
+            # rodada entram no delta dos primeiros 5 min.
+            self._open_summary_window(processor)
+            has_sde = bool(getattr(processor.resolver, "is_ready", True))
             folder = self._resolve_folder()
             if folder is None or not folder.is_dir():
                 self._watcher = None
@@ -185,10 +221,17 @@ class LivePipeline:
 
                 before_events = processor.stats.events_new
                 emitted = self._watcher.poll_once()
+                paths = self._watcher.active_paths()
+                state = STATE_ERROR if self._round_errors else (
+                    STATE_OK if has_sde else STATE_NO_SDE
+                )
                 result = LiveRound(
-                    state=STATE_ERROR if self._round_errors else STATE_OK,
+                    state=state,
                     folder=str(folder),
-                    files=len(self._watcher.active_paths()),
+                    files=len(paths),
+                    file_names=tuple(path.name for path in paths),
+                    channels=tuple(self._watcher.active_channels()),
+                    last_line_at=self._last_line_at,
                     lines=len(emitted),
                     events_new=processor.stats.events_new - before_events,
                     alerts=list(self._pending_alerts),
@@ -202,9 +245,77 @@ class LivePipeline:
             result = LiveRound(state=STATE_ERROR, folder=str(self._folder or ""),
                                alerts=list(self._pending_alerts),
                                errors=list(self._round_errors))
+        self._log_watch_state(result)
+        if processor is not None:
+            self._maybe_log_summary(processor)
         self._write_bridge_if_due()
         result.bridge = self._bridge
         return result
+
+    def _log_watch_state(self, result: LiveRound) -> None:
+        """Uma linha INFO por mudança: pasta, arquivos e canais seguidos."""
+        signature = (
+            result.state,
+            result.folder,
+            result.file_names,
+            result.channels,
+        )
+        if signature == self._logged_watch:
+            return
+        self._logged_watch = signature
+        if result.state == STATE_NO_FOLDER:
+            where = result.folder or "não configurada"
+            log.info("ao vivo: pasta de chatlogs não encontrada (%s)", where)
+            return
+        log.info(
+            "ao vivo: pasta %s; seguindo %d arquivo(s) [%s]; canais [%s]",
+            result.folder or "?",
+            len(result.file_names),
+            ", ".join(result.file_names) or "—",
+            ", ".join(result.channels) or "—",
+        )
+
+    def _open_summary_window(self, processor: IntelProcessor) -> None:
+        """Marca o início do resumo antes da leitura (a 1ª rodada conta)."""
+        if self._summary_at is None:
+            self._summary_at = self._clock()
+        if self._summary_baseline is None:
+            self._summary_baseline = _stats_snapshot(processor)
+
+    def _carry_summary_delta(self) -> None:
+        """Guarda no acumulado o que o processor atual contou desde o marco."""
+        if self._processor is None or self._summary_baseline is None:
+            return
+        current = _stats_snapshot(self._processor)
+        for key, value in current.items():
+            self._summary_carry[key] += value - self._summary_baseline.get(key, 0)
+        self._summary_baseline = current
+
+    def _maybe_log_summary(self, processor: IntelProcessor) -> None:
+        """Resumo dos contadores a cada 5 min (nada de conteúdo de chat)."""
+        if self._summary_at is None or self._summary_baseline is None:
+            return   # `_open_summary_window` já abriu antes da leitura
+        now = self._clock()
+        if now - self._summary_at < SUMMARY_INTERVAL_SECONDS:
+            return
+        current = _stats_snapshot(processor)
+        delta = {
+            key: self._summary_carry.get(key, 0)
+            + current[key] - self._summary_baseline.get(key, 0)
+            for key in current
+        }
+        log.info(
+            "ao vivo: resumo de 5 min — %d linha(s) lida(s), %d mensagem(ns), "
+            "%d sem sistema, %d de outro canal, %d sem SDE",
+            delta["lines"],
+            delta["messages"],
+            delta["noise"],
+            delta["other_channel"],
+            delta["sde_missing"],
+        )
+        self._summary_at = now
+        self._summary_baseline = current
+        self._summary_carry = _zero_counts()
 
     def _write_bridge_if_due(self) -> None:
         """Alerta novo ou heartbeat de 10 s: remonta a ponte sem quebrar a rodada.
@@ -252,6 +363,9 @@ class LivePipeline:
     def _consume(self, line) -> None:
         """Uma linha: processa e anota o que o piloto mede (tempo, ignoradas)."""
         processor = self._processor
+        message = parse_chat_line(line.text)
+        if message is not None and message.eve_time is not None:
+            self._last_line_at = message.eve_time
         messages, noise = processor.stats.messages, processor.stats.noise
         result = processor.process_line(line)
         if result is not None and result.new_event:
@@ -294,6 +408,27 @@ def _mtime(path: Path) -> float | None:
         return None
 
 
+def _zero_counts() -> dict[str, int]:
+    return {
+        "lines": 0,
+        "messages": 0,
+        "noise": 0,
+        "other_channel": 0,
+        "sde_missing": 0,
+    }
+
+
+def _stats_snapshot(processor: IntelProcessor) -> dict[str, int]:
+    stats = processor.stats
+    return {
+        "lines": stats.lines_seen,
+        "messages": stats.messages,
+        "noise": stats.noise,
+        "other_channel": stats.other_channel,
+        "sde_missing": stats.sde_missing,
+    }
+
+
 def _load_vocabulary(prefs: Preferences) -> Vocabulary:
     from ..utils import vocabulary_path
 
@@ -302,9 +437,11 @@ def _load_vocabulary(prefs: Preferences) -> Vocabulary:
 
 __all__ = [
     "BRIDGE_HEARTBEAT_SECONDS",
+    "SUMMARY_INTERVAL_SECONDS",
     "LivePipeline",
     "LiveRound",
     "STATE_ERROR",
     "STATE_NO_FOLDER",
+    "STATE_NO_SDE",
     "STATE_OK",
 ]

@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from ..intel.models import DIRECTION, SIGHTING
+from ..logs.discover import eve_clock_now
 
 # classes que representam presença reportada (destacam o nó no mapa)
 PULSE_CLASSES = (SIGHTING, DIRECTION)
@@ -54,7 +55,7 @@ def feed_rows(
 ) -> list[FeedRow]:
     """Linhas do feed, da mais recente para a mais antiga."""
     rows = _feed_event_rows(conn, limit)
-    reference = _naive(now or datetime.now())
+    reference = _naive(now or eve_clock_now())
 
     feed: list[FeedRow] = []
     for row in rows:

@@ -340,11 +340,10 @@ def _sde_summary(conn) -> dict[str, str] | None:
 
 def _cmd_scan_logs(conn, argument: str, prefs) -> int:
     """Relata os chatlogs da pasta (sem tocar no banco)."""
-    from datetime import datetime
-
     from .logs.discover import (
         default_chatlogs_dir,
         describe_file,
+        eve_clock_now,
         iter_log_files,
     )
 
@@ -360,7 +359,7 @@ def _cmd_scan_logs(conn, argument: str, prefs) -> int:
         print(f"erro: pasta nao encontrada: {target}", file=sys.stderr)
         return EXIT_NOT_FOUND
 
-    now = datetime.now()
+    now = eve_clock_now()
     known = {row["path"]: row for row in conn.execute("SELECT * FROM log_files")}
 
     print(f"pasta: {target}")

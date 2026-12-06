@@ -20,6 +20,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 
+from ..logs.discover import eve_clock_now
 from .models import CLEAR, DIRECTION, SIGHTING
 
 
@@ -63,7 +64,7 @@ def system_states(
     Cada menção precisa de `system_id`, `class` e `occurrence_at` (ou
     `occurrence_at` já como datetime). Perguntas não alteram estado.
     """
-    reference = _naive(now or datetime.now())
+    reference = _naive(now or eve_clock_now())
 
     sightings: dict[int, datetime] = {}
     clears: dict[int, datetime] = {}

@@ -12,16 +12,18 @@ from datetime import datetime
 import pytest
 import shiboken6
 from PySide6.QtCore import QPoint, QRect, Qt
-from PySide6.QtGui import QColor, QPalette
+from PySide6.QtGui import QColor, QFontMetrics, QPalette
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QLabel
 from test_intel_service import (
     _append,
+    _header,
     _iso_z,
     _prepare,
     _wait_live,
     wait_until,
 )
+from tests.chatlog_factories import build_chatlog
 
 from ess_intel import palette as P
 from ess_intel.intel_service import IntelService
@@ -202,6 +204,128 @@ def test_intel_tab_fits_the_800px_window_in_both_tabs(qapp, intel):
         assert _overflowing(window) == []
     finally:
         window.shutdown()
+
+
+def test_intel_tab_shows_the_live_status_line_in_800_and_1200(qapp, intel):
+    instance, _home, logs = intel
+    _wait_live(qapp, instance)
+    window = MainWindow(collect=_collect, intel_service=instance,
+                        intel_source=instance.source)
+    try:
+        window.resize(800, 700)
+        window.open()
+        assert wait_until(qapp, lambda: window.dashboard.last is not None)
+        window.tabs["intel"].click()
+        # Timestamp fixo: o rodapé tem de mostrar exatamente este HH:MM EVE
+        # (e a data/hora completa no tooltip), não só a palavra "chat".
+        chat_at = datetime(2026, 11, 26, 18, 42, 7)
+        line = (
+            f"[ {chat_at:%Y.%m.%d %H:%M:%S} ] Killer > Dois +3 neuts\n"
+        ).encode("utf-16-le")
+        with open(logs / "NEO Intel_20261126130000.txt", "ab") as handle:
+            handle.write(line)
+        assert wait_until(
+            qapp, lambda: "último chat 18:42 EVE" in instance.window.live_status.text()
+        )
+        # 1200 -> 800 de volta: o texto longo não pode fixar a largura mínima.
+        for width in (800, 1200, 800):
+            window.resize(width, 700)
+            QTest.qWait(100)
+            qapp.processEvents()
+            assert window.width() == width             # largura real, não só pedida
+            label = instance.window.live_status
+            assert label.isVisibleTo(window)
+            assert label.width() > 0
+            text = label.text()
+            assert "ao vivo" in text
+            assert "arquivo(s)" in text
+            assert "último chat 18:42 EVE" in text
+            assert logs.name in text                 # pasta elidida, base legível
+            metrics = QFontMetrics(label.font())
+            assert metrics.horizontalAdvance(text) <= label.contentsRect().width()
+            tooltip = label.toolTip()
+            assert instance.window._live_round.folder in tooltip
+            assert "chatlogs" in tooltip
+            assert "última linha de chat: 2026.11.26 18:42:07 EVE" in tooltip
+    finally:
+        window.shutdown()
+
+
+def test_intel_footer_fits_with_a_missing_or_long_folder(qapp, tmp_path, monkeypatch):
+    home, _logs = _prepare(tmp_path, monkeypatch)
+    long_missing = tmp_path / ("pasta-que-nao-existe-" + "x" * 80) / "Chatlogs"
+    instance = IntelService(data_dir_resolver=lambda: home,
+                            folder_resolver=lambda: long_missing)
+    window = MainWindow(collect=_collect, intel_service=instance,
+                        intel_source=instance.source)
+    try:
+        window.resize(800, 700)
+        window.open()
+        assert wait_until(
+            qapp, lambda: instance.window is not None
+            and instance.window._live_round is not None
+        )
+        window.tabs["intel"].click()
+        # O caminho longo cabe em 1200; voltar a 800 tem de encolher o rótulo,
+        # não esconder ele nem manter a largura mínima do texto anterior.
+        for width in (800, 1200, 800):
+            window.resize(width, 700)
+            QTest.qWait(100)
+            qapp.processEvents()
+            assert window.width() == width             # largura real, não só pedida
+            label = instance.window.live_status
+            assert label.isVisibleTo(window)
+            assert label.width() > 0
+            text = label.text()
+            assert text.startswith("ao vivo: pasta não encontrada")
+            assert "0 arquivo(s)" in text            # contagem zero visível
+            assert "Chatlogs" in text                # caminho elidido, fim legível
+            metrics = QFontMetrics(label.font())
+            assert metrics.horizontalAdvance(text) <= label.contentsRect().width()
+            assert f"pasta: {long_missing}" in label.toolTip()
+            assert "pasta de chatlogs não encontrada" in label.toolTip()
+    finally:
+        window.shutdown()
+        instance.shutdown()
+
+
+def test_intel_footer_fits_with_a_long_existing_folder(qapp, tmp_path, monkeypatch):
+    home, _logs = _prepare(tmp_path, monkeypatch)
+    long_dir = tmp_path / ("chatlogs-" + "y" * 90) / "Chatlogs"
+    long_dir.mkdir(parents=True)
+    build_chatlog(long_dir / "NEO Intel_20261126130000.txt",
+                  header=_header("2026.11.26 13:00:00"), lines=[])
+    instance = IntelService(data_dir_resolver=lambda: home,
+                            folder_resolver=lambda: long_dir)
+    window = MainWindow(collect=_collect, intel_service=instance,
+                        intel_source=instance.source)
+    try:
+        window.resize(800, 700)
+        window.open()
+        assert wait_until(
+            qapp, lambda: instance.window is not None
+            and instance.window._live_round is not None
+            and instance.window._live_round.files == 1
+        )
+        window.tabs["intel"].click()
+        # Mesmo caminho longo, agora existente: 1200 -> 800 continua cabendo.
+        for width in (800, 1200, 800):
+            window.resize(width, 700)
+            QTest.qWait(100)
+            qapp.processEvents()
+            assert window.width() == width             # largura real, não só pedida
+            label = instance.window.live_status
+            assert label.isVisibleTo(window)
+            assert label.width() > 0
+            text = label.text()
+            assert "1 arquivo(s)" in text
+            assert "Chatlogs" in text                # fim do caminho preservado
+            metrics = QFontMetrics(label.font())
+            assert metrics.horizontalAdvance(text) <= label.contentsRect().width()
+            assert str(long_dir) in label.toolTip()
+    finally:
+        window.shutdown()
+        instance.shutdown()
 
 
 def test_f5_refreshes_only_the_visible_dashboard(qapp, intel):

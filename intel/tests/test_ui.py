@@ -128,6 +128,13 @@ class MainWindowTest(unittest.TestCase):
         self.assertIn("7RM-N0", self.window.windowTitle())
         self.assertIn("3–5", self.window.windowTitle())
 
+    def test_age_column_fits_the_longest_text(self) -> None:
+        from PySide6.QtGui import QFontMetrics
+
+        table = self.window.feed.table
+        needed = QFontMetrics(table.font()).horizontalAdvance("23 h 59")
+        self.assertGreaterEqual(table.columnWidth(3), needed)
+
 
 @unittest.skipUnless(HAS_QT, "PySide6 ausente")
 class MainWindowWithoutSdeTest(unittest.TestCase):

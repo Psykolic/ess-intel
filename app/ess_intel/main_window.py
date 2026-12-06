@@ -17,7 +17,6 @@ from PySide6.QtWidgets import (
     QLabel,
     QMainWindow,
     QPushButton,
-    QSizePolicy,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -284,13 +283,14 @@ class MainWindow(QMainWindow):
         window.setPalette(_intel_palette())
         status = window.statusBar() if hasattr(window, "statusBar") else None
         if status is not None:
-            # A linha de fontes é longa: no avulso sobra espaço, na aba de 800 px
-            # ela precisa encolher (o texto completo continua no rodapé do avulso).
             status.setSizeGripEnabled(False)
-            for label in status.findChildren(QLabel):
-                label.setMinimumWidth(0)
-                label.setSizePolicy(QSizePolicy.Policy.Ignored,
-                                    QSizePolicy.Policy.Preferred)
+            # A lista longa de fontes não cabe na aba de 800 px e, encolhida
+            # pelo QSizePolicy.Ignored, sumia inteira. A janela do intel já tem
+            # uma linha curta (`live_status`, com o texto completo no tooltip);
+            # a lista completa fica só no intel avulso.
+            sde_status = getattr(window, "sde_status", None)
+            if sde_status is not None:
+                sde_status.hide()
 
     def _intel_notice_page(self) -> QWidget:
         """Aba Intel sem intel no app: motivo do serviço e como resolver."""

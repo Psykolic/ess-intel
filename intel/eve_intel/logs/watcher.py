@@ -358,6 +358,11 @@ class ChatlogWatcher:
     def active_paths(self) -> list[Path]:
         return list(self._tailers)
 
+    def active_channels(self) -> list[str]:
+        """Canais seguidos agora (um nome por canal ativo, sem repetição)."""
+        names = {self._channel_key(path) for path in self._tailers}
+        return sorted(name for name in names if name)
+
     def tailer_for(self, path: Path) -> LogfileTailer | None:
         return self._tailers.get(Path(path))
 

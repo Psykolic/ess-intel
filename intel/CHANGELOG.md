@@ -85,6 +85,41 @@ Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
   opções e, em tela mais estreita que a faixa, ela encosta na borda esquerda.
 
 ### Corrigido
+- **Hora EVE em toda comparação com o horário do chat (pedido do dono,
+  05/12/2026):** feed (`ui/feed_model.py`), validade/expiração (`intel/state.py`
+  e `intel/alerts.py`), leitura do banco na janela (`ui/main_window.py`) e
+  `--scan-logs` (`app.py`) deixaram de usar `datetime.now()` local e passaram a
+  usar `logs.discover.eve_clock_now()` (UTC ingênuo). Em UTC-3 um evento de
+  3 h 35 aparecia como "35 min" e alertas expirados ainda soavam. Testes com
+  relógio injetado e fuso local simulado (`tests/test_eve_clock.py`).
+- **Coluna "Idade" sem corte no feed:** largura fixa calculada para o maior
+  texto ("23 h 59"), em vez de `ResizeToContents` que a encolhia para "35 ...".
+- **Rodapé da aba Intel visível no app conjunto (pedido do dono, 05/12/2026):**
+  o `QSizePolicy.Ignored` + `minimumWidth(0)` aplicado aos rótulos da barra de
+  status sumia com eles; agora há uma linha curta (`live_status`) com o estado
+  do ao vivo (ou o motivo: pasta não encontrada, sem SDE, erro), a pasta de
+  chatlogs elidida — mostrada também quando não foi encontrada, com
+  "0 arquivo(s)" — o número de arquivos seguidos e a hora EVE da última linha
+  lida, com o texto completo no tooltip; a elipse acompanha a largura do
+  rótulo. O pipeline registra no log (INFO, sem conteúdo de chat) a
+  pasta/arquivos/canais quando a lista muda e um resumo a cada 5 min (linhas
+  lidas, mensagens, sem sistema, outro canal, sem SDE), contando desde a
+  primeira rodada. Testes offscreen em 800, 1200 e de volta a 800 px (largura
+  real da janela), com pasta presente, ausente e caminho longo
+  (`app/tests/test_intel_tab.py`); o rótulo encolhe sem sumir e o rodapé
+  confere o HH:MM EVE exato de uma linha com horário fixo e a data/hora
+  completa no tooltip.
+- **Resumo de 5 min preservado ao trocar preferências no meio da janela:**
+  `LivePipeline.configure()` e a recriação do processor deixaram de zerar o
+  prazo e os contadores; o que o processor anterior contou é acumulado, então
+  o resumo seguinte sai no prazo original e inclui as linhas lidas antes da
+  troca (teste com relógio injetado em `tests/test_live.py`).
+- **Testes de relógio fecham o banco antes da pasta temporária:** o
+  `intel.db` era fechado só no `addCleanup`, depois de o `TemporaryDirectory`
+  apagar a pasta — no Windows isso falha com `PermissionError [WinError 32]`.
+  Agora `Database.close()` roda antes da limpeza, em `try/finally` mesmo se a
+  preparação falhar (`tests/test_eve_clock.py` e `LiveWithoutSdeTest` em
+  `tests/test_live.py`).
 - **Texto da tela de download do SDE sem cortes:** os rótulos com quebra de
   linha da `ui/sde_setup.py` ficavam estreitos e decepados na vertical porque o
   layout os alinhava à força (alignment colapsando o heightForWidth). Agora

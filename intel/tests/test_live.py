@@ -17,7 +17,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from eve_intel.config import Preferences
 from eve_intel.db import Database
-from eve_intel.intel.live import STATE_NO_FOLDER, STATE_OK, LivePipeline
+from eve_intel.intel.live import STATE_NO_FOLDER, STATE_NO_SDE, STATE_OK, LivePipeline
 from eve_intel.intel.vocabulary import Vocabulary
 from eve_intel.logs.watcher import ChatlogWatcher
 from eve_intel.sde import import_sde
@@ -245,6 +245,129 @@ class LivePipelineTest(_LiveCase):
         append(path, "Dois +3")
         result = pipeline.poll()
         self.assertEqual((result.events_new, result.alerts), (1, []))   # 1 jump > máximo 0
+
+    def test_watch_folder_files_and_channels_are_logged_once_per_change(self) -> None:
+        build_chatlog(self.logs / "NEO Intel_20261126130000.txt",
+                      header=header(OLD_SESSION))
+        pipeline = self.pipeline(rescan_seconds=0, write_bridge_file=False)
+        with self.assertLogs("eve_intel.intel.live", level="INFO") as captured:
+            pipeline.poll()
+            pipeline.poll()                     # nada mudou: sem linha nova
+            first = [r.getMessage() for r in captured.records
+                     if "ao vivo: pasta" in r.getMessage()]
+            self.assertEqual(len(first), 1)
+            self.assertIn("NEO Intel_20261126130000.txt", first[0])
+            self.assertIn("NEO Intel", first[0])
+
+            build_chatlog(self.logs / "Outro Canal_20261126130100.txt",
+                          header=header(OLD_SESSION, channel="Outro Canal"))
+            os.utime(self.logs, None)
+            pipeline.poll()
+
+        changes = [r.getMessage() for r in captured.records
+                   if "ao vivo: pasta" in r.getMessage()]
+        self.assertEqual(len(changes), 2)
+        self.assertIn("Outro Canal_20261126130100.txt", changes[-1])
+        self.assertIn("Outro Canal", changes[-1])
+
+    def test_five_minute_summary_counts_first_round_and_waits_300s(self) -> None:
+        # Sessão iniciada depois do app: o watcher lê desde o cabeçalho, então
+        # a linha já existe na primeira rodada (não é histórico).
+        session = (eve_utc() - timedelta(minutes=1)).strftime("%Y.%m.%d %H:%M:%S")
+        path = build_chatlog(self.logs / "NEO Intel_20261126130000.txt",
+                             header=header(session), lines=[])
+        append(path, "Dois +3 neuts")
+        now = [100.0]
+        pipeline = self.pipeline(clock=lambda: now[0], write_bridge_file=False)
+
+        def summaries(captured):
+            return [r.getMessage() for r in captured.records
+                    if "resumo de 5 min" in r.getMessage()]
+
+        with self.assertLogs("eve_intel.intel.live", level="INFO") as captured:
+            pipeline.poll()               # lê a linha; ainda não há resumo
+            self.assertEqual(summaries(captured), [])
+            now[0] += 299
+            pipeline.poll()
+            self.assertEqual(summaries(captured), [])   # antes de 300 s: nada
+            now[0] += 2
+            result = pipeline.poll()
+
+        emitted = summaries(captured)
+        self.assertEqual(len(emitted), 1)
+        # A linha da primeira rodada entra no primeiro resumo (baseline antes
+        # da leitura), e o resumo não carrega o conteúdo do chat.
+        self.assertRegex(emitted[0], r"[1-9]\d* linha\(s\) lida\(s\)")
+        self.assertIn("1 mensagem(ns)", emitted[0])
+        self.assertNotIn("Dois +3", emitted[0])
+        self.assertIsNotNone(result.last_line_at)
+
+    def test_five_minute_summary_survives_a_prefs_change_at_299s(self) -> None:
+        # Trocar prefs no fim da janela recria o processor (contadores em
+        # zero), mas não pode reiniciar os 5 min nem perder as linhas já lidas.
+        # Sessão antiga: a 1ª rodada começa no fim do arquivo (sem o cabeçalho),
+        # então a contagem de linhas do resumo é exata.
+        path = build_chatlog(self.logs / "NEO Intel_20261126130000.txt",
+                             header=header(OLD_SESSION), lines=[])
+        now = [100.0]
+        pipeline = self.pipeline(clock=lambda: now[0], write_bridge_file=False)
+
+        def summaries(captured):
+            return [r.getMessage() for r in captured.records
+                    if "resumo de 5 min" in r.getMessage()]
+
+        with self.assertLogs("eve_intel.intel.live", level="INFO") as captured:
+            pipeline.poll()                       # 100 s: abre a janela
+            self.assertEqual(summaries(captured), [])
+            append(path, "Dois +3 neuts")         # linha antes da troca
+            pipeline.poll()                       # 1 linha lida
+            now[0] += 299                         # 399 s: troca de prefs
+            pipeline.configure(
+                Preferences(home_system="Home-One", channels=[], max_jumps=5)
+            )
+            pipeline.poll()                       # processor recriado
+            self.assertEqual(summaries(captured), [])
+            append(path, "Tres +2")               # linha depois da troca
+            now[0] += 1                           # 400 s = 300 s de janela
+            pipeline.poll()
+
+        emitted = summaries(captured)
+        self.assertEqual(len(emitted), 1)
+        # Exatamente 1 linha antes + 1 depois da troca: o acumulado não zera.
+        self.assertIn("— 2 linha(s) lida(s), 2 mensagem(ns)", emitted[0])
+
+
+class LiveWithoutSdeTest(unittest.TestCase):
+    def test_round_reports_the_missing_sde_instead_of_looking_healthy(self) -> None:
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        base = Path(tmp.name)
+        database = Database(base / "intel.db")
+        try:
+            conn = database.connect()
+            database.init_schema(conn)
+        finally:
+            # Fecha mesmo se a preparação falhar: no Windows o
+            # TemporaryDirectory recusa apagar um intel.db aberto (WinError 32).
+            database.close()
+        prefs = Preferences(home_system="Home-One", channels=[])
+        logs = base / "logs"
+        logs.mkdir()
+        build_chatlog(logs / "NEO Intel_20261126130000.txt",
+                      header=header(OLD_SESSION))
+        home = mock.patch.dict(os.environ, {"EVE_INTEL_HOME": str(base / "home")})
+        home.start()
+        self.addCleanup(home.stop)
+        pipeline = LivePipeline(base / "intel.db", prefs, folder_resolver=lambda: logs,
+                                vocabulary_loader=lambda _p: Vocabulary.defaults(),
+                                write_bridge_file=False)
+        self.addCleanup(pipeline.close)
+
+        result = pipeline.poll()
+
+        self.assertEqual(result.state, STATE_NO_SDE)
+        self.assertIn("SDE", result.status_text)
+        self.assertEqual(result.short_state_text, "ao vivo: sem SDE")
 
 
 class ContinuousWatcherTest(_LiveCase):

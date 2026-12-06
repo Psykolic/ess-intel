@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from ..config import Preferences
+from ..logs.discover import eve_clock_now
 from .models import CLEAR, DIRECTION, QUESTION, SIGHTING, ResolvedMention
 
 # classes que representam presença reportada (elegíveis ao som)
@@ -86,7 +87,7 @@ def plan_alerts(
     now: datetime | None = None,
 ) -> list[AlertPlan]:
     """Sistemas citados que merecem som, ordenados por distância (empate: nome)."""
-    reference = (now or datetime.now()).replace(tzinfo=None)
+    reference = (now or eve_clock_now()).replace(tzinfo=None)
     plans: list[AlertPlan] = []
 
     for mention in mentions:

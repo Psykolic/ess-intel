@@ -10,11 +10,11 @@ from __future__ import annotations
 
 import sqlite3
 from contextlib import suppress
-from datetime import datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtCore import QEvent, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QDesktopServices, QFontMetrics
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QMainWindow,
     QPushButton,
+    QSizePolicy,
     QSplitter,
     QStatusBar,
     QVBoxLayout,
@@ -95,6 +96,8 @@ class MainWindow(QMainWindow):
         self._now = now or eve_clock_now
         self._live = None
         self._live_status = ""
+        self._live_round = None
+        self._full_sources = ""
         self._unresolved_tokens: list[str] = []
         self._pilot = None   # PilotLog (só com o pipeline ao vivo)
         self._map_data: MapData | None = None
@@ -229,8 +232,19 @@ class MainWindow(QMainWindow):
             f"home {self._prefs.home_system} · "
             f"alerta {self._prefs.min_jumps}–{self._prefs.max_jumps} jumps"
         )
+        # Linha curta do ao vivo (pasta, arquivos e último chat): é o que o
+        # rodapé do app conjunto mostra; o texto completo fica no tooltip.
+        self.live_status = QLabel("ao vivo: —")
+        self.live_status.setObjectName("liveStatus")
+        # O texto é elidido para a largura disponível: o rótulo não pode impor
+        # a largura do texto anterior como mínimo (1200 -> 800 tem de encolher).
+        self.live_status.setSizePolicy(
+            QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred
+        )
+        self.live_status.installEventFilter(self)
         self.sde_status = QLabel("SDE: —")
         bar.addWidget(self.status_hint)
+        bar.addWidget(self.live_status, 1)
         bar.addPermanentWidget(self.sde_status)
 
     # ------------------------------------------------------------------ #
@@ -578,7 +592,7 @@ class MainWindow(QMainWindow):
             rows = feed_rows(
                 conn,
                 limit=200,
-                now=datetime.now(),
+                now=self._now(),
                 expiry_minutes=self._prefs.expiry_minutes,
             )
             feed.set_rows(rows)
@@ -717,7 +731,7 @@ class MainWindow(QMainWindow):
         radar.configure(**self._radar_options(self._prefs))
 
     def _refresh_source_status(self, conn: sqlite3.Connection) -> None:
-        """Barra de status: uma linha com o estado de cada fonte (2D)."""
+        """Barra de status: linha curta do ao vivo + fontes completas no tooltip."""
         statuses = source_statuses(
             conn, dotlan_auto_import=self._prefs.dotlan_auto_import,
             unresolved_tokens=self._unresolved_tokens,
@@ -728,7 +742,80 @@ class MainWindow(QMainWindow):
             parts.insert(0, summary.text)
         if self._live_status:
             parts.insert(0, self._live_status)
-        self.sde_status.setText(" · ".join(parts))
+        full = " · ".join(parts)
+        self._full_sources = full
+        self.sde_status.setText(full)
+        self.sde_status.setToolTip(full)
+        self._refresh_live_status(full)
+
+    def _refresh_live_status(self, full_sources: str = "") -> None:
+        """Linha curta e legível do ao vivo; o texto completo vai no tooltip."""
+        live = getattr(self, "live_status", None)
+        if live is None:
+            return
+        round_ = self._live_round
+        if round_ is None:
+            short = self._live_status or "ao vivo: —"
+            tooltip = short
+        else:
+            short = self._live_short_text(round_)
+            details = [round_.status_text]
+            if round_.folder:
+                details.append(f"pasta: {round_.folder}")
+            if round_.channels:
+                details.append("canais: " + ", ".join(round_.channels))
+            if round_.file_names:
+                details.append("arquivos: " + ", ".join(round_.file_names))
+            if round_.last_line_at is not None:
+                details.append(f"última linha de chat: {round_.last_line_at:%Y.%m.%d %H:%M:%S} EVE")
+            if full_sources:
+                details.append(full_sources)
+            tooltip = "\n".join(details)
+        live.setText(short)
+        live.setToolTip(tooltip)
+
+    def _live_short_text(self, round_) -> str:
+        """Estado, pasta (elidida), contagem e último chat dentro da largura.
+
+        A pasta aparece também quando não foi encontrada (com a contagem
+        zerada); o espaço restante do rótulo define a elipse dela.
+        """
+        metrics = QFontMetrics(self.live_status.font())
+        sep = " · "
+        state = round_.short_state_text
+        tail = [f"{round_.files} arquivo(s)"]
+        if round_.last_line_at is not None:
+            tail.append(f"último chat {round_.last_line_at:%H:%M} EVE")
+        without_folder = sep.join([state, *tail])
+        width = max(1, self.live_status.contentsRect().width())
+        if not round_.folder:
+            return self._elide_to_width(without_folder, metrics, width)
+        budget = (
+            width - metrics.horizontalAdvance(without_folder)
+            - 2 * metrics.horizontalAdvance(sep)
+        )
+        folder = metrics.elidedText(
+            round_.folder, Qt.TextElideMode.ElideMiddle, max(0, budget)
+        )
+        if not folder:
+            return self._elide_to_width(without_folder, metrics, width)
+        return self._elide_to_width(sep.join([state, folder, *tail]), metrics, width)
+
+    @staticmethod
+    def _elide_to_width(text: str, metrics: QFontMetrics, width: int) -> str:
+        """Garante o texto dentro da largura útil (o resto fica no tooltip)."""
+        if width <= 0 or metrics.horizontalAdvance(text) <= width:
+            return text
+        return metrics.elidedText(text, Qt.TextElideMode.ElideRight, width)
+
+    def eventFilter(self, obj, event) -> bool:
+        """Rodapé do ao vivo: reajusta a elipse quando o rótulo muda de largura."""
+        if (
+            obj is getattr(self, "live_status", None)
+            and event.type() == QEvent.Type.Resize
+        ):
+            self._refresh_live_status(getattr(self, "_full_sources", ""))
+        return super().eventFilter(obj, event)
 
     # ------------------------------------------------------------------ #
     # Pipeline ao vivo (chatlogs processados dentro da janela)            #
@@ -764,6 +851,7 @@ class MainWindow(QMainWindow):
         """Rodada do pipeline (thread gráfica): som, feed e faixa na hora."""
         import time
 
+        self._live_round = result
         self._live_status = result.status_text
         self._unresolved_tokens = list(result.unresolved_tokens)
         for _event_id, _plan in result.alerts:   # um alerta por evento novo
