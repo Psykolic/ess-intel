@@ -19,6 +19,18 @@ Datas em UTC.
   arquivos de desenvolvimento.
 
 ### Corrigido
+- **Teste do pacote de release (PR 58):** a auditoria do zip extraído não
+  isenta mais os namespaces `ess_intel`, `eve_intel` e `evetimer`: todo módulo
+  deles carregado tem de vir da pasta extraída, mesmo que uma instalação não
+  editável esteja em `site-packages` (antes ela podia suprir um pacote ausente
+  do zip e o teste passava). O subprocesso agora importa o app inteiro (as
+  janelas puxam o `evetimer`) e um teste negativo remove `ess/evetimer` ou
+  `intel/eve_intel/zkill` do zip de teste, simula a instalação no ambiente e
+  comprova o fallback (com a trava desligada o módulo vem mesmo da cópia
+  instalada) antes de exigir que a auditoria falhe apontando o módulo e a
+  origem externa. A auditoria também percorre os caminhos de `__path__` de
+  pacotes namespace, e o `--help` confere a origem de `eve_intel.__main__`
+  antes de executá-lo (o `runpy` não o deixa em `sys.modules`).
 - **Pacote de release (PR 57):** o `LEIA-ME.txt` vai ao zip com fim de linha
   CRLF e o teste compara por linhas, então o CI do Windows para de divergir;
   `--release` só aceita números separados por ponto com sufixo opcional
