@@ -328,7 +328,7 @@ class MainWindow(QMainWindow):
         name.setFont(P.font(P.TITLE_FONT, 18, 700))
         name.setStyleSheet(f"color:{P.TITLE};background:transparent")
         row.addWidget(name)
-        version = QLabel(__version__.split(".dev")[0])
+        version = QLabel(__version__)
         version.setStyleSheet(f"color:{P.LABEL};background:transparent;font-size:12px")
         row.addWidget(version)
         row.addSpacing(24)

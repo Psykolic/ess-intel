@@ -15,6 +15,17 @@ timer em janela pequena separada sempre no topo, **design novo unificado** (apro
 | `intel/` | EVE Intel 1.0.0.0 (PySide6 + SQLite: chatlogs, mapa, radar, zKill, DOTLAN) |
 | `app/` | app Qt conjunto (`ess_intel`): cronômetro (`timer_window`), janela principal (`main_window`) com Dashboard (`dashboard_page`, dados de `evetimer.services.dashboard_model`) e Contas ESI (`esi_accounts`), escolha de personagem ao iniciar (`character_picker`); Shell (F4): `intel_service.IntelService` nasce na abertura do app com a janela do intel escondida (alerta em memória); a aba Intel de `main_window` embute essa mesma janela, que pertence ao serviço. Prévia: `app/tools/build_preview.py` (pacote pelo grafo de imports). Roda com `python -m ess_intel` a partir de `app/` |
 
+## Estado atual (06/12/2026)
+
+- **F4 aprovada pelo dono**; **F5 em andamento** com a candidata **9.0.0**
+  (`app/ess_intel/__init__.py`).
+- README do usuário final: `app/release/LEIA-ME.txt`. Pacote de release:
+  `python3 app/tools/build_preview.py SAIDA.zip --release 9.0.0` (pasta
+  `ESS-Intel-9.0.0`, lançador `.pyw` na raiz, só indispensáveis + LEIA-ME).
+  Falta o teste do pacote pelo dono e a autorização para publicar.
+- `ess/` segue **8.3.0** e `intel/` **1.0.0.0** (versões próprias); o corte
+  para o app único é a F5.
+
 ## ⭐ Regra de atuação da pasta-mãe (paridade Claude/OpenCode, 05/12/2026)
 
 > Regra permanente do dono — texto completo em `../CLAUDE.md` e `../AGENTS.md`

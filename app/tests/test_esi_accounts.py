@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import time
 
+import pytest
 import shiboken6
-from PySide6.QtCore import QPoint, QRect
+from PySide6.QtCore import QPoint, QRect, QTimer
 from PySide6.QtGui import QColor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QLabel, QMessageBox
@@ -72,6 +73,32 @@ def test_disconnect_confirmation_buttons_are_in_portuguese(qapp):
     finally:
         box.deleteLater()
         dlg.close()
+
+
+@pytest.mark.parametrize("answer,expected", [("yes", True), ("no", False), ("close", False)])
+def test_confirmation_answers_and_discards_the_box(qapp, answer, expected):
+    """Sim autoriza; Não e fechar cancelam; a caixa não fica filha do diálogo."""
+    dlg, _ = dialog()
+    boxes = []
+
+    def act():
+        box = qapp.activeModalWidget()
+        assert isinstance(box, QMessageBox)
+        boxes.append(box)
+        if answer == "close":
+            box.close()
+        else:
+            button = (QMessageBox.StandardButton.Yes if answer == "yes"
+                      else QMessageBox.StandardButton.No)
+            box.button(button).click()
+
+    QTimer.singleShot(0, act)
+    assert dlg._ask("Alfa") is expected
+    QTest.qWait(10)
+    qapp.processEvents()
+    assert len(boxes) == 1 and not shiboken6.isValid(boxes[0])
+    assert dlg.findChildren(QMessageBox) == []
+    dlg.close()
 
 
 def test_connect_saves_client_and_reloads(qapp, monkeypatch):

@@ -293,8 +293,13 @@ class EsiAccountsDialog(QtScheduleMixin, QDialog):
         return box
 
     def _ask(self, name: str) -> bool:
-        answer = self._confirmation(name).exec()
-        return answer == QMessageBox.StandardButton.Yes
+        box = self._confirmation(name)
+        try:
+            return box.exec() == QMessageBox.StandardButton.Yes
+        finally:
+            # Sem isto a caixa fica pendurada no diálogo (ela é filha dele) e
+            # cada desconexão acumula mais um QMessageBox na árvore.
+            box.deleteLater()
 
     def closeEvent(self, event) -> None:  # noqa: N802
         # Um login em andamento segue até o tempo limite do SSO; o resultado é descartado.

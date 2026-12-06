@@ -10,7 +10,9 @@ import pytest
 from PySide6.QtCore import QEvent, QPointF, Qt, QTimer
 from PySide6.QtGui import QMouseEvent
 from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QLabel
 
+from ess_intel import __version__
 from ess_intel import palette as P
 from ess_intel.dashboard_page import EMPTY_TEXT, DashboardPage
 from ess_intel.main_window import MainWindow
@@ -286,6 +288,15 @@ def test_main_window_opens_once_and_close_only_hides(qapp):
     assert closed == [1] and not window.isVisible()
     assert window.tabs["dashboard"].isEnabled()
     assert window.tabs["intel"].isEnabled() and "config" not in window.tabs
+    window.shutdown()
+
+
+def test_header_shows_release_version(qapp):
+    """A candidata 9.0.0 aparece no cabeçalho, sem o sufixo de desenvolvimento."""
+    assert __version__ == "9.0.0"
+    window = MainWindow(collect=fake_collect())
+    labels = [label.text() for label in window.findChildren(QLabel)]
+    assert "9.0.0" in labels
     window.shutdown()
 
 

@@ -1,0 +1,73 @@
+ESS-Intel 9.0.0
+===============
+
+O que é
+-------
+
+O ESS-Intel reúne duas ferramentas do EVE Online num programa só:
+
+- o cronômetro do ciclo ESS, com os payouts do Gamelog e a Wallet ESI;
+- o painel de intel: mapa, alertas dos canais, kills e contexto regional.
+
+Requisitos
+----------
+
+- Windows 10 ou 11 (64 bits).
+- Python 3.10 ou mais novo, instalado da python.org ou da Microsoft Store.
+- Internet na primeira abertura, para baixar as bibliotecas do programa.
+
+Instalar
+--------
+
+1. Extraia TODO o conteúdo do zip para uma pasta curta, por exemplo
+   C:\ESS-Intel. Não abra o programa de dentro do zip.
+2. Abra o arquivo ESS-Intel.pyw com duplo clique.
+3. A primeira abertura demora: o programa prepara a pasta .venv e instala as
+   bibliotecas. Deixe a janela de preparação terminar.
+
+Primeiro uso
+------------
+
+- Escolha o personagem na tela inicial.
+- Para a Wallet, abra Contas ESI e conecte o personagem pelo navegador.
+- Na aba Intel, na primeira vez, clique em "Baixar dados do mapa (~100 MB)"
+  e informe o seu sistema home.
+
+Onde ficam os seus dados
+------------------------
+
+Os dados ficam fora da pasta do programa e continuam lá quando você atualiza.
+
+- ESS: C:\Users\<seu usuário>\.evetimer
+  (configuração, payouts, estado do cronômetro e app.log)
+- Intel: C:\Users\<seu usuário>\AppData\Roaming\EVE-Intel
+  (intel.db, preferências, dados do mapa e logs\eve-intel.log)
+
+Se você instalou o Python pela Microsoft Store, o Windows guarda essa mesma
+pasta de dados em outro lugar:
+
+  C:\Users\<seu usuário>\AppData\Local\Packages\PythonSoftwareFoundation.Python.*\LocalCache\Roaming\EVE-Intel
+
+É a mesma pasta (o log eve-intel.log fica lá) e ela continua a mesma quando
+você atualiza o programa. Nada some por causa disso.
+
+Como atualizar
+--------------
+
+Extraia a versão nova numa pasta nova e abra o ESS-Intel.pyw de lá. Os dados
+acima são preservados; você pode apagar a pasta antiga depois.
+
+Problemas comuns
+----------------
+
+- Aviso de zip: extraia tudo para uma pasta comum antes de abrir.
+- Caminho longo: use uma pasta curta, como C:\ESS-Intel.
+- Python ausente ou antigo: instale o Python 3.10+ (64 bits) da python.org ou
+  da Microsoft Store e abra o ESS-Intel.pyw de novo.
+- Intel travado: feche o programa e confira o log em
+  C:\Users\<seu usuário>\AppData\Roaming\EVE-Intel\logs\eve-intel.log.
+  No Python da Microsoft Store, o log fica na pasta redirecionada:
+  C:\Users\<seu usuário>\AppData\Local\Packages\PythonSoftwareFoundation.Python.*\LocalCache\Roaming\EVE-Intel\logs\eve-intel.log
+
+Este pacote não pede nem guarda senhas. A autorização da EVE é feita no
+navegador e fica no cofre de credenciais do Windows.

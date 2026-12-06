@@ -41,30 +41,28 @@
 App único para Windows (desktop): **cronômetro do ciclo ESS + painel de intel
 do EVE Online**, tudo em **Qt (PySide6 ≥ 6.7)**, pacote único, versão alvo
 **9.0.0**. O cronômetro é uma janela pequena separada, sempre no topo; a
-janela principal reúne Dashboard, Intel e Configuração. Design novo unificado
+janela principal reúne Dashboard e Intel. Design novo unificado
 já **aprovado pelo dono**, com temas **claro (padrão) e escuro**.
 
 | Pasta | Conteúdo |
 |---|---|
 | `ess/` | ESS EVE Timer **8.3.0** (stdlib puro): motor do ciclo, Gamelog, Wallet ESI, dashboard Tk legado. Histórico completo do repo `ess-eve-timer`. |
 | `intel/` | EVE Intel **1.0.0.0**: PySide6 + SQLite (chatlogs, mapa, radar, zKill, DOTLAN). Histórico completo do repo `eve-intel`. |
-| `app/` | App Qt conjunto (`ess_intel`, `9.0.0.dev0`): cronômetro, janela principal/Dashboard e Contas ESI em migração. |
+| `app/` | App Qt conjunto (`ess_intel`, `9.0.0`): cronômetro, janela principal/Dashboard e Contas ESI em migração. |
 
 Os avulsos `ess-eve-timer` 8.3.0 e `eve-intel` 1.0.1.0 **seguem em uso até o
 corte da F5** — não quebre o Tk nem o intel standalone durante a migração.
 
-## Estado atual (05/12/2026)
+## Estado atual (06/12/2026)
 
-- **F4 em teste pelo dono** (`main` = `f222e7b`). Prévia atual:
-  `/dev/pacotes/ess-intel-9.0-preview-f4e.zip` (05/12). Desde a F4: lançador com as
-  libs do ESI (PR #29), escolha de personagem (PR #30), botões no visual Ultra
-  (PR #36) e **mapa em hexágonos** (PRs #33, #35, #37; desenho e plano em
-  `docs/superpowers/`). Confirmado pelo dono: Wallet baixa dados em Contas ESI.
-  **Falta:** teste da f4e (mapa, Ultra), sincronização no cronômetro numa sessão
-  real e a aprovação; só então F5.
-- O mapa hexagonal está só no `ess-intel/intel/`; o avulso não o recebe até a F5.
-  A disposição é calculada numa thread de trabalho (PR #39, `ui/map_layout_loader.py`).
-  Pendente menor: se o cálculo falhar, só vai para o log e o aviso "Calculando o mapa…" fica.
+- **F4 aprovada pelo dono.** O shell único abre o cronômetro, a janela principal
+  e a aba Intel (mapa, feed e alertas em memória); Wallet e Contas ESI
+  confirmadas no teste da prévia.
+- **F5 em andamento:** candidata **9.0.0** (`app/ess_intel/__init__.py`). O
+  README do usuário final é `app/release/LEIA-ME.txt` e o pacote de release sai
+  de `python3 app/tools/build_preview.py SAIDA.zip --release 9.0.0` (pasta
+  `ESS-Intel-9.0.0`, lançador `.pyw` na raiz, só arquivos indispensáveis +
+  LEIA-ME). Falta o teste do pacote pelo dono e a autorização para publicar.
 - Árvore limpa. Remote: `https://192.168.18.24:3000/ess/ess-intel.git`.
 
 | Fase | Entrega | Situação |
@@ -78,11 +76,11 @@ corte da F5** — não quebre o Tk nem o intel standalone durante a migração.
 | F3a | Janela principal + Dashboard Qt (períodos 1h/6h/24h/Sessão/3d, 4 cartões, tabela + Fleet, barras 20 min) | **Feita** (PR #5) |
 | F3b | Contas ESI Qt; Copiar relatório e Exportar CSV no Dashboard | **Feita** (PRs #6 e #7) |
 | F3b (resto) | Ver checklist abaixo | **Feita** — aprovada pelo dono em 05/12 |
-| F4 | Shell único: 1 QApplication, timer + janela principal + aba Intel (alertas em memória via `IntelMonitor`, sem arquivo-ponte) | **Em teste** pelo dono (PRs #29 e #30 corrigem o que ele achou) |
-| F5 | Empacotamento final e release **9.0.0** (gate: pacote validado + teste do dono + autorização) | Pendente |
+| F4 | Shell único: 1 QApplication, timer + janela principal + aba Intel (alertas em memória via `IntelMonitor`, sem arquivo-ponte) | **Feita e aprovada** pelo dono |
+| F5 | Empacotamento final e release **9.0.0** (gate: pacote validado + teste do dono + autorização) | **Em andamento** — candidata 9.0.0 |
 
 A janela principal tem o cabeçalho com chips de estado e as abas Dashboard e
-Intel; **Configuração** segue desabilitada ("em breve").
+Intel.
 
 ### F4 — fatias (05/12/2026)
 
