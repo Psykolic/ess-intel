@@ -12,7 +12,7 @@ from __future__ import annotations
 # ---------------------------------------------------------------------- #
 
 # paleta alinhada à faixa de radar: azul-marinho profundo + ciano
-COLOR_BACKGROUND = (7, 12, 20)
+COLOR_BACKGROUND = (5, 8, 15)        # base do fundo do mapa (nebulosa)
 COLOR_EDGE = (58, 104, 132)          # linhas retas dos stargates
 COLOR_EDGE_INTERREGION = (96, 104, 128)
 COLOR_LABEL = (226, 242, 255)
@@ -49,6 +49,48 @@ LABEL_PX = 11
 LABEL_HOME_PX = 12
 LABEL_GAP_PX = 6
 LABEL_MAX_PX = 190
+
+# ---------------------------------------------------------------------- #
+# Fundo do mapa: nebulosa + holograma tático (opção D, 05/12)             #
+# ---------------------------------------------------------------------- #
+
+COLOR_TACTICAL = (79, 209, 255)      # ciano dos anéis, raios e hexágonos
+
+BACKGROUND_NEBULA_SEED = 7
+BACKGROUND_NEBULA_PUFFS = 26
+BACKGROUND_PUFF_RADIUS = (0.03, 0.09)   # fração da largura da viewport
+# (fração x, fração y, raio em fração da largura, RGB, alfa)
+BACKGROUND_NEBULA = (
+    (0.16, 0.30, 0.34, (92, 52, 140), 78),
+    (0.30, 0.62, 0.26, (30, 90, 150), 62),
+    (0.82, 0.72, 0.38, (20, 110, 130), 66),
+    (0.74, 0.18, 0.24, (150, 60, 60), 48),
+    (0.55, 0.48, 0.40, (30, 50, 110), 42),
+)
+
+BACKGROUND_STAR_SEED = 20261205
+BACKGROUND_STAR_COUNT = 260
+BACKGROUND_BIG_STAR_PROBABILITY = 0.02
+BACKGROUND_BIG_STAR_RADIUS = (1.3, 1.9)
+BACKGROUND_SMALL_STAR_RADIUS = (0.4, 1.0)
+BACKGROUND_STAR_COLORS = ((214, 231, 255), (255, 236, 214), (180, 205, 255))
+BACKGROUND_STAR_ALPHA = (50, 190)
+
+BACKGROUND_TACTICAL_CLOUD = (0.5, 0.5, 0.62, (14, 52, 78), 90)
+BACKGROUND_HEX_RADIUS = 34
+BACKGROUND_HEX_ALPHA = 17
+
+BACKGROUND_RING_RADII = (110, 220, 330, 440, 550)
+BACKGROUND_RING_ALPHA = 46
+BACKGROUND_RING_ALPHA_STEP = 6
+BACKGROUND_RING_WIDTH = 1.2
+BACKGROUND_RAY_LENGTH = 600
+BACKGROUND_RAY_ALPHA = 24
+BACKGROUND_RAY_WIDTH = 1
+
+BACKGROUND_VIGNETTE_SCALE = 0.72
+BACKGROUND_VIGNETTE_INNER = 0.45
+BACKGROUND_VIGNETTE_ALPHA = 170
 
 # ---------------------------------------------------------------------- #
 # Caixas (desenho estilo Dotlan)                                          #

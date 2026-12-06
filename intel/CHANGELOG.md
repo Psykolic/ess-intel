@@ -57,6 +57,17 @@ Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
   opções e, em tela mais estreita que a faixa, ela encosta na borda esquerda.
 
 ### Alterado
+- **Fundo do mapa com nebulosa e holograma tático:** o fundo liso deu lugar à
+  opção "D" escolhida pelo dono (05/12): nebulosa colorida, 260 estrelas,
+  grade de hexágonos ciano e vinheta, com os mesmos tons, alfas, tamanhos e
+  sementes do protótipo aprovado. O desenho estático nasce uma vez por tamanho
+  de viewport e `devicePixelRatio` num `QPixmap` em cache
+  (`eve_intel/map/background.py`), então pan e zoom só copiam a imagem; os
+  cinco anéis e as oito linhas radiais continuam centrados na posição de tela
+  do home e seguem o arrasto com raio fixo em pixels. A viewport passou a
+  repintar por inteiro (`FullViewportUpdate`) para o fundo não deixar rastro
+  ao arrastar, e o `MapScene` não pinta mais o fundo. Sem layout/home não há
+  anéis. Testes novos em `tests/test_map_background.py`.
 - **Clique e hover por proximidade no mapa em caixas (tarefa 3/4):** clique
   esquerdo, hover e menu de contexto valem para a caixa sob o ponteiro ou, sem
   caixa, para o sistema cuja caixa esteja a até 40 px de tela do ponteiro

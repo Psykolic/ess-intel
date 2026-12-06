@@ -6,11 +6,12 @@ são reencaminhados à janela, que conhece prefs, banco e clipboard.
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QPointF, Qt, Signal
+from PySide6.QtCore import QEvent, QPointF, QSize, Qt, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QApplication, QGraphicsView, QMenu
 
 from . import styles
+from .background import MapBackground
 from .items import SystemNodeItem
 from .scene import MapScene
 
@@ -26,6 +27,7 @@ class MapView(QGraphicsView):
     def __init__(self, scene: MapScene, parent=None) -> None:
         super().__init__(scene, parent)
         self._map_scene = scene
+        self._background = MapBackground()
         self._zoom = 1.0
         # reenquadra sozinho ao mudar de tamanho até o usuário dar zoom/arrastar
         # (o 1º fit roda antes de a janela aparecer, com a área ainda minúscula)
@@ -34,7 +36,11 @@ class MapView(QGraphicsView):
         self.setDragMode(QGraphicsView.DragMode.ScrollHandDrag)
         self.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
         self.setResizeAnchor(QGraphicsView.ViewportAnchor.AnchorViewCenter)
-        self.setViewportUpdateMode(QGraphicsView.ViewportUpdateMode.SmartViewportUpdate)
+        # o fundo é fixo em coordenadas de tela: um update parcial deixaria
+        # rastro do fundo antigo ao arrastar, então repinta a viewport inteira
+        self.setViewportUpdateMode(
+            QGraphicsView.ViewportUpdateMode.FullViewportUpdate
+        )
         self.setOptimizationFlag(
             QGraphicsView.OptimizationFlag.DontSavePainterState, True
         )
@@ -44,6 +50,35 @@ class MapView(QGraphicsView):
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._hover_system_id: int | None = None
         self._press_pos = None
+
+    # ------------------------------------------------------------------ #
+    # Fundo                                                               #
+    # ------------------------------------------------------------------ #
+
+    def drawBackground(self, painter, rect) -> None:
+        """Fundo em coordenadas de TELA, atrás de tudo.
+
+        O pixmap estático (nebulosa, estrelas, hexágonos, vinheta) vem do
+        cache por tamanho/dpr; pan e zoom só mudam a posição dos anéis.
+        """
+        painter.save()
+        painter.resetTransform()
+        viewport = self.viewport()
+        home_scene = self._home_scene_pos()
+        # viewportTransform é pura (não mexe na viewport durante o paint);
+        # mapFromScene aqui dentro pode reentrar no paint e derrubar o Qt.
+        home = (
+            self.viewportTransform().map(home_scene)
+            if home_scene is not None
+            else None
+        )
+        self._background.paint(
+            painter,
+            QSize(viewport.width(), viewport.height()),
+            viewport.devicePixelRatioF(),
+            home,
+        )
+        painter.restore()
 
     # ------------------------------------------------------------------ #
     # Zoom                                                                #

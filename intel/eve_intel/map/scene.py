@@ -5,7 +5,7 @@ Sinais emitidos para a janela: ativação e hover de sistema. O menu de contexto
 
 Cada sistema ocupa uma caixa `BOX_W` × `BOX_H` centrada em `box_layout`. Um
 stargate vira uma linha reta fina entre os centros, por baixo das caixas. O
-fundo é liso (`COLOR_BACKGROUND`), sem grade nem céu estrelado.
+fundo (nebulosa, estrelas e holograma tático) é desenhado pela ``MapView``.
 """
 
 from __future__ import annotations
@@ -49,8 +49,6 @@ class MapScene(QGraphicsScene):
         self._static_pulse_timer.setSingleShot(True)
         self._static_pulse_timer.timeout.connect(self._clear_static_pulse)
         self._static_pulse_system: int | None = None
-
-        self.setBackgroundBrush(_background_color())
 
     # ------------------------------------------------------------------ #
     # Construção                                                          #
@@ -317,9 +315,3 @@ class MapScene(QGraphicsScene):
             if item is not None:
                 item.stop_pulse()
         self._static_pulse_system = None
-
-
-def _background_color():
-    from PySide6.QtGui import QColor
-
-    return QColor(*styles.COLOR_BACKGROUND)

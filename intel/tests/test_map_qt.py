@@ -379,16 +379,6 @@ class MapSceneTest(unittest.TestCase):
             self.assertEqual(pen.color().getRgb()[:3], styles.COLOR_EDGE)
             self.assertLess(line.zValue(), node.zValue())
 
-    def test_background_is_plain_without_sky_or_hex_grid(self) -> None:
-        from eve_intel.map import styles
-
-        scene, _ = self._scene()
-        self.assertEqual(
-            scene.backgroundBrush().color().getRgb()[:3], styles.COLOR_BACKGROUND
-        )
-        self.assertFalse(hasattr(scene, "_stars"))
-        self.assertFalse(hasattr(scene, "_paint_hex_grid"))
-
     def test_pulse_ring_stays_inside_the_bounding_rect(self) -> None:
         from PySide6.QtCore import QRectF
 
