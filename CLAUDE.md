@@ -9,7 +9,7 @@
 > - `ess/AGENTS.md` — ESS EVE Timer (motor do ciclo, Tk legado)
 > - `intel/AGENTS.md` — EVE Intel (painel PySide6 + SQLite avulso, dentro do monorepo)
 >
-> **Foto do estado: 05/12/2026.** Ao iniciar uma sessão, confirme com
+> **Foto do estado: 06/12/2026.** Ao iniciar uma sessão, confirme com
 > `git status` e `git log --oneline -10` antes de agir; em caso de divergência,
 > o git manda — e atualize a seção "Estado atual" deste arquivo.
 
@@ -39,30 +39,35 @@
 ## O que é
 
 App único para Windows (desktop): **cronômetro do ciclo ESS + painel de intel
-do EVE Online**, tudo em **Qt (PySide6 ≥ 6.7)**, pacote único, versão alvo
-**9.0.0**. O cronômetro é uma janela pequena separada, sempre no topo; a
-janela principal reúne Dashboard e Intel. Design novo unificado
-já **aprovado pelo dono**, com temas **claro (padrão) e escuro**.
+do EVE Online**, tudo em **Qt (PySide6 ≥ 6.7)**, pacote único, versão
+**9.0.0** (**lançada em 06/12/2026**). O cronômetro é uma janela pequena
+separada, sempre no topo; a janela principal reúne Dashboard e Intel. Design
+novo unificado já **aprovado pelo dono**, com temas **claro (padrão) e escuro**.
 
 | Pasta | Conteúdo |
 |---|---|
 | `ess/` | ESS EVE Timer **8.3.0** (stdlib puro): motor do ciclo, Gamelog, Wallet ESI, dashboard Tk legado. Histórico completo do repo `ess-eve-timer`. |
 | `intel/` | EVE Intel **1.0.0.0**: PySide6 + SQLite (chatlogs, mapa, radar, zKill, DOTLAN). Histórico completo do repo `eve-intel`. |
-| `app/` | App Qt conjunto (`ess_intel`, `9.0.0`): cronômetro, janela principal/Dashboard e Contas ESI em migração. |
+| `app/` | App Qt conjunto (`ess_intel`, `9.0.0`): cronômetro, janela principal/Dashboard, Contas ESI e aba Intel. |
 
-Os avulsos `ess-eve-timer` 8.3.0 e `eve-intel` 1.0.1.0 **seguem em uso até o
-corte da F5** — não quebre o Tk nem o intel standalone durante a migração.
+Os avulsos `ess-eve-timer` 8.3.0 e `eve-intel` 1.0.1.0 **seguem como estão**
+— o dono decide o corte. O `eve-intel` avulso tem o mapa novo no `main`, sem
+release, e herda a falha do canal congelado (correção guardada, só por pedido
+do dono).
 
 ## Estado atual (06/12/2026)
 
-- **F4 aprovada pelo dono.** O shell único abre o cronômetro, a janela principal
-  e a aba Intel (mapa, feed e alertas em memória); Wallet e Contas ESI
-  confirmadas no teste da prévia.
-- **F5 em andamento:** candidata **9.0.0** (`app/ess_intel/__init__.py`). O
-  README do usuário final é `app/release/LEIA-ME.txt` e o pacote de release sai
-  de `python3 app/tools/build_preview.py SAIDA.zip --release 9.0.0` (pasta
+- **F5 fechada: ESS-Intel 9.0.0 lançada em 06/12/2026** (tag `v9.0.0`,
+  pacote `ess-intel-9.0.0.zip` no painel `/dev/` e na release do Forgejo).
+  A F4 foi aprovada pelo dono; o README do usuário final é
+  `app/release/LEIA-ME.txt` e o pacote sai de
+  `python3 app/tools/build_preview.py SAIDA.zip --release 9.0.0` (pasta
   `ESS-Intel-9.0.0`, lançador `.pyw` na raiz, só arquivos indispensáveis +
-  LEIA-ME). Falta o teste do pacote pelo dono e a autorização para publicar.
+  LEIA-ME).
+- **Próximos passos:** os avulsos `ess-eve-timer` 8.3.0 e `eve-intel`
+  1.0.1.0 seguem como estão — o dono decide o corte. O `eve-intel` avulso tem
+  o mapa novo no `main`, sem release, e herda a falha do canal congelado
+  (correção guardada, só por pedido do dono).
 - Árvore limpa. Remote: `https://192.168.18.24:3000/ess/ess-intel.git`.
 
 | Fase | Entrega | Situação |
@@ -77,7 +82,7 @@ corte da F5** — não quebre o Tk nem o intel standalone durante a migração.
 | F3b | Contas ESI Qt; Copiar relatório e Exportar CSV no Dashboard | **Feita** (PRs #6 e #7) |
 | F3b (resto) | Ver checklist abaixo | **Feita** — aprovada pelo dono em 05/12 |
 | F4 | Shell único: 1 QApplication, timer + janela principal + aba Intel (alertas em memória via `IntelMonitor`, sem arquivo-ponte) | **Feita e aprovada** pelo dono |
-| F5 | Empacotamento final e release **9.0.0** (gate: pacote validado + teste do dono + autorização) | **Em andamento** — candidata 9.0.0 |
+| F5 | Empacotamento final e release **9.0.0** (gate: pacote validado + teste do dono + autorização) | **Feita** — release 9.0.0 em 06/12/2026 (tag `v9.0.0`) |
 
 A janela principal tem o cabeçalho com chips de estado e as abas Dashboard e
 Intel.

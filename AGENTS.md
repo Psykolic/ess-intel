@@ -6,8 +6,9 @@
 ## O que é
 
 ESS-Intel: app conjunto (Windows desktop) — cronômetro do ciclo ESS + painel de intel do EVE Online.
-Em migração (decisões do dono, 05/12/2026): tudo em **Qt (PySide6)**, pacote único, versão **9.0.0**,
-timer em janela pequena separada sempre no topo, **design novo unificado** (aprovado pelo dono antes da UI).
+Decisões do dono (05/12/2026): tudo em **Qt (PySide6)**, pacote único, versão **9.0.0**
+(lançada em 06/12/2026), timer em janela pequena separada sempre no topo, **design novo
+unificado** (aprovado pelo dono antes da UI).
 
 | pasta | conteúdo |
 |---|---|
@@ -17,14 +18,17 @@ timer em janela pequena separada sempre no topo, **design novo unificado** (apro
 
 ## Estado atual (06/12/2026)
 
-- **F4 aprovada pelo dono**; **F5 em andamento** com a candidata **9.0.0**
-  (`app/ess_intel/__init__.py`).
+- **F5 fechada: ESS-Intel 9.0.0 lançada em 06/12/2026** (tag `v9.0.0`,
+  pacote `ess-intel-9.0.0.zip` no painel `/dev/` e na release do Forgejo);
+  F4 aprovada pelo dono.
 - README do usuário final: `app/release/LEIA-ME.txt`. Pacote de release:
   `python3 app/tools/build_preview.py SAIDA.zip --release 9.0.0` (pasta
   `ESS-Intel-9.0.0`, lançador `.pyw` na raiz, só indispensáveis + LEIA-ME).
-  Falta o teste do pacote pelo dono e a autorização para publicar.
-- `ess/` segue **8.3.0** e `intel/` **1.0.0.0** (versões próprias); o corte
-  para o app único é a F5.
+- `ess/` segue **8.3.0** e `intel/` **1.0.0.0** (versões próprias). Os avulsos
+  `ess-eve-timer` 8.3.0 e `eve-intel` 1.0.1.0 seguem como estão — o dono
+  decide o corte; o `eve-intel` avulso tem o mapa novo no `main`, sem release,
+  e herda a falha do canal congelado (correção guardada, só por pedido do
+  dono).
 
 ## ⭐ Regra de atuação da pasta-mãe (paridade Claude/OpenCode, 05/12/2026)
 

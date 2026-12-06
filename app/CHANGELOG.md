@@ -5,8 +5,11 @@ Datas em UTC.
 
 ## [Não lançado]
 
+## [9.0.0] — 2026-12-06
+
 ### Adicionado
-- **Release 9.0.0 (F5):** o pacote único vira candidato a release. A versão do
+- **Release 9.0.0 (F5):** o pacote único foi publicado (tag `v9.0.0`; pacote
+  `ess-intel-9.0.0.zip` no painel `/dev/` e na release do Forgejo). A versão do
   app é `9.0.0` (sem `.dev0`) e o cabeçalho da janela principal a mostra.
   `app/release/LEIA-ME.txt` é o README curto do usuário final (requisitos,
   instalação, primeiro uso, onde ficam os dados, atualização e problemas
