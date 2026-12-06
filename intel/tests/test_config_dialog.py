@@ -72,6 +72,18 @@ class ConfigDialogTest(unittest.TestCase):
         self.assertEqual(draft.vocab_aliases, [("red", "hostil")])
         self.assertEqual(self.prefs.channels, ["NEO Intel"])   # original intocado
 
+    def test_standard_buttons_are_in_portuguese(self) -> None:
+        from PySide6.QtWidgets import QDialogButtonBox
+
+        dialog = self.dialog()
+        self.assertEqual(
+            dialog.buttons.button(QDialogButtonBox.StandardButton.Ok).text(), "OK"
+        )
+        self.assertEqual(
+            dialog.buttons.button(QDialogButtonBox.StandardButton.Cancel).text(),
+            "Cancelar",
+        )
+
     def test_edits_reach_the_draft(self) -> None:
         from eve_intel.map.renderer import MODE_REGIAO
 

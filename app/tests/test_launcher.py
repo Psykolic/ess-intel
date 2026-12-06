@@ -281,6 +281,66 @@ def test_normal_folder_still_opens(launcher, tmp_path, monkeypatch):
     assert launched == [True]
 
 
+def test_folder_with_spaces_still_opens(launcher, tmp_path, monkeypatch):
+    """Caminho normal com espaço não é recusado (só zip e caminho longo)."""
+    root = tmp_path / "Ess Intel" / "Previa 9.0"
+    _make_package(root)
+    _use_root(launcher, monkeypatch, root)
+    monkeypatch.setattr(launcher, "WINDOWS", True)
+    _ready_install(launcher)
+    launched = []
+    monkeypatch.setattr(launcher, "launch_from_venv", lambda: launched.append(True))
+    _no_install(monkeypatch, launcher)
+
+    assert launcher.package_problem() is None
+    assert launcher.main([]) == 0
+    assert launched == [True]
+
+
+def test_new_install_in_folder_with_spaces_runs_install_and_opens(
+        launcher, tmp_path, monkeypatch):
+    """Sem .venv, o caminho com espaço instala (simulado) e abre o app."""
+    root = tmp_path / "Ess Intel" / "Previa 9.0"
+    _make_package(root)
+    _use_root(launcher, monkeypatch, root)
+    monkeypatch.setattr(launcher, "WINDOWS", True)
+
+    commands = []
+
+    class FakeProcess:
+        returncode = 0
+
+        def __init__(self, command, **_kwargs):
+            commands.append(command)
+            self.stdout = []
+
+        def wait(self):
+            return 0
+
+    # Nada de pip/rede: os passos são registrados e devolvem sucesso.
+    monkeypatch.setattr(launcher.subprocess, "Popen", FakeProcess)
+
+    installed = []
+
+    def install_without_window():
+        installed.append(True)
+        return launcher.run_install(lambda *_: None) is None
+
+    monkeypatch.setattr(launcher, "install_with_window", install_without_window)
+    launched = []
+    monkeypatch.setattr(launcher, "launch_from_venv", lambda: launched.append(True))
+
+    assert launcher.needs_install() is True
+    assert launcher.package_problem() is None
+    assert launcher.main([]) == 0
+
+    assert installed == [True]
+    assert any(command[1:3] == ["-m", "venv"] for command in commands)
+    assert any("pip" in command and "install" in command for command in commands)
+    assert launcher.marker_path().read_text(encoding="utf-8") == launcher.requirement_hash()
+    assert launched == [True]
+
+
 def test_verificar_reports_zip_problem(launcher, tmp_path, monkeypatch, capsys):
     temp = tmp_path / "Temp"
     root = temp / "x.zip.8bf" / "ESS-Intel"

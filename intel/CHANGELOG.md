@@ -5,6 +5,13 @@ Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 ## [Não lançado]
 
 ### Adicionado
+- **Botões padrão em português e falha do mapa com nova tentativa (ESS-Intel
+  9.0):** o diálogo Configurar… mostra "OK" e "Cancelar" (sem um tradutor
+  carregado, o Qt usaria "Ok"/"Cancel"); se o cálculo da disposição falhar, o
+  aviso "Calculando o mapa…" dá lugar a "Não foi possível calcular o mapa."
+  com o motivo e o botão "Tentar de novo", que refaz o cálculo na thread de
+  trabalho. Testes novos conferem o texto dos botões e uma falha simulada com
+  recuperação pelo botão.
 - **Formulários legíveis nos dois temas (pedido do dono, 05/12/2026):**
   `ui/config_dialog.py` deixou de ter cores fixas de texto (`#8a9bb0` nos
   rótulos de ajuda e `#e0a040` nos problemas): os rótulos usam as propriedades

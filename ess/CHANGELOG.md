@@ -6,6 +6,18 @@ Datas em UTC.
 ## [Não lançado]
 
 ### Adicionado
+- **Acabamentos do ESS-Intel 9.0 (pedido do dono, 06/12/2026):** a aba
+  "Configuração" (que só mostrava "Em breve") deixou de aparecer no cabeçalho
+  da janela principal; Dashboard e Intel continuam iguais. Na confirmação de
+  desconexão das Contas ESI, os botões passam a "Sim"/"Não" (o Qt sem tradutor
+  usava Yes/No) e o padrão continua "Não". Testes novos conferem a ausência da
+  aba e o texto dos botões.
+- **Prévia: lançador recusa .zip e caminho longo (ESS-Intel):** abrir o
+  `ESS-Intel.pyw` de dentro do `.zip` (pasta temporária do Explorer) ou de um
+  caminho longo demais para instalar mostra uma caixa em português pedindo
+  para extrair em uma pasta curta, como `C:\ESS-Intel`, e sai sem criar
+  `.venv`; pasta normal, inclusive com espaço no caminho, continua instalando
+  e abrindo. Testes usam `tmp_path` e nunca o disco real do usuário.
 - **Formulários legíveis nos temas claro e escuro (pedido do dono,
   05/12/2026):** a paleta unificada ganhou `CONTROL_BORDER`, o contorno dos
   controles interativos (>=3.0:1 contra `BG`, `PANEL` e `BUTTON`), e

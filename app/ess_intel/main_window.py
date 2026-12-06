@@ -1,10 +1,10 @@
 """Janela principal do ESS-Intel 9.0 (F3/F4c): cabeçalho com abas e as páginas.
 
-Abas do design aprovado: Dashboard, Intel (a própria janela do intel do
-serviço, embutida) e Configuração (em breve). As pílulas do cabeçalho refletem
-o estado real da última leitura do dashboard (Gamelog, Wallet ESI, ponte do
-intel). A janela do intel pertence ao ``IntelService``: nunca é destruída por
-esta janela, mesmo quando o tema reconstrói tudo.
+Abas do design aprovado: Dashboard e Intel (a própria janela do intel do
+serviço, embutida). A aba Configuração não aparece no 9.0. As pílulas do
+cabeçalho refletem o estado real da última leitura do dashboard (Gamelog,
+Wallet ESI, ponte do intel). A janela do intel pertence ao ``IntelService``:
+nunca é destruída por esta janela, mesmo quando o tema reconstrói tudo.
 """
 
 from __future__ import annotations
@@ -334,12 +334,10 @@ class MainWindow(QMainWindow):
         row.addSpacing(24)
         self.tabs: dict[str, QPushButton] = {}
         for key, label, tip in (("dashboard", "Dashboard", ""),
-                                ("intel", "Intel", "Mapa, feed e alertas do intel no app."),
-                                ("config", "Configuração", "Em breve.")):
+                                ("intel", "Intel", "Mapa, feed e alertas do intel no app.")):
             btn = QPushButton(label)
             btn.setFixedHeight(36)
             btn.setFont(P.font(P.TEXT_FONT, 14, 600))
-            btn.setEnabled(key != "config")
             btn.setToolTip(tip)
             btn.clicked.connect(lambda _checked=False, k=key: self.show_tab(k))
             self.tabs[key] = btn

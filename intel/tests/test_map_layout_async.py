@@ -178,6 +178,30 @@ class MapLayoutAsyncTest(unittest.TestCase):
             {node.system_id for node in scene.layout.nodes}, {101, 102, 103, 104, 105}
         )
 
+    def test_layout_failure_shows_error_and_retry(self) -> None:
+        from eve_intel.ui import map_layout_loader
+        from eve_intel.ui.main_window import LAYOUT_ERROR_TEXT
+
+        with mock.patch.object(
+            map_layout_loader,
+            "build_layout",
+            side_effect=RuntimeError("falha simulada no cálculo"),
+        ):
+            window = self._window(ready=False)
+            self.assertTrue(
+                pump(self._app, lambda: not window.retry_button.isHidden())
+            )
+
+        self.assertIn(LAYOUT_ERROR_TEXT, window.placeholder.text())
+        self.assertIn("falha simulada no cálculo", window.placeholder.text())
+        self.assertTrue(window.map_view.isHidden())
+        self.assertFalse(window._layout_pending)
+
+        window.retry_button.click()
+        self.assertTrue(wait_for_layout(self._app, window))
+        self.assertTrue(window.placeholder.isHidden())
+        self.assertTrue(window.retry_button.isHidden())
+
     def test_closing_the_window_during_the_calculation_is_safe(self) -> None:
         from eve_intel.map import boxlayout
         from eve_intel.map import scene as scene_module

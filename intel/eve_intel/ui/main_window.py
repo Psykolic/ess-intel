@@ -62,6 +62,7 @@ MODE_LABELS = {
 }
 
 LOADING_TEXT = "Calculando o mapa…"
+LAYOUT_ERROR_TEXT = "Não foi possível calcular o mapa."
 
 
 class MainWindow(QMainWindow):
@@ -198,6 +199,14 @@ class MainWindow(QMainWindow):
         self.placeholder.setWordWrap(True)
         container_layout.addWidget(self.placeholder)
         self.placeholder.hide()
+
+        # Falha no cálculo da disposição: mensagem clara + nova tentativa.
+        self.retry_button = QPushButton("Tentar de novo", self.map_container)
+        self.retry_button.hide()
+        self.retry_button.clicked.connect(self._retry_layout)
+        container_layout.addWidget(
+            self.retry_button, 0, Qt.AlignmentFlag.AlignHCenter
+        )
 
         from .sde_setup import SdeSetupPanel
 
@@ -428,10 +437,13 @@ class MainWindow(QMainWindow):
         # a cena nasce vazia: o mapa aparece quando a disposição ficar pronta
         self.map_view.hide()
         self.sde_setup.hide()
+        self.retry_button.hide()
         self.placeholder.setText(LOADING_TEXT)
         self.placeholder.show()
 
-        self._layout_loader = MapLayoutLoader(self._on_layout_ready, parent=self)
+        self._layout_loader = MapLayoutLoader(
+            self._on_layout_ready, parent=self, on_error=self._on_layout_error
+        )
         self._apply_layout(fit=True)
 
     def _apply_layout(self, *, fit: bool = False) -> None:
@@ -449,11 +461,33 @@ class MainWindow(QMainWindow):
             self._map_data, self._mode, self._prefs.max_jumps
         )
 
+    def _on_layout_error(self, error: Exception) -> None:
+        """Cálculo falhou: troca o aviso de carregando por erro e nova tentativa."""
+        self._layout_pending = False
+        self._map_ready = False
+        if self.map_view is not None:
+            self.map_view.hide()
+        self.placeholder.setText(f"{LAYOUT_ERROR_TEXT}\n{error}")
+        self.placeholder.show()
+        self.retry_button.show()
+
+    def _retry_layout(self) -> None:
+        """Pede o cálculo de novo depois de uma falha."""
+        if self._map_data is None or self._layout_loader is None:
+            return
+        self.retry_button.hide()
+        if self.map_view is not None:
+            self.map_view.hide()
+        self.placeholder.setText(LOADING_TEXT)
+        self.placeholder.show()
+        self._apply_layout(fit=True)
+
     def _on_layout_ready(self, data: MapData, layout: MapLayout) -> None:
         """Resultado da thread de trabalho (chamado na thread da interface)."""
         if self.map_scene is None:
             return
         self._layout_pending = False
+        self.retry_button.hide()
         self.map_scene.rebuild(data, layout)
         self._map_ready = True
         self.placeholder.hide()

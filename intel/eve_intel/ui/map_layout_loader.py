@@ -41,9 +41,12 @@ class MapLayoutLoader(QObject):
         self,
         on_ready: Callable[[MapData, MapLayout], None],
         parent=None,
+        *,
+        on_error: Callable[[Exception], None] | None = None,
     ) -> None:
         super().__init__(parent)
         self._on_ready = on_ready
+        self._on_error = on_error
         self._results: queue.Queue[
             tuple[int, MapData | None, MapLayout | None, Exception | None]
         ] = queue.Queue()
@@ -143,6 +146,8 @@ class MapLayoutLoader(QObject):
                 continue   # pedido antigo (troca rápida de modo/home): descarta
             if error is not None:
                 log.error("layout do mapa falhou: %s", error, exc_info=error)
+                if self._on_error is not None:
+                    self._on_error(error)
                 continue
             self._on_ready(data, layout)
 

@@ -62,6 +62,18 @@ def test_lists_accounts_and_marks_active(qapp):
     dlg.close()
 
 
+def test_disconnect_confirmation_buttons_are_in_portuguese(qapp):
+    dlg, _ = dialog()
+    box = dlg._confirmation("Alfa")
+    try:
+        assert box.button(QMessageBox.StandardButton.Yes).text() == "Sim"
+        assert box.button(QMessageBox.StandardButton.No).text() == "Não"
+        assert box.defaultButton() is box.button(QMessageBox.StandardButton.No)
+    finally:
+        box.deleteLater()
+        dlg.close()
+
+
 def test_connect_saves_client_and_reloads(qapp, monkeypatch):
     saved = {}
     monkeypatch.setattr(ea, "update_config", lambda **kw: saved.update(kw))

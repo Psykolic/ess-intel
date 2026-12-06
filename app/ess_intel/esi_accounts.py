@@ -278,9 +278,22 @@ class EsiAccountsDialog(QtScheduleMixin, QDialog):
 
         self._run(lambda: self._disconnect(cid), completed)
 
+    def _confirmation(self, name: str) -> QMessageBox:
+        """Caixa Sim/Não em português (o Qt sem tradutor usaria Yes/No)."""
+        box = QMessageBox(
+            QMessageBox.Icon.Question,
+            "Desconectar ESI",
+            f"Excluir as credenciais locais de {name}?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            self,
+        )
+        box.button(QMessageBox.StandardButton.Yes).setText("Sim")
+        box.button(QMessageBox.StandardButton.No).setText("Não")
+        box.setDefaultButton(QMessageBox.StandardButton.No)
+        return box
+
     def _ask(self, name: str) -> bool:
-        answer = QMessageBox.question(self, "Desconectar ESI",
-                                      f"Excluir as credenciais locais de {name}?")
+        answer = self._confirmation(name).exec()
         return answer == QMessageBox.StandardButton.Yes
 
     def closeEvent(self, event) -> None:  # noqa: N802

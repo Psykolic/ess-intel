@@ -69,7 +69,7 @@ def test_intel_tab_is_enabled_and_embeds_the_service_window(qapp, intel):
     try:
         window.open()
         assert window.tabs["intel"].isEnabled()
-        assert not window.tabs["config"].isEnabled()
+        assert "config" not in window.tabs
         assert window.tab_pages["intel"] is instance.window
         assert window.stack.currentWidget() is window.dashboard
 

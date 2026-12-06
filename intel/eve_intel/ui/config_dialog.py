@@ -119,6 +119,10 @@ class ConfigDialog(QDialog):
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
+        # Os textos padrão do Qt vêm em inglês sem um tradutor carregado: o app
+        # é em português, então os botões padrão também são.
+        buttons.button(QDialogButtonBox.StandardButton.Ok).setText("OK")
+        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Cancelar")
         buttons.accepted.connect(self._on_accept)
         buttons.rejected.connect(self.reject)
         self.buttons = buttons
