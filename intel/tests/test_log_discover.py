@@ -5,7 +5,9 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest import mock
 
+from eve_intel.logs import discover
 from eve_intel.logs.discover import (
     decode_prefix,
     default_chatlogs_dir,
@@ -40,9 +42,31 @@ class DiscoveryTest(unittest.TestCase):
         self.assertEqual(stamp, "")
 
     def test_default_dir_points_to_windows_layout(self) -> None:
-        path = default_chatlogs_dir()
+        with mock.patch.object(discover, "_documents_dir_from_known_folder",
+                               return_value=None), \
+                mock.patch.object(Path, "home", return_value=self.dir / "home"):
+            path = default_chatlogs_dir()
         self.assertIsNotNone(path)
         self.assertEqual(path.parts[-3:], ("EVE", "logs", "Chatlogs"))
+
+    def test_redirected_documents_known_folder_is_used(self) -> None:
+        documents = self.dir / "Documentos redirecionados"
+        chatlogs = documents / "EVE" / "logs" / "Chatlogs"
+        chatlogs.mkdir(parents=True)
+        with mock.patch.object(discover, "_documents_dir_from_known_folder",
+                               return_value=documents), \
+                mock.patch.object(Path, "home", return_value=self.dir / "home"):
+            path = default_chatlogs_dir()
+        self.assertEqual(path, chatlogs)
+
+    def test_onedrive_documentos_localized_is_used(self) -> None:
+        chatlogs = self.dir / "home" / "OneDrive" / "Documentos" / "EVE" / "logs" / "Chatlogs"
+        chatlogs.mkdir(parents=True)
+        with mock.patch.object(discover, "_documents_dir_from_known_folder",
+                               return_value=None), \
+                mock.patch.object(Path, "home", return_value=self.dir / "home"):
+            path = default_chatlogs_dir()
+        self.assertEqual(path, chatlogs)
 
     def test_parse_eve_timestamp(self) -> None:
         parsed = parse_eve_timestamp("2026.11.26 13:00:00")
@@ -108,6 +132,63 @@ class DiscoveryTest(unittest.TestCase):
         self.assertTrue(raw.startswith(b"\xff\xfe"))
         lines = decode_prefix(raw, "utf-16-le")
         self.assertTrue(any("Channel ID" in line for line in lines))
+
+
+class KnownFolderTest(unittest.TestCase):
+    """`_documents_dir_from_known_folder` com a API do Windows simulada.
+
+    Nada aqui toca a pasta real: o ponteiro devolvido é liberado pelo próprio
+    teste, inclusive quando o HRESULT indica falha.
+    """
+
+    def setUp(self) -> None:
+        self._tmp = TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.base = Path(self._tmp.name)
+
+    def run_known_folder(self, hresult: int, value: str | None):
+        import ctypes
+
+        freed: list[int] = []
+        # buffer vivo durante a chamada: substitui a memória que a API aloca
+        allocated = ctypes.create_unicode_buffer(value) if value is not None else None
+
+        class FakeShell32:
+            def SHGetKnownFolderPath(self, guid, flags, token, out):
+                if allocated is not None:
+                    address = ctypes.cast(allocated, ctypes.c_void_p).value
+                    pointer = ctypes.cast(out, ctypes.POINTER(ctypes.c_void_p))
+                    pointer.contents.value = address
+                return hresult
+
+        class FakeOle32:
+            def CoTaskMemFree(self, pointer):
+                freed.append(getattr(pointer, "value", 0))
+
+        windll = type(
+            "FakeWinDll", (), {"shell32": FakeShell32(), "ole32": FakeOle32()}
+        )()
+        with mock.patch.object(discover.sys, "platform", "win32"), \
+                mock.patch.object(ctypes, "windll", windll, create=True):
+            result = discover._documents_dir_from_known_folder()
+        return result, freed
+
+    def test_success_returns_the_path_and_frees_the_pointer(self) -> None:
+        result, freed = self.run_known_folder(0, str(self.base))
+        self.assertEqual(result, self.base)
+        self.assertEqual(len(freed), 1)
+        self.assertTrue(freed[0])   # ponteiro não nulo liberado uma vez
+
+    def test_failure_hresult_still_frees_the_returned_pointer(self) -> None:
+        result, freed = self.run_known_folder(0x80004005, str(self.base))
+        self.assertIsNone(result)
+        self.assertEqual(len(freed), 1)
+        self.assertTrue(freed[0])
+
+    def test_null_pointer_has_nothing_to_free(self) -> None:
+        result, freed = self.run_known_folder(0x80004005, None)
+        self.assertIsNone(result)
+        self.assertEqual(freed, [])
 
 
 if __name__ == "__main__":

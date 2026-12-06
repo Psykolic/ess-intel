@@ -7,16 +7,20 @@ import unittest
 from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest import mock
 
 from eve_intel.db import Database
+from eve_intel.db.repositories.events import count_events, list_events
 from eve_intel.db.repositories.logfiles import (
     channels_in_use,
     confirmed_offset,
     get_log_file,
     list_active,
 )
+from eve_intel.intel import IntelProcessor
+from eve_intel.logs import watcher as watcher_module
 from eve_intel.logs.models import ChatLine
-from eve_intel.logs.watcher import ChatlogWatcher
+from eve_intel.logs.watcher import LINE_SKIP_AFTER_FAILURES, ChatlogWatcher
 from tests.chatlog_factories import build_chatlog
 
 APP_START = datetime(2026, 11, 26, 12, 0, 0)
@@ -395,3 +399,268 @@ class OnePerChannelTest(unittest.TestCase):
         self.watcher.channels = frozenset({"NEO Intel"})
         self.watcher.discover()
         self.assertEqual(self.watcher.active_paths(), [self.dari])   # um único log
+
+
+class LineSkipTest(unittest.TestCase):
+    """Nenhuma linha pode travar um canal (determinística × transitória)."""
+
+    def setUp(self) -> None:
+        self._tmp = TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.base = Path(self._tmp.name)
+        self.folder = self.base / "Chatlogs"
+        self.database = Database(self.base / "intel.db")
+        self.conn = self.database.connect()
+        # Fecha antes de o TemporaryDirectory apagar a pasta (Windows recusa
+        # remover um intel.db aberto): registre antes de qualquer passo que
+        # possa falhar, inclusive o init_schema.
+        self.addCleanup(self.database.close)
+        self.database.init_schema(self.conn)
+
+    def make_watcher(self, on_line) -> ChatlogWatcher:
+        return ChatlogWatcher(
+            folder=self.folder, conn=self.conn,
+            app_started_at=datetime(2026, 11, 26, 11, 0, 0),
+            on_line=on_line, isolate_errors=True,
+        )
+
+    def test_deterministic_failure_skips_only_that_line(self) -> None:
+        path = build_chatlog(
+            self.folder / "x_20261126100000.txt",
+            lines=[
+                "[ 2026.11.26 13:02:00 ] Killer > RUIM +3",
+                "[ 2026.11.26 13:03:00 ] Killer > boa um",
+                "[ 2026.11.26 13:04:00 ] Killer > boa dois",
+            ],
+        )
+        seen: list[str] = []
+        bad_start: dict[str, int] = {}
+
+        def consume(line: ChatLine) -> None:
+            if "RUIM" in line.text:
+                bad_start.setdefault("value", line.byte_start)
+                raise RuntimeError("linha inválida")
+            seen.append(line.text)
+
+        watcher = self.make_watcher(consume)
+        watcher.discover()
+        with self.assertLogs("eve_intel.logs.watcher", level="WARNING") as captured:
+            for _ in range(2):   # duas primeiras rodadas: nada é pulado
+                watcher.poll_once()
+                self.assertEqual(watcher.stats.lines_skipped, 0)
+                self.assertEqual(confirmed_offset(self.conn, path), 0)
+            watcher.poll_once()   # terceira rodada: pula só a linha ruim
+
+        self.assertEqual(watcher.stats.lines_skipped, 1)
+        self.assertTrue(any("boa um" in text for text in seen))
+        self.assertTrue(any("boa dois" in text for text in seen))
+        warnings = [record.getMessage() for record in captured.records]
+        self.assertTrue(any(
+            f"offset {bad_start['value']}" in message and "RuntimeError" in message
+            for message in warnings
+        ))
+        self.assertFalse(any("RUIM" in message for message in warnings))
+
+    def test_skipped_offset_survives_a_later_failure(self) -> None:
+        """O avanço depois da linha pulada não é desfeito por falha seguinte."""
+        path = build_chatlog(
+            self.folder / "z_20261126100000.txt",
+            lines=[
+                "[ 2026.11.26 13:02:00 ] Killer > RUIM +3",
+                "[ 2026.11.26 13:03:00 ] Killer > boa depois",
+            ],
+        )
+        seen: list[str] = []
+        bounds: dict[str, int] = {}
+        later = {"failures": 1}
+
+        def consume(line: ChatLine) -> None:
+            if "RUIM" in line.text:
+                bounds["end"] = line.byte_end
+                raise RuntimeError("linha inválida")
+            if "boa depois" in line.text and later["failures"]:
+                later["failures"] -= 1
+                raise RuntimeError("falha depois do pulo")
+            seen.append(line.text)
+
+        watcher = self.make_watcher(consume)
+        watcher.discover()
+        watcher.poll_once()
+        watcher.poll_once()
+        watcher.poll_once()   # pula RUIM e falha na linha seguinte
+
+        self.assertEqual(watcher.stats.lines_skipped, 1)
+        # offset confirmado logo depois da linha pulada, apesar da falha seguinte
+        self.assertEqual(confirmed_offset(self.conn, path), bounds["end"])
+
+        watcher.poll_once()   # só relê a linha que falhou
+        self.assertIn("boa depois", " ".join(seen))
+        self.assertEqual(confirmed_offset(self.conn, path), path.stat().st_size)
+
+    def test_locked_database_is_never_skipped(self) -> None:
+        path = build_chatlog(
+            self.folder / "y_20261126100000.txt",
+            lines=["[ 2026.11.26 13:02:00 ] Killer > presa +3"],
+        )
+        locked = {"on": True}
+        seen: list[str] = []
+        attempts = {"presa": 0}
+
+        def consume(line: ChatLine) -> None:
+            if "presa" in line.text:
+                attempts["presa"] += 1
+                if locked["on"]:
+                    raise sqlite3.OperationalError("database is locked")
+            seen.append(line.text)
+
+        watcher = self.make_watcher(consume)
+        watcher.discover()
+        for _ in range(5):
+            watcher.poll_once()
+
+        self.assertEqual(watcher.stats.lines_skipped, 0)
+        self.assertEqual(confirmed_offset(self.conn, path), 0)   # nada confirmado
+        self.assertFalse(any("presa" in text for text in seen))
+        # a MESMA linha foi tentada em cada rodada (não só entregue no fim)
+        self.assertEqual(attempts["presa"], 5)
+
+        locked["on"] = False
+        watcher.poll_once()
+        self.assertTrue(any("presa" in text for text in seen))
+        self.assertEqual(attempts["presa"], 6)
+        self.assertEqual(confirmed_offset(self.conn, path), path.stat().st_size)
+
+    def test_locked_skip_does_not_lose_the_rest_of_the_batch(self) -> None:
+        """mark_offset travado no pulo: nada avança e o lote é relido inteiro."""
+        path = build_chatlog(
+            self.folder / "w_20261126100000.txt",
+            lines=[
+                "[ 2026.11.26 13:02:00 ] Killer > RUIM +3",
+                "[ 2026.11.26 13:03:00 ] Killer > boa um",
+                "[ 2026.11.26 13:04:00 ] Killer > boa dois",
+            ],
+        )
+        seen: list[str] = []
+        bad_start: dict[str, int] = {}
+        locked = {"on": True}
+
+        def consume(line: ChatLine) -> None:
+            if "RUIM" in line.text:
+                bad_start.setdefault("value", line.byte_start)
+                raise RuntimeError("linha inválida")
+            seen.append(line.text)
+
+        watcher = self.make_watcher(consume)
+        watcher.discover()
+        real_mark = watcher_module.mark_offset
+
+        def flaky_mark(conn, target, offset) -> None:
+            if locked["on"]:
+                raise sqlite3.OperationalError("database is locked")
+            real_mark(conn, target, offset)
+
+        with mock.patch.object(watcher_module, "mark_offset", side_effect=flaky_mark):
+            watcher.poll_once()
+            watcher.poll_once()
+            watcher.poll_once()   # terceira falha: tenta pular, gravação trava
+
+            # offset, contador de pulos e linhas boas ficam como estavam
+            # (o cabeçalho da sessão é reentregue a cada releitura)
+            self.assertEqual(confirmed_offset(self.conn, path), 0)
+            self.assertEqual(watcher.stats.lines_skipped, 0)
+            self.assertEqual([text for text in seen if "boa" in text], [])
+            # a contagem de falhas continua em 3 (a próxima rodada tenta de novo)
+            self.assertEqual(
+                watcher._failures[(path, bad_start["value"])],
+                LINE_SKIP_AFTER_FAILURES,
+            )
+
+            locked["on"] = False
+            watcher.poll_once()   # liberado: pula a ruim e entrega as demais
+
+        self.assertEqual(watcher.stats.lines_skipped, 1)
+        self.assertEqual(
+            [text for text in seen if "boa" in text],
+            [
+                "[ 2026.11.26 13:03:00 ] Killer > boa um",
+                "[ 2026.11.26 13:04:00 ] Killer > boa dois",
+            ],
+        )
+        self.assertEqual(confirmed_offset(self.conn, path), path.stat().st_size)
+
+        watcher.poll_once()   # nada é relido
+        self.assertEqual(watcher.stats.lines_skipped, 1)
+        self.assertEqual(len([text for text in seen if "boa" in text]), 2)
+
+    def test_locked_skip_with_processor_keeps_each_good_line_once(self) -> None:
+        """Trava na gravação do pulo com o processador real: liberado o banco,
+        cada linha boa vira exatamente um evento (inclusive noutra rodada)."""
+        self.conn.execute(
+            "INSERT INTO regions (region_id, name, sde_version) VALUES (?, ?, ?)",
+            (10000001, "Regiao Alfa", "test"),
+        )
+        for index, (name, system_id) in enumerate(
+            [("JZV-F4", 9001), ("I60-9Q", 9003)]
+        ):
+            self.conn.execute(
+                "INSERT INTO systems "
+                "(system_id, name, region_id, x, y, security, sde_version) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (system_id, name, 10000001, float(index), 0.0, -0.1, "test"),
+            )
+        self.conn.commit()
+
+        path = build_chatlog(
+            self.folder / "v_20261126100000.txt",
+            lines=[
+                # quantidade gigante estoura o INTEGER do SQLite (determinística)
+                "[ 2026.11.26 13:02:00 ] Killer > JZV-F4 +" + "9" * 40,
+                "[ 2026.11.26 13:03:00 ] Killer > JZV-F4 +1",
+                "[ 2026.11.26 13:04:00 ] Dari > I60-9Q +1",
+            ],
+        )
+        processor = IntelProcessor(self.conn)
+        bad_start: dict[str, int] = {}
+
+        def consume(line: ChatLine) -> None:
+            if "JZV-F4" in line.text and line.text.count("9") >= 40:
+                bad_start.setdefault("value", line.byte_start)
+            processor.process_line(line)
+
+        watcher = self.make_watcher(consume)
+        watcher.discover()
+        real_mark = watcher_module.mark_offset
+        locked = {"on": True}
+
+        def flaky_mark(conn, target, offset) -> None:
+            if locked["on"]:
+                raise sqlite3.OperationalError("database is locked")
+            real_mark(conn, target, offset)
+
+        with mock.patch.object(watcher_module, "mark_offset", side_effect=flaky_mark):
+            for _ in range(LINE_SKIP_AFTER_FAILURES):
+                watcher.poll_once()   # terceira falha: tenta pular, gravação trava
+
+            # durante o lock: offset, pulos e eventos não avançam; a contagem
+            # de falhas fica em 3 e nenhuma exceção escapou de poll_once
+            self.assertEqual(confirmed_offset(self.conn, path), 0)
+            self.assertEqual(watcher.stats.lines_skipped, 0)
+            self.assertEqual(count_events(self.conn), 0)
+            self.assertEqual(
+                watcher._failures[(path, bad_start["value"])],
+                LINE_SKIP_AFTER_FAILURES,
+            )
+
+            locked["on"] = False
+            watcher.poll_once()   # liberado: pula a ruim e processa as boas
+
+        self.assertEqual(watcher.stats.lines_skipped, 1)
+        self.assertEqual(
+            sorted(event["original_text"] for event in list_events(self.conn)),
+            ["I60-9Q +1", "JZV-F4 +1"],
+        )
+        self.assertEqual(confirmed_offset(self.conn, path), path.stat().st_size)
+
+        watcher.poll_once()   # outra rodada: nenhum evento repetido, um só pulo
+        self.assertEqual(watcher.stats.lines_skipped, 1)
+        self.assertEqual(count_events(self.conn), 2)

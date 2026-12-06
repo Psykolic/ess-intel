@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 
 from ..db.repositories.alerts import record_alert
@@ -143,7 +143,7 @@ class IntelProcessor:
 
         drafts = extract_draft_mentions(message, self.vocabulary)
         occurrence_at = message.eve_time.isoformat() if message.eve_time else None
-        mentions = tuple(
+        mentions = _merge_mentions(
             resolved
             for resolved in (
                 self._resolve_draft(draft, occurrence_at) for draft in drafts
@@ -319,6 +319,46 @@ class IntelProcessor:
             unresolved=False,
             occurrence_at=occurrence_at,
         )
+
+
+def _merge_mentions(
+    mentions: Iterable[ResolvedMention],
+) -> tuple[ResolvedMention, ...]:
+    """Junta menções do mesmo sistema e classe antes de montar o evento.
+
+    Um nome e o prefixo do mesmo sistema (`AB-CDE AB-C`) resolvem para o
+    mesmo `system_id` e geravam duas linhas iguais em `mentions`, estourando
+    o `UNIQUE(event_id, system_id, class, occurrence_at)` e travando o canal.
+    Fica a primeira menção; quantidade/direção ausentes vêm da repetida.
+    """
+    merged: list[ResolvedMention] = []
+    index: dict[tuple[int, str], int] = {}
+    for mention in mentions:
+        if mention.system_id is None:
+            merged.append(mention)
+            continue
+        key = (mention.system_id, mention.mention_class)
+        position = index.get(key)
+        if position is None:
+            index[key] = len(merged)
+            merged.append(mention)
+            continue
+        first = merged[position]
+        merged[position] = replace(
+            first,
+            quantity=first.quantity if first.quantity is not None else mention.quantity,
+            direction_from_id=(
+                first.direction_from_id
+                if first.direction_from_id is not None
+                else mention.direction_from_id
+            ),
+            direction_to_id=(
+                first.direction_to_id
+                if first.direction_to_id is not None
+                else mention.direction_to_id
+            ),
+        )
+    return tuple(merged)
 
 
 def process_lines(

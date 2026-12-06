@@ -24,7 +24,8 @@ from eve_intel.db.repositories.events import (
     observations_of,
 )
 from eve_intel.intel import IntelProcessor
-from eve_intel.intel.processor import process_lines
+from eve_intel.intel.models import ResolvedMention
+from eve_intel.intel.processor import _merge_mentions, process_lines
 from eve_intel.intel.vocabulary import Vocabulary
 from eve_intel.logs.models import ChatLine
 from eve_intel.logs.watcher import ChatlogWatcher
@@ -90,8 +91,10 @@ class ProcessorFixtureTest(unittest.TestCase):
         self.folder.mkdir(parents=True)
         self.database = Database(self.base / "intel.db")
         self.conn = self.database.connect()
-        self.database.init_schema(self.conn)
+        # Fecha antes de o TemporaryDirectory apagar a pasta (Windows recusa
+        # remover um intel.db aberto): registre antes do init_schema.
         self.addCleanup(self.database.close)
+        self.database.init_schema(self.conn)
 
     def write_log(
         self, name: str, lines: list[str] | None = None,
@@ -392,6 +395,139 @@ class AmbiguityTest(ProcessorFixtureTest):
         stored = mentions_of(self.conn, results[0].event_id)[0]
         self.assertEqual(stored["direction_from"], 9001)
         self.assertEqual(stored["direction_to"], 9003)
+
+
+class DuplicateMentionTest(ProcessorFixtureTest):
+    """Nome e prefixo do mesmo sistema não podem duplicar a menção.
+
+    O UNIQUE(event_id, system_id, class, occurrence_at) estourava e o watcher
+    relia a mesma linha para sempre, parando o canal.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        insert_systems(self.conn)
+        self.conn.execute(
+            "INSERT INTO systems (system_id, name, region_id, x, y, security, sde_version) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (9010, "AB-CDE", 10000001, 9.0, 0.0, -0.1, "test"),
+        )
+        self.conn.commit()
+
+    def test_name_and_prefix_of_the_same_system_are_one_mention(self) -> None:
+        self.write_log(
+            "Intel_Neo_Psykolic_20261126100000.txt",
+            lines=[
+                "[ 2026.11.26 13:02:00 ] Killer > AB-CDE AB-C",
+                "[ 2026.11.26 13:03:00 ] Killer > AB-CDE +3 AB-C +2",
+                "[ 2026.11.26 13:04:00 ] Killer > AB-CDE clr AB-C clr",
+            ],
+        )
+        lines = self.poll()
+        results = process_lines(self.make_processor(), lines)
+        self.assertEqual(len(results), 3)
+        self.assertEqual(count_events(self.conn), 3)
+        for result in results:
+            mentions = mentions_of(self.conn, result.event_id)
+            self.assertEqual(len(mentions), 1)
+            self.assertEqual(mentions[0]["system_id"], 9010)
+
+    def test_first_mention_keeps_missing_quantity_and_direction(self) -> None:
+        first = ResolvedMention(
+            snippet="a", mention_class=SIGHTING, system_id=9010, system_name="AB-CDE"
+        )
+        repeated = ResolvedMention(
+            snippet="b", mention_class=SIGHTING, system_id=9010, system_name="AB-CDE",
+            quantity=3, direction_from_id=9010, direction_to_id=9003,
+        )
+        merged = _merge_mentions([first, repeated])
+        self.assertEqual(len(merged), 1)
+        self.assertEqual(merged[0].snippet, "a")       # fica a primeira
+        self.assertEqual(merged[0].quantity, 3)
+        self.assertEqual(merged[0].direction_from_id, 9010)
+        self.assertEqual(merged[0].direction_to_id, 9003)
+
+
+class WatcherSkipTest(ProcessorFixtureTest):
+    """Linha problemática não trava o canal: após 3 rodadas, só ela é pulada."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        insert_systems(self.conn)
+
+    def test_bad_line_is_skipped_and_the_rest_becomes_events(self) -> None:
+        path = self.write_log(
+            "Intel_Neo_Psykolic_20261126100000.txt",
+            lines=[
+                # quantidade gigante estoura o INTEGER do SQLite (determinístico)
+                "[ 2026.11.26 13:02:00 ] Killer > JZV-F4 +" + "9" * 40,
+                "[ 2026.11.26 13:03:00 ] Dari > JZV-F4 +1",
+                "[ 2026.11.26 13:04:00 ] Novo > I60-9Q +1",
+            ],
+        )
+        processor = self.make_processor()
+        watcher = ChatlogWatcher(
+            folder=self.folder,
+            conn=self.conn,
+            app_started_at=APP_START,
+            on_line=processor.process_line,
+            isolate_errors=True,
+        )
+
+        with self.assertLogs("eve_intel.logs.watcher", level="WARNING") as captured:
+            for _ in range(3):
+                watcher.poll_once()
+
+        warnings = [record.getMessage() for record in captured.records]
+        self.assertTrue(
+            any("OverflowError" in message and path.name in message
+                for message in warnings)
+        )
+        # o aviso não carrega o texto do chat
+        self.assertFalse(any("JZV-F4" in message for message in warnings))
+        self.assertEqual(watcher.stats.lines_skipped, 1)
+        self.assertEqual(count_events(self.conn), 2)   # as linhas 3 e 4
+        self.assertEqual(logfiles.confirmed_offset(self.conn, path),
+                         path.stat().st_size)
+
+        # nada é relido depois do pulo
+        watcher.poll_once()
+        self.assertEqual(watcher.stats.lines_skipped, 1)
+        self.assertEqual(count_events(self.conn), 2)
+
+    def test_valid_line_before_the_bad_line_is_an_event_exactly_once(self) -> None:
+        """Válida, falha, válida, válida: 1, 3 e 4 viram evento uma vez; a 2 não."""
+        path = self.write_log(
+            "Intel_Neo_Psykolic_20261126100000.txt",
+            lines=[
+                "[ 2026.11.26 13:02:00 ] Killer > JZV-F4 +1",
+                "[ 2026.11.26 13:03:00 ] Killer > JZV-F5 +" + "9" * 40,
+                "[ 2026.11.26 13:04:00 ] Dari > I60-9Q +1",
+                "[ 2026.11.26 13:05:00 ] Novo > JZV-F4 +2",
+            ],
+        )
+        processor = self.make_processor()
+        watcher = ChatlogWatcher(
+            folder=self.folder,
+            conn=self.conn,
+            app_started_at=APP_START,
+            on_line=processor.process_line,
+            isolate_errors=True,
+        )
+
+        for _ in range(3):
+            watcher.poll_once()
+
+        self.assertEqual(watcher.stats.lines_skipped, 1)
+        self.assertEqual(count_events(self.conn), 3)
+        texts = sorted(event["original_text"] for event in list_events(self.conn))
+        self.assertEqual(texts, sorted(["JZV-F4 +1", "I60-9Q +1", "JZV-F4 +2"]))
+        self.assertEqual(logfiles.confirmed_offset(self.conn, path),
+                         path.stat().st_size)
+
+        # a linha já processada não vira evento de novo (dedup cobre a releitura)
+        watcher.poll_once()
+        self.assertEqual(count_events(self.conn), 3)
 
 
 class ChannelTest(ProcessorFixtureTest):

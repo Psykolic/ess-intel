@@ -17,7 +17,13 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from eve_intel.config import Preferences
 from eve_intel.db import Database
-from eve_intel.intel.live import STATE_NO_FOLDER, STATE_NO_SDE, STATE_OK, LivePipeline
+from eve_intel.intel.live import (
+    STATE_NO_FOLDER,
+    STATE_NO_SDE,
+    STATE_OK,
+    LivePipeline,
+    LiveRound,
+)
 from eve_intel.intel.vocabulary import Vocabulary
 from eve_intel.logs.watcher import ChatlogWatcher
 from eve_intel.sde import import_sde
@@ -226,6 +232,28 @@ class LivePipelineTest(_LiveCase):
         pipeline.configure(self.prefs)                              # vocabulário novo zera
         self.assertEqual(pipeline.poll().unresolved_tokens, [])
 
+    def test_problematic_line_is_skipped_and_reported_in_state(self) -> None:
+        path = build_chatlog(self.logs / "NEO Intel_20261126130000.txt",
+                             header=header(OLD_SESSION))
+        pipeline = self.pipeline()
+        pipeline.poll()                                             # baseline
+        with open(path, "ab") as handle:
+            # quantidade gigante: o SQLite recusa o INTEGER da menção
+            handle.write(
+                ("[ 2026.11.26 13:02:00 ] Killer > Dois +" + "9" * 40 + "\n")
+                .encode("utf-16-le")
+            )
+        append(path, "Home-One +1")
+
+        rounds = [pipeline.poll() for _ in range(3)]                # 3ª pula
+        self.assertEqual(rounds[-1].events_new, 1)                  # linha boa
+        self.assertEqual(rounds[-1].lines_skipped, 1)
+
+        after = pipeline.poll()
+        self.assertEqual(after.lines_skipped, 1)
+        self.assertEqual(after.state, STATE_OK)
+        self.assertIn("1 linha(s) pulada(s)", after.status_text)
+
     def test_missing_folder_is_a_state_and_recovers(self) -> None:
         self.logs.rmdir()
         pipeline = self.pipeline()
@@ -335,6 +363,24 @@ class LivePipelineTest(_LiveCase):
         self.assertEqual(len(emitted), 1)
         # Exatamente 1 linha antes + 1 depois da troca: o acumulado não zera.
         self.assertIn("— 2 linha(s) lida(s), 2 mensagem(ns)", emitted[0])
+
+
+class LiveRoundStateTest(unittest.TestCase):
+    """Linhas puladas aparecem também sem SDE, no estado e no rodapé curto."""
+
+    def test_no_sde_status_reports_skipped_lines(self) -> None:
+        round_ = LiveRound(state=STATE_NO_SDE, lines_skipped=2)
+        self.assertIn("2 linha(s) pulada(s)", round_.status_text)
+        self.assertIn("SDE", round_.status_text)
+
+    def test_no_sde_short_text_reports_skipped_lines(self) -> None:
+        round_ = LiveRound(state=STATE_NO_SDE, lines_skipped=2)
+        self.assertEqual(round_.short_state_text, "ao vivo: sem SDE · 2 pulada(s)")
+
+    def test_zero_skipped_keeps_the_plain_short_text(self) -> None:
+        self.assertEqual(
+            LiveRound(state=STATE_NO_SDE).short_state_text, "ao vivo: sem SDE"
+        )
 
 
 class LiveWithoutSdeTest(unittest.TestCase):

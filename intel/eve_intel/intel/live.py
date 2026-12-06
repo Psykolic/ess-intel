@@ -62,6 +62,7 @@ class LiveRound:
     channels: tuple[str, ...] = ()
     last_line_at: datetime | None = None
     lines: int = 0
+    lines_skipped: int = 0
     events_new: int = 0
     alerts: list[tuple[int, AlertPlan]] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
@@ -80,21 +81,34 @@ class LiveRound:
             where = f" ({self.folder})" if self.folder else ""
             return f"ao vivo: pasta de chatlogs não encontrada{where} — configure em Canais"
         if self.state == STATE_NO_SDE:
-            return "ao vivo: SDE não importado — chatlogs lidos, sem sistemas"
+            text = "ao vivo: SDE não importado — chatlogs lidos, sem sistemas"
+            if self.lines_skipped:
+                text += f" · {self.lines_skipped} linha(s) pulada(s)"
+            return text
         if self.state == STATE_ERROR:
-            return f"ao vivo: erro — {self.errors[-1] if self.errors else 'desconhecido'}"
-        return f"ao vivo: seguindo {self.files} arquivo(s) com escrita recente"
+            text = f"ao vivo: erro — {self.errors[-1] if self.errors else 'desconhecido'}"
+            if self.lines_skipped:
+                text += f" · {self.lines_skipped} linha(s) pulada(s)"
+            return text
+        text = f"ao vivo: seguindo {self.files} arquivo(s) com escrita recente"
+        if self.lines_skipped:
+            text += f" · {self.lines_skipped} linha(s) pulada(s)"
+        return text
 
     @property
     def short_state_text(self) -> str:
         """Estado em poucas palavras (a linha do rodapé da aba Intel)."""
         if self.state == STATE_NO_FOLDER:
-            return "ao vivo: pasta não encontrada"
-        if self.state == STATE_NO_SDE:
-            return "ao vivo: sem SDE"
-        if self.state == STATE_ERROR:
-            return "ao vivo: erro"
-        return "ao vivo"
+            text = "ao vivo: pasta não encontrada"
+        elif self.state == STATE_NO_SDE:
+            text = "ao vivo: sem SDE"
+        elif self.state == STATE_ERROR:
+            text = "ao vivo: erro"
+        else:
+            text = "ao vivo"
+        if self.lines_skipped:
+            text += f" · {self.lines_skipped} pulada(s)"
+        return text
 
 
 class LivePipeline:
@@ -233,6 +247,7 @@ class LivePipeline:
                     channels=tuple(self._watcher.active_channels()),
                     last_line_at=self._last_line_at,
                     lines=len(emitted),
+                    lines_skipped=self._watcher.stats.lines_skipped,
                     events_new=processor.stats.events_new - before_events,
                     alerts=list(self._pending_alerts),
                     errors=list(self._round_errors),

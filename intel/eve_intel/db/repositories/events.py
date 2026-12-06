@@ -61,7 +61,7 @@ def record_event(
             new_event = True
             for mention in event.mentions:
                 conn.execute(
-                    "INSERT INTO mentions "
+                    "INSERT OR IGNORE INTO mentions "
                     "(event_id, snippet, system_id, ambiguous, class, quantity, "
                     " direction_from, direction_to, occurrence_at) "
                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",

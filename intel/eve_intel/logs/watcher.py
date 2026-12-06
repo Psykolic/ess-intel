@@ -31,12 +31,19 @@ from ..db.repositories.logfiles import (
     set_active,
     upsert_log_file,
 )
+from ..utils.logging import get_logger
 from .discover import describe_file, iter_log_files
 from .models import ChatLine, LogFileMeta
 from .tailer import LogfileTailer, TailerError
 
+log = get_logger("logs.watcher")
+
 # um canal troca de arquivo quando o seguido fica este tanto atrás do mais novo
 SWITCH_LAG_S = 15.0
+# falhas determinísticas seguidas até pular só aquela linha (não perder o canal)
+LINE_SKIP_AFTER_FAILURES = 3
+# erros de banco/disco que podem passar: a linha é relida, nunca pulada
+TRANSIENT_SQLITE_MARKERS = ("locked", "busy", "disk", "i/o", "readonly")
 
 LineHandler = Callable[[ChatLine], None]
 TruncationHandler = Callable[[object], None]
@@ -48,6 +55,7 @@ class WatcherStats:
     files_discovered: int = 0
     files_new: int = 0
     lines_emitted: int = 0
+    lines_skipped: int = 0
     sessions: int = 0
     truncations: int = 0
     errors: int = 0
@@ -84,6 +92,8 @@ class ChatlogWatcher:
     _tailers: dict[Path, LogfileTailer] = field(default_factory=dict, init=False)
     _marked: dict[Path, int] = field(default_factory=dict, init=False)
     _dormant: dict[Path, int] = field(default_factory=dict, init=False)
+    # falhas determinísticas por (arquivo, byte inicial da linha)
+    _failures: dict[tuple[Path, int], int] = field(default_factory=dict, init=False)
     _channel_of: dict[Path, str] = field(default_factory=dict, init=False)
     # arquivo seguido → irmãos do mesmo canal (checagem barata de troca por rodada)
     _siblings: dict[Path, list[Path]] = field(default_factory=dict, init=False)
@@ -311,18 +321,21 @@ class ChatlogWatcher:
                 line = _with_file_id(line, tailer.file_id)
                 self.stats.lines_emitted += 1
                 emitted.append(line)
-                if self.on_line is not None:
-                    try:
-                        self.on_line(line)
-                    except Exception as exc:
-                        # consumidor falhou: NÃO avança o offset — a linha será
-                        # relida (garantia de não perder intel em falha do banco)
+                if self.on_line is None:
+                    continue
+                try:
+                    self.on_line(line)
+                except Exception as exc:
+                    if not self.isolate_errors:
+                        raise
+                    # linha problemática não pode travar o canal: transitória
+                    # é relida para sempre; determinística é pulada após 3
+                    # rodadas (offset confirmado depois dela, demais seguem)
+                    if not self._handle_line_error(path, tailer, line, exc):
                         consumed = False
-                        if not self.isolate_errors:
-                            raise
-                        self._emit_error(path, exc)
-                        self._rewind(path, tailer)
                         break
+                else:
+                    self._failures.pop((path, line.byte_start), None)
 
             # offset confirmado só depois de todas as linhas consumidas
             # (dry-run com persist_offsets=False deixa o offset onde estava);
@@ -351,6 +364,62 @@ class ChatlogWatcher:
         )
         self._marked[path] = offset
 
+    def _handle_line_error(
+        self, path: Path, tailer: LogfileTailer, line: ChatLine, exc: Exception
+    ) -> bool:
+        """Decide o destino da linha que falhou; True = segue para a próxima.
+
+        Transitória (disco/banco ocupado): volta ao offset confirmado e tenta
+        de novo sempre — intel não se perde. Determinística: conta a falha por
+        (arquivo, byte inicial); na terceira rodada pula só essa linha e
+        confirma o offset depois dela.
+        """
+        self._emit_error(path, exc)
+        if _is_transient(exc):
+            self._rewind(path, tailer)
+            return False
+
+        key = (path, line.byte_start)
+        failures = self._failures.get(key, 0) + 1
+        self._failures[key] = failures
+        if failures < LINE_SKIP_AFTER_FAILURES:
+            self._rewind(path, tailer)
+            return False
+
+        # O pulo só vale depois de o offset gravado confirmar o avanço. Se a
+        # gravação falhar (banco ocupado), nada é contado e a contagem fica em
+        # LINE_SKIP_AFTER_FAILURES: a próxima rodada tenta pular de novo.
+        if not self._skip_line(path, line, exc):
+            self._failures[key] = LINE_SKIP_AFTER_FAILURES
+            self._rewind(path, tailer)
+            return False
+        self._failures.pop(key, None)
+        return True
+
+    def _skip_line(self, path: Path, line: ChatLine, exc: Exception) -> bool:
+        """Confirma o offset do pulo; só então conta e avisa (sem texto de chat).
+
+        Devolve False quando a gravação do offset falha de forma transitória:
+        o offset e o contador não avançam e o chamador rebobina o tailer.
+        """
+        if self.persist_offsets:
+            try:
+                mark_offset(self.conn, path, line.byte_end)
+            except Exception as mark_exc:
+                if not _is_transient(mark_exc):
+                    raise
+                self._emit_error(path, mark_exc)
+                return False
+            self._marked[path] = line.byte_end
+        self.stats.lines_skipped += 1
+        log.warning(
+            "linha pulada em %s (offset %d): %s; seguindo o canal",
+            path.name,
+            line.byte_start,
+            type(exc).__name__,
+        )
+        return True
+
     def forget(self, path: Path) -> None:
         self._tailers.pop(Path(path), None)
         set_active(self.conn, path, False)
@@ -377,6 +446,20 @@ class ChatlogWatcher:
 # ---------------------------------------------------------------------- #
 # Utilidades                                                              #
 # ---------------------------------------------------------------------- #
+
+
+def _is_transient(exc: Exception) -> bool:
+    """True para falhas temporárias que merecem nova tentativa (nunca pular).
+
+    `OSError` cobre arquivo travado/disco; `sqlite3.OperationalError` só é
+    transitória quando a mensagem denuncia lock/ocupado/disco/readonly.
+    """
+    if isinstance(exc, OSError):
+        return True
+    if isinstance(exc, sqlite3.OperationalError):
+        message = str(exc).lower()
+        return any(marker in message for marker in TRANSIENT_SQLITE_MARKERS)
+    return False
 
 
 def _known_encoding(conn: sqlite3.Connection, path: Path) -> str | None:

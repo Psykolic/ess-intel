@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import os
 import sqlite3
+import time
 import unittest
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest import mock
 
 from eve_intel.audio import NullSoundPlayer
 from eve_intel.config import Preferences
@@ -18,6 +21,7 @@ from eve_intel.db.repositories.alerts import (
     list_alerts,
     record_alert,
 )
+from eve_intel.db.repositories.events import count_events
 from eve_intel.intel import (
     AlertPlan,
     AlertPolicy,
@@ -25,6 +29,7 @@ from eve_intel.intel import (
     choose_sound,
     plan_alerts,
 )
+from eve_intel.intel import processor as processor_module
 from eve_intel.intel.models import (
     CLEAR,
     DIRECTION,
@@ -88,31 +93,37 @@ DISTANCES = {
 def make_db(base: Path) -> tuple[Database, sqlite3.Connection]:
     database = Database(base / "intel.db")
     conn = database.connect()
-    database.init_schema(conn)
-    conn.execute(
-        "INSERT INTO regions (region_id, name, sde_version) VALUES (?, ?, ?)",
-        (10000001, "Regiao Alfa", "test"),
-    )
-    systems = [
-        (HOME_ID, "JZV-F4"),
-        (NEAR_ID, "I60-9Q"),
-        (EDGE_ID, "B-R5"),
-        (FAR_ID, "7RM-N0"),
-        (ISOLATED_ID, "Isolado"),
-    ]
-    for index, (system_id, name) in enumerate(systems):
+    # Se a preparação falhar, fecha a conexão antes de o teste limpar a pasta
+    # (Windows recusa remover um intel.db aberto: WinError 32).
+    try:
+        database.init_schema(conn)
         conn.execute(
-            "INSERT INTO systems (system_id, name, region_id, x, y, security, sde_version) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (system_id, name, 10000001, float(index), 0.0, -0.1, "test"),
+            "INSERT INTO regions (region_id, name, sde_version) VALUES (?, ?, ?)",
+            (10000001, "Regiao Alfa", "test"),
         )
-    for system_id, distance in DISTANCES.items():
-        conn.execute(
-            "INSERT INTO distances (home_system_id, system_id, distance, computed_at) "
-            "VALUES (?, ?, ?, ?)",
-            (HOME_ID, system_id, distance, NOW.isoformat()),
-        )
-    conn.commit()
+        systems = [
+            (HOME_ID, "JZV-F4"),
+            (NEAR_ID, "I60-9Q"),
+            (EDGE_ID, "B-R5"),
+            (FAR_ID, "7RM-N0"),
+            (ISOLATED_ID, "Isolado"),
+        ]
+        for index, (system_id, name) in enumerate(systems):
+            conn.execute(
+                "INSERT INTO systems (system_id, name, region_id, x, y, security, sde_version) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (system_id, name, 10000001, float(index), 0.0, -0.1, "test"),
+            )
+        for system_id, distance in DISTANCES.items():
+            conn.execute(
+                "INSERT INTO distances (home_system_id, system_id, distance, computed_at) "
+                "VALUES (?, ?, ?, ?)",
+                (HOME_ID, system_id, distance, NOW.isoformat()),
+            )
+        conn.commit()
+    except Exception:
+        database.close()
+        raise
     return database, conn
 
 
@@ -395,6 +406,86 @@ class ProcessorAlertsTest(unittest.TestCase):
         self.run_round()
         self.assertEqual(count_alerts(self.conn), 0)
         self.assertEqual(self.player.play_count, 0)
+
+    @unittest.skipUnless(hasattr(time, "tzset"), "sem time.tzset")
+    def test_unlocked_backlog_does_not_alert_old_event(self) -> None:
+        """Arquivo destravado: evento antigo entra no banco, mas não soa.
+
+        Relógio local em UTC-3: o evento é 10 min atrás no relógio local (dentro
+        da validade de 30 min) e 3 h 10 atrás em hora EVE (vencido). O relógio
+        padrão do processador é congelado num único instante — sem injetar
+        `now` — pelo caminho real do relógio: quem comparar com a hora local
+        tocaria o som; a hora EVE não.
+        """
+        previous = os.environ.get("TZ")
+        os.environ["TZ"] = "America/Sao_Paulo"
+        time.tzset()
+
+        def restore() -> None:
+            if previous is None:
+                os.environ.pop("TZ", None)
+            else:
+                os.environ["TZ"] = previous
+            time.tzset()
+
+        self.addCleanup(restore)
+
+        # 13:30 em hora EVE = 10:30 no relógio local (UTC-3); 10:20 no texto do
+        # chat é EVE, então o relógio local ingênuo o vê com 10 min.
+        eve_now = NOW
+        local_now = (
+            eve_now.replace(tzinfo=timezone.utc).astimezone().replace(tzinfo=None)
+        )
+        self.assertEqual(local_now, eve_now - timedelta(hours=3))   # TZ valeu
+        occurred = eve_now - timedelta(hours=3, minutes=10)
+
+        class FrozenDateTime(datetime):
+            """`datetime.now` congelado: EVE (UTC) com fuso, local sem fuso."""
+
+            @classmethod
+            def now(cls, tz=None):
+                instant = eve_now.replace(tzinfo=timezone.utc)
+                if tz is None:
+                    return instant.astimezone().replace(tzinfo=None)
+                return instant.astimezone(tz)
+
+        chatlog(
+            self.folder,
+            "Intel_Neo_Psykolic_20261126100000.txt",
+            [f"[ {occurred:%Y.%m.%d %H:%M:%S} ] Killer > I60-9Q +2"],
+        )
+        occurrence = mention(NEAR_ID, name="I60-9Q", occurrence=occurred.isoformat())
+        # A premissa do teste: no relógio local o report ainda vale; em EVE
+        # já venceu (validade padrão de 30 min).
+        self.assertEqual(
+            len(plan_alerts([occurrence], DISTANCES, policy(), now=local_now)), 1
+        )
+        self.assertEqual(plan_alerts([occurrence], DISTANCES, policy(), now=eve_now), [])
+
+        # Caminho padrão: sem `now=` injetado, só o relógio do processador.
+        processor = IntelProcessor(
+            self.conn, policy=policy(), player=self.player, on_pulse=self.pulsed.append
+        )
+        locked = {"rounds": 2}
+
+        def consume(line) -> None:
+            if "I60-9Q" in line.text and locked["rounds"]:
+                locked["rounds"] -= 1
+                raise OSError("arquivo travado")
+            processor.process_line(line)
+
+        watcher = ChatlogWatcher(
+            folder=self.folder, conn=self.conn, app_started_at=APP_START,
+            on_line=consume, isolate_errors=True,
+        )
+        with mock.patch.object(processor_module, "datetime", FrozenDateTime):
+            for _ in range(3):
+                watcher.poll_once()
+
+        self.assertEqual(count_events(self.conn), 1)   # a intel não se perdeu
+        self.assertEqual(count_alerts(self.conn), 0)   # mas o som não toca
+        self.assertEqual(self.player.play_count, 0)
+        self.assertEqual(self.pulsed, [NEAR_ID])       # mapa continua vendo o report
 
     def test_seven_accounts_one_sound(self) -> None:
         line = "[ 2026.11.26 13:02:00 ] Killer > I60-9Q +2"

@@ -14,12 +14,16 @@ Regras da especificação:
 from __future__ import annotations
 
 import re
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
 from .models import LogFileMeta, SessionHeader
 
 CHATLOGS_RELATIVE = ("Documents", "EVE", "logs", "Chatlogs")
+# FOLDERID_Documents (known folder do Windows) — Documentos redirecionado
+# (OneDrive, política de domínio) ou localizado (ex.: "Documentos").
+FOLDERID_DOCUMENTS = "FDD39AD0-238F-46AF-ADB4-6C85480369C7"
 # sufixo _AAAAMMDDHHMMSS antes de .txt
 TIMESTAMP_SUFFIX = re.compile(r"_(?P<stamp>\d{14})$")
 
@@ -32,16 +36,75 @@ EVE_TIME = "%Y.%m.%d %H:%M:%S"
 
 
 def default_chatlogs_dir() -> Path | None:
-    """Pasta de chatlogs do cliente EVE no Windows (None se não existir)."""
+    """Pasta de chatlogs do cliente EVE no Windows (None se não existir).
+
+    Documentos pode estar redirecionado/localizado (OneDrive, pt-BR); a known
+    folder do Windows manda, e `OneDrive\\Documentos` cobre o caso em que o
+    cliente segue o nome localizado sem a known folder.
+    """
     home = Path.home()
-    for base in (
-        home / "Documents" / "EVE" / "logs" / "Chatlogs",
-        # alguns clientes usam OneDrive/redirecionamento de Documentos
-        home / "OneDrive" / "Documents" / "EVE" / "logs" / "Chatlogs",
-    ):
-        if base.is_dir():
-            return base
+    documents = _documents_dir_from_known_folder()
+    candidates: list[Path] = []
+    if documents is not None:
+        candidates.append(documents)
+    candidates.extend(
+        (
+            home / "Documents",
+            # alguns clientes usam OneDrive/redirecionamento de Documentos
+            home / "OneDrive" / "Documents",
+            home / "OneDrive" / "Documentos",
+        )
+    )
+    for base in candidates:
+        candidate = base / "EVE" / "logs" / "Chatlogs"
+        if candidate.is_dir():
+            return candidate
     return home / "Documents" / "EVE" / "logs" / "Chatlogs"
+
+
+def _documents_dir_from_known_folder() -> Path | None:
+    """Documentos do Windows via `SHGetKnownFolderPath` (None fora do Windows)."""
+    if sys.platform != "win32":
+        return None
+    try:
+        import ctypes
+        import uuid
+        from ctypes import wintypes
+    except ImportError:
+        return None
+
+    class _GUID(ctypes.Structure):
+        _fields_ = [
+            ("Data1", wintypes.DWORD),
+            ("Data2", wintypes.WORD),
+            ("Data3", wintypes.WORD),
+            ("Data4", ctypes.c_ubyte * 8),
+        ]
+
+    raw = uuid.UUID(FOLDERID_DOCUMENTS)
+    guid = _GUID(
+        raw.time_low,
+        raw.time_mid,
+        raw.time_hi_version,
+        (ctypes.c_ubyte * 8)(*raw.bytes[8:]),
+    )
+    try:
+        shell32 = ctypes.windll.shell32
+        ole32 = ctypes.windll.ole32
+        path = ctypes.c_wchar_p()
+        result = shell32.SHGetKnownFolderPath(
+            ctypes.byref(guid), 0, None, ctypes.byref(path)
+        )
+        try:
+            if result != 0 or not path.value:
+                return None
+            return Path(path.value)
+        finally:
+            # o chamador é dono da memória devolvida, mesmo em HRESULT de erro
+            if path.value is not None:
+                ole32.CoTaskMemFree(ctypes.cast(path, ctypes.c_void_p))
+    except (AttributeError, OSError, TypeError, ValueError, ctypes.ArgumentError):
+        return None
 
 
 def eve_clock_now() -> datetime:

@@ -85,6 +85,27 @@ Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
   opções e, em tela mais estreita que a faixa, ela encosta na borda esquerda.
 
 ### Corrigido
+- **Canal de intel nunca trava (pedido do dono, 06/12/2026):** um nome e o
+  prefixo do mesmo sistema (`AB-CDE AB-C`) resolviam para o mesmo
+  `system_id` e geravam duas menções iguais; o
+  `UNIQUE(event_id, system_id, class, occurrence_at)` estourava e o watcher
+  relia a mesma linha para sempre. Agora o processador junta menções do mesmo
+  sistema e classe antes de montar o evento (fica a primeira; quantidade e
+  direção ausentes vêm da repetida), `record_event` usa `INSERT OR IGNORE` em
+  `mentions` como defesa e o watcher não deixa nenhuma linha travar o canal:
+  falha determinística é contada por (arquivo, byte inicial) e, na terceira
+  rodada, só aquela linha é pulada — offset confirmado depois dela, as demais
+  seguem — com WARNING sem texto de chat e contador `lines_skipped` no estado
+  ao vivo (inclusive sem SDE) e no rodapé curto. O pulo é atômico: o offset é
+  gravado antes de contar e avisar; se o banco travar nessa gravação, o tailer
+  rebobina ao último offset confirmado, a contagem de falhas fica em 3 e a
+  rodada seguinte tenta de novo — as linhas do lote não se perdem. Falha
+  transitória (`OSError`;
+  `OperationalError` de
+  locked/busy/disk/I-O/readonly) continua sendo relida para sempre. Reprocessar
+  um atraso não soa evento mais velho que a validade (relógio EVE). No Windows,
+  a pasta de chatlogs também é achada em Documentos redirecionado/localizado
+  (known folder via `SHGetKnownFolderPath`) e em `OneDrive\Documentos`.
 - **Hora EVE em toda comparação com o horário do chat (pedido do dono,
   05/12/2026):** feed (`ui/feed_model.py`), validade/expiração (`intel/state.py`
   e `intel/alerts.py`), leitura do banco na janela (`ui/main_window.py`) e
