@@ -5,6 +5,17 @@ Datas em UTC.
 
 ## [Não lançado]
 
+## [9.0.1] — 2026-12-07
+
+### Corrigido
+- **Sistema marcado com `*` volta a virar evento (PR #66):** o canal de intel
+  marca o sistema com asterisco (`OE-4HB* Nazgylka`, `30-D5G* 9+`, `A1RR-M*`)
+  e o `find_tokens` só aceitava o token puro, então a mensagem inteira era
+  descartada como sem sistema. O parser agora remove marcadores/pontuação
+  colados ao token só na hora de reconhecer o sistema, sem mexer no texto
+  normalizado, no schema nem no formato do bridge. A versão do app passa a
+  `9.0.1` e o cabeçalho da janela principal a mostra.
+
 ## [9.0.0] — 2026-12-06
 
 ### Adicionado

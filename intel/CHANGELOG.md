@@ -92,16 +92,6 @@ Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
   opções e, em tela mais estreita que a faixa, ela encosta na borda esquerda.
 
 ### Corrigido
-- **Sistema marcado com `*` volta a virar evento (bug em produção, 07/12/2026):**
-  o canal de intel marca o sistema com asterisco (`OE-4HB* Nazgylka`,
-  `30-D5G* 9+`, `A1RR-M*`) e o `find_tokens` só aceitava o token puro; a
-  mensagem inteira era descartada como sem sistema. O parser agora remove
-  marcadores/pontuação colados ao token (`*`, `**`, `!`, `.`, `,`, aspas e
-  parênteses) só na hora de reconhecer o sistema, sem mexer no texto
-  normalizado, no schema ou no formato do bridge. A classe da linha continua
-  vindo do classificador (`OE-4HB* clr` → clear) e a quantidade `9+` continua
-  virando `9`. Testes com linhas reais do canal e sem `*` (regressão do
-  `JZV-F4 +3 neuts`).
 - **Canal de intel nunca trava (pedido do dono, 06/12/2026):** um nome e o
   prefixo do mesmo sistema (`AB-CDE AB-C`) resolviam para o mesmo
   `system_id` e geravam duas menções iguais; o
@@ -232,6 +222,20 @@ Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
   módulo falso de `PySide6.QtMultimedia` recusa `QSoundEffect`; o travamento
   intermitente do backend PipeWire/ALSA na suíte deixa de existir. Testes que
   contam sons continuam injetando o próprio player.
+
+## [9.0.1] — 2026-12-07
+
+### Corrigido
+- **Sistema marcado com `*` volta a virar evento (bug em produção, 07/12/2026):**
+  o canal de intel marca o sistema com asterisco (`OE-4HB* Nazgylka`,
+  `30-D5G* 9+`, `A1RR-M*`) e o `find_tokens` só aceitava o token puro; a
+  mensagem inteira era descartada como sem sistema. O parser agora remove
+  marcadores/pontuação colados ao token (`*`, `**`, `!`, `.`, `,`, aspas e
+  parênteses) só na hora de reconhecer o sistema, sem mexer no texto
+  normalizado, no schema ou no formato do bridge. A classe da linha continua
+  vindo do classificador (`OE-4HB* clr` → clear) e a quantidade `9+` continua
+  virando `9`. Testes com linhas reais do canal e sem `*` (regressão do
+  `JZV-F4 +3 neuts`).
 
 ## [1.0.0.0] — 2026-12-05
 

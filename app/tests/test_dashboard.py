@@ -292,11 +292,11 @@ def test_main_window_opens_once_and_close_only_hides(qapp):
 
 
 def test_header_shows_release_version(qapp):
-    """A candidata 9.0.0 aparece no cabeçalho, sem o sufixo de desenvolvimento."""
-    assert __version__ == "9.0.0"
+    """A candidata 9.0.1 aparece no cabeçalho, sem o sufixo de desenvolvimento."""
+    assert __version__ == "9.0.1"
     window = MainWindow(collect=fake_collect())
     labels = [label.text() for label in window.findChildren(QLabel)]
-    assert "9.0.0" in labels
+    assert "9.0.1" in labels
     window.shutdown()
 
 
