@@ -182,6 +182,53 @@ class DraftMentionsTest(unittest.TestCase):
         self.assertEqual(extract_draft_mentions(message("hello everyone")), [])
 
 
+class MarkedSystemTest(unittest.TestCase):
+    """Convenção do canal: sistema marcado com `*` (e pontuação colada)."""
+
+    def test_asterisk_sighting_with_pilot_name(self) -> None:
+        drafts = extract_draft_mentions(message("OE-4HB* Nazgylka"))
+        self.assertEqual(len(drafts), 1)
+        self.assertEqual(drafts[0].system_token, "oe-4hb")
+        self.assertEqual(drafts[0].mention_class, "sighting")
+
+    def test_asterisk_clear(self) -> None:
+        drafts = extract_draft_mentions(message("OE-4HB* clr"))
+        self.assertEqual(len(drafts), 1)
+        self.assertEqual(drafts[0].system_token, "oe-4hb")
+        self.assertEqual(drafts[0].mention_class, "clear")
+
+    def test_asterisk_system_with_pilots_and_ships(self) -> None:
+        drafts = extract_draft_mentions(message("A1RR-M* 2 huginn, 1 lachesis"))
+        self.assertEqual(len(drafts), 1)
+        self.assertEqual(drafts[0].system_token, "a1rr-m")
+        self.assertEqual(drafts[0].mention_class, "sighting")
+
+    def test_quantity_after_asterisk_is_kept(self) -> None:
+        # `9+` continua virando quantidade 9, não o `+` do marcador
+        draft = extract_draft_mentions(message("30-D5G* 9+ hostiles"))[0]
+        self.assertEqual(draft.system_token, "30-d5g")
+        self.assertEqual(draft.quantity, 9)
+
+    def test_double_asterisk(self) -> None:
+        draft = extract_draft_mentions(message("OE-4HB** clr"))[0]
+        self.assertEqual(draft.system_token, "oe-4hb")
+        self.assertEqual(draft.mention_class, "clear")
+
+    def test_punctuation_glued_to_token(self) -> None:
+        for body in ("OE-4HB, 3 neuts", "OE-4HB! 3 neuts",
+                     "'OE-4HB' 3 neuts", "(OE-4HB) 3 neuts"):
+            with self.subTest(body=body):
+                draft = extract_draft_mentions(message(body))[0]
+                self.assertEqual(draft.system_token, "oe-4hb")
+
+    def test_direction_with_marked_systems(self) -> None:
+        drafts = extract_draft_mentions(message("OE-4HB* -> H-PA29*"))
+        self.assertEqual(len(drafts), 1)
+        draft = drafts[0]
+        self.assertEqual(draft.mention_class, DIRECTION)
+        self.assertEqual(draft.direction_from, "oe-4hb")
+        self.assertEqual(draft.direction_to, "h-pa29")
+
 class ParseQuantityTest(unittest.TestCase):
     def test_signed_numbers(self) -> None:
         self.assertEqual(parse_quantity("+3"), (3, "+"))

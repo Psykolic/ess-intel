@@ -201,7 +201,8 @@ def test_service_and_embedded_config_never_touch_app_theme(qapp, tmp_path, monke
         instance.shutdown()
 
 
-def test_fresh_bridge_skips_the_intel_and_source_reads_the_file(qapp, tmp_path, monkeypatch):
+def test_fresh_bridge_does_not_block_the_live_pipeline(qapp, tmp_path, monkeypatch):
+    """#65: o app sempre sobe o pipeline; a ponte fresca fica só de fallback."""
     home, logs = _prepare(tmp_path, monkeypatch)
     bridge = home / "ess-bridge.json"
     monkeypatch.setattr("evetimer.services.intel_bridge.bridge_path", lambda: bridge)
@@ -217,11 +218,13 @@ def test_fresh_bridge_skips_the_intel_and_source_reads_the_file(qapp, tmp_path, 
     instance = IntelService(data_dir_resolver=lambda: home,
                             folder_resolver=lambda: logs)
     try:
-        assert not instance.running and instance.window is None
-        assert "avulso" in instance.reason
-        state, alerts, _ = instance.source()
-        assert state == "ok" and [a["system"] for a in alerts] == ["Dois"]
-        assert not (home / LOCK_FILENAME).exists()    # nem tentou subir o pipeline
+        assert instance.running and instance.window is not None
+        assert instance.reason == ""
+        assert wait_until(qapp, lambda: instance.source()[0] == "ok")
+        state, alerts, home_name = instance.source()
+        assert state == "ok" and home_name == "Home-One"
+        assert alerts == []          # fonte em memória, não a ponte do avulso
+        assert (home / LOCK_FILENAME).exists()   # o pipeline subiu
     finally:
         instance.shutdown()
 

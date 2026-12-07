@@ -199,6 +199,57 @@ class BasicPipelineTest(ProcessorFixtureTest):
         self.assertEqual(counts[CLEAR], 1)
 
 
+class MarkedSystemResolutionTest(ProcessorFixtureTest):
+    """Convenção do canal: sistema marcado com `*` deve resolver e gerar menção."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        insert_systems(self.conn)
+        self.conn.execute(
+            "INSERT INTO systems (system_id, name, region_id, x, y, security, sde_version) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (9011, "OE-4HB", 10000001, 9.0, 0.0, -0.1, "test"),
+        )
+        self.conn.commit()
+
+    def test_marked_line_resolves_system_and_class(self) -> None:
+        self.write_log(
+            "Intel_Neo_Psykolic_20261126100000.txt",
+            lines=[
+                "[ 2026.11.26 13:02:00 ] Killer > OE-4HB* Nazgylka",
+                "[ 2026.11.26 13:03:00 ] Dari > OE-4HB* clr",
+            ],
+        )
+        results = process_lines(self.make_processor(), self.poll())
+        self.assertEqual(len(results), 2)
+        by_author = {result.event.author: result for result in results}
+
+        sighting = mentions_of(self.conn, by_author["Killer"].event_id)[0]
+        self.assertEqual(sighting["system_id"], 9011)
+        self.assertEqual(sighting["system_name"], "OE-4HB")
+        self.assertEqual(sighting["class"], SIGHTING)
+
+        clear = mentions_of(self.conn, by_author["Dari"].event_id)[0]
+        self.assertEqual(clear["system_id"], 9011)
+        self.assertEqual(clear["system_name"], "OE-4HB")
+        self.assertEqual(clear["class"], CLEAR)
+
+    def test_marked_vocabulary_token_resolves_with_quantity(self) -> None:
+        # `F4*` é abreviação de vocabulário; o `*` não pode esconder o token
+        vocab = Vocabulary.from_dict({"systems": {"f4": "JZV-F4"}})
+        self.write_log(
+            "Intel_Neo_Psykolic_20261126100000.txt",
+            lines=["[ 2026.11.26 13:02:00 ] Killer > F4* +3 neuts"],
+        )
+        results = process_lines(self.make_processor(vocabulary=vocab), self.poll())
+        self.assertEqual(len(results), 1)
+        mention = mentions_of(self.conn, results[0].event_id)[0]
+        self.assertEqual(mention["system_id"], 9001)
+        self.assertEqual(mention["system_name"], "JZV-F4")
+        self.assertEqual(mention["class"], SIGHTING)
+        self.assertEqual(mention["quantity"], 3)
+
+
 class SevenAccountsTest(ProcessorFixtureTest):
     """Regra operacional: sete contas, um evento, sete observações."""
 

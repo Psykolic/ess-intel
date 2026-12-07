@@ -11,14 +11,13 @@ from datetime import datetime
 
 import pytest
 import shiboken6
-from PySide6.QtCore import QPoint, QRect, Qt
+from PySide6.QtCore import QLockFile, QPoint, QRect, Qt
 from PySide6.QtGui import QColor, QFontMetrics, QPalette
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QLabel
 from test_intel_service import (
     _append,
     _header,
-    _iso_z,
     _prepare,
     _wait_live,
     wait_until,
@@ -26,9 +25,8 @@ from test_intel_service import (
 from tests.chatlog_factories import build_chatlog
 
 from ess_intel import palette as P
-from ess_intel.intel_service import IntelService
+from ess_intel.intel_service import LOCK_FILENAME, IntelService
 from ess_intel.main_window import INTEL_SOLUTION, MainWindow
-from eve_intel.bridge import write_bridge
 
 
 def _collect(hours, name, log, index=None, progress=None):
@@ -88,34 +86,32 @@ def test_intel_tab_is_enabled_and_embeds_the_service_window(qapp, intel):
 
 
 def test_intel_tab_without_intel_shows_reason_and_how_to_resolve(qapp, tmp_path, monkeypatch):
+    """Sem intel = trava de outra instância (desde o #65 o app sempre sobe o pipeline)."""
     home, logs = _prepare(tmp_path, monkeypatch)
-    bridge = home / "ess-bridge.json"
-    monkeypatch.setattr("evetimer.services.intel_bridge.bridge_path", lambda: bridge)
-    write_bridge(bridge, {
-        "schema": 1,
-        "written_at": _iso_z(),
-        "home": "Home-One",
-        "alerts": [],
-    })
-    instance = IntelService(data_dir_resolver=lambda: home,
-                            folder_resolver=lambda: logs)
+    lock = QLockFile(str(home / LOCK_FILENAME))
+    assert lock.tryLock(0)             # outro ESS-Intel segura a trava
     try:
-        assert not instance.running and instance.window is None
-        window = MainWindow(collect=_collect, intel_service=instance,
-                            intel_source=instance.source)
+        instance = IntelService(data_dir_resolver=lambda: home,
+                                folder_resolver=lambda: logs)
         try:
-            window.open()
-            window.tabs["intel"].click()
-            notice = window.tab_pages["intel"]
-            assert window.stack.currentWidget() is notice
-            text = window.intel_notice.text()
-            assert instance.reason in text
-            assert INTEL_SOLUTION in text
-            assert "reabra o ESS-Intel" in text
+            assert not instance.running and instance.window is None
+            window = MainWindow(collect=_collect, intel_service=instance,
+                                intel_source=instance.source)
+            try:
+                window.open()
+                window.tabs["intel"].click()
+                notice = window.tab_pages["intel"]
+                assert window.stack.currentWidget() is notice
+                text = window.intel_notice.text()
+                assert instance.reason in text
+                assert INTEL_SOLUTION in text
+                assert "reabra o ESS-Intel" in text
+            finally:
+                window.shutdown()
         finally:
-            window.shutdown()
+            instance.shutdown()
     finally:
-        instance.shutdown()
+        lock.unlock()
 
 
 def test_theme_and_close_keep_the_same_window_thread_and_selection(qapp, intel):

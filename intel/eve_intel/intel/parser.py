@@ -32,6 +32,12 @@ LINE_RE = re.compile(
 # Token com forma de nome de sistema EVE: LETRAS/NÚMEROS - LETRAS/NÚMEROS.
 TOKEN_RE = re.compile(r"^(?P<token>[A-Za-z0-9]{1,9}-[A-Za-z0-9]{1,9})$")
 
+# Marcador/pontuação que o canal cola no token (`oe-4hb*`, `oe-4hb**`,
+# `(oe-4hb)`, `oe-4hb!`). A forma do sistema em si não tem pontuação; o
+# marcador é removido só na hora de reconhecer o token, não no texto
+# normalizado (dedup e exibição continuam com a linha original).
+TOKEN_WRAPPERS = "*!.,;:'\"()[]“”‘’"
+
 ARROW_VARIANTS_RE = re.compile(r"\s*(?:->|-->|=>|→|⇒|➔|➞)\s*")
 QUANTITY_RE = re.compile(r"(?<![\w+\-])(?P<sign>[+-]?)(?P<digits>\d+)(?![\w\-])")
 
@@ -70,6 +76,11 @@ def is_token_shape(word: str) -> bool:
     return TOKEN_RE.match(word) is not None
 
 
+def strip_token_wrappers(word: str) -> str:
+    """Remove marcadores/pontuação colados ao token (`oe-4hb*` → `oe-4hb`)."""
+    return word.strip(TOKEN_WRAPPERS)
+
+
 def find_tokens(
     message: ChatMessage, vocabulary: Vocabulary | None = None
 ) -> list[tuple[int, str]]:
@@ -82,10 +93,13 @@ def find_tokens(
     words = message.normalized_text.split()
     found: list[tuple[int, str]] = []
     for index, word in enumerate(words):
-        if word == ARROW_WORD:
+        token = strip_token_wrappers(word)
+        if token == ARROW_WORD:
             continue
-        if is_token_shape(word) or word in vocab.systems:
-            found.append((index, word))
+        if not token:
+            continue
+        if is_token_shape(token) or token in vocab.systems:
+            found.append((index, token))
     return found
 
 
@@ -106,14 +120,15 @@ def extract_draft_mentions(
         return []
 
     words = message.normalized_text.split()
-    token_indexes = {index for index, _ in tokens}
+    token_by_index = dict(tokens)
+    token_indexes = set(token_by_index)
     pair = find_direction_pair(words, token_indexes)
     drafts: list[DraftMention] = []
 
     if pair is not None:
         left_index, right_index = pair
-        left_token = words[left_index]
-        right_token = words[right_index]
+        left_token = token_by_index[left_index]
+        right_token = token_by_index[right_index]
         drafts.append(
             DraftMention(
                 snippet=_snippet(words, left_index),
