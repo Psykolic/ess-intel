@@ -1,0 +1,55 @@
+name: CI (GitHub, Windows)
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ess-intel-ciwin-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows:
+    name: Windows (Python 3.12)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: ESS - byte-compile e testes
+        working-directory: ess
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          python -c "import sys; assert sys.version_info[:2] == (3, 12), sys.version"
+          python -m compileall -q evetimer tests EVETimer_Dashboard_Melhorado.py
+          python -m unittest discover -s tests -q
+          python tools/refresh_fingerprints.py
+      - name: Intel e app Qt - dependencias do pyproject
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          python -m pip install -q -U pip
+          $pkgs = python -c "import tomllib;d=tomllib.load(open('intel/pyproject.toml','rb'));p=d['project'];print(' '.join(p['dependencies']+p.get('optional-dependencies',{}).get('dev',['pytest','ruff'])))"
+          python -m pip install -q $pkgs.Split(' ')
+      - name: Intel - pytest offscreen
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $env:QT_QPA_PLATFORM = "offscreen"
+          $env:QT_QPA_FONTDIR = "C:\Windows\Fonts"
+          $env:EVE_INTEL_HOME = Join-Path ([IO.Path]::GetTempPath()) ("eve-intel-ci-" + [guid]::NewGuid())
+          $env:PYTHONPATH = (Resolve-Path intel).Path
+          Set-Location intel
+          python -m pytest -q -p no:cacheprovider
+      - name: App Qt - pytest offscreen
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $env:QT_QPA_PLATFORM = "offscreen"
+          $env:QT_QPA_FONTDIR = "C:\Windows\Fonts"
+          $env:EVE_INTEL_HOME = Join-Path ([IO.Path]::GetTempPath()) ("eve-intel-ci-" + [guid]::NewGuid())
+          Set-Location app
+          python -m pytest -q -p no:cacheprovider

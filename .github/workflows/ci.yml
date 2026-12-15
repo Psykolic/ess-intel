@@ -1,0 +1,52 @@
+name: CI (GitHub, Linux)
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ess-intel-ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ess:
+    name: ESS (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.12", "3.13"]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Byte-compile
+        working-directory: ess
+        run: python -B -m compileall -q evetimer tests EVETimer_Dashboard_Melhorado.py
+      - name: Suite de testes
+        working-directory: ess
+        run: python -B -m unittest discover -s tests -q
+      - name: Fingerprints de migracao
+        working-directory: ess
+        run: python tools/refresh_fingerprints.py
+      - name: GUI sob Xvfb (3.12)
+        if: matrix.python == '3.12'
+        working-directory: ess
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb
+          ESS_GUI=1 xvfb-run -a python -B -m unittest discover -s tests/gui -t . -q
+  intel:
+    name: Intel (Python 3.12)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: verify do intel (ruff + pytest offscreen, venv em cache)
+        run: intel/scripts/verify.sh
+      - name: verify do app Qt (mesmo venv)
+        run: app/scripts/verify.sh
