@@ -38,6 +38,9 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force -Path "C:\t" | Out-Null
+          $env:TMP = "C:\t"
+          $env:TEMP = "C:\t"
           $env:QT_QPA_PLATFORM = "offscreen"
           $env:QT_QPA_FONTDIR = "C:\Windows\Fonts"
           $env:EVE_INTEL_HOME = Join-Path ([IO.Path]::GetTempPath()) ("eve-intel-ci-" + [guid]::NewGuid())
@@ -48,6 +51,8 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
+          $env:TMP = "C:\t"
+          $env:TEMP = "C:\t"
           $env:QT_QPA_PLATFORM = "offscreen"
           $env:QT_QPA_FONTDIR = "C:\Windows\Fonts"
           $env:EVE_INTEL_HOME = Join-Path ([IO.Path]::GetTempPath()) ("eve-intel-ci-" + [guid]::NewGuid())
